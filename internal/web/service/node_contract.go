@@ -37,6 +37,7 @@ type NodeView struct {
 	MemPct              float64  `json:"memPct" example:"45.2"`
 	UptimeSecs          uint64   `json:"uptimeSecs" example:"86400"`
 	UnavailableMetrics  []string `json:"unavailableMetrics,omitempty"`
+	Telemetry *model.NodeTelemetry `json:"telemetry,omitempty"`
 	NetUp               uint64   `json:"netUp" example:"2097152"`
 	NetDown             uint64   `json:"netDown" example:"1048576"`
 	LastError           string   `json:"lastError" example:""`
@@ -100,6 +101,7 @@ func toNodeViewIn(n *model.Node, loc *time.Location) *NodeView {
 		MemPct:              n.MemPct,
 		UptimeSecs:          n.UptimeSecs,
 		UnavailableMetrics:  n.UnavailableMetrics,
+		Telemetry:           liveNodeTelemetry(n, time.Now()),
 		NetUp:               n.NetUp,
 		NetDown:             n.NetDown,
 		LastError:           n.LastError,

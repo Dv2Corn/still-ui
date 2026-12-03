@@ -31,7 +31,12 @@ func scriptFunction(t *testing.T, script, name string) string {
 const settingsCLIMock = `#!/bin/bash
 set -eu
 state=$TEST_SETTINGS_DIR
-if [[ "$1" == migrate ]]; then printf 'migrate\n' >> "$state/migrations"; exit 0; fi
+if [[ "$1" == migrate ]]; then
+    printf 'migrate\n' >> "$state/migrations"
+    printf 'migrate\n' >> "$state/lifecycle"
+    if [[ "$TEST_READ_MODE" == migration_failure ]]; then exit 1; fi
+    exit 0
+fi
 shift
 case "$1" in
     -show)
@@ -147,7 +152,11 @@ fail2ban_mode=install
 		body := scriptFunction(t, script, parent)
 		startCall := function
 		if script == "update.sh" {
-			startCall = "setup_fail2ban"
+			startCall = `echo -e "${green}Migrating database...${plain}"`
+			driver += scriptFunction(t, script, "_fail") + scriptFunction(t, script, "_update_restore_and_start")
+			// The panel was stopped; a failed update starts it again unless it says otherwise.
+			driver += "update_stopped=1 update_rollback_files=0 update_backup_dir=\"\"\n" +
+				"trap 'c=$?; [[ $c -ne 0 ]] && _update_restore_and_start; exit $c' EXIT\n"
 		}
 		start := strings.Index(body, "\n    "+startCall)
 		if start < 0 {
@@ -299,7 +308,7 @@ func TestScriptConfigReadFailureKeepsServiceSetup(t *testing.T) {
 			if err != nil || !strings.Contains(out, "Unable to read webBasePath") {
 				t.Errorf("service setup should continue after the settings warning: %v\n%s", err, out)
 			}
-			wantLifecycle, wantServices := "fail2ban\nunit\n", "daemon-reload\nenable still-ui\nstart still-ui\n"
+			wantLifecycle, wantServices := "migrate\nfail2ban\nunit\n", "daemon-reload\nenable still-ui\nstart still-ui\n"
 			if script == "install.sh" {
 				wantServices = "daemon-reload\nenable still-ui\nrestart still-ui\n"
 			}
@@ -310,6 +319,61 @@ func TestScriptConfigReadFailureKeepsServiceSetup(t *testing.T) {
 				if actual := readScriptState(t, dir, name); actual != want {
 					t.Errorf("%s = %q, want %q", name, actual, want)
 				}
+			}
+		})
+	}
+}
+
+func TestMigrationFailurePreventsServiceStart(t *testing.T) {
+	for _, script := range []string{"install.sh", "update.sh"} {
+		t.Run(script, func(t *testing.T) {
+			dir, out, err := runScriptConfig(t, script, "/a/", false, "migration_failure", 1, true)
+			if err == nil || !strings.Contains(out, "Database migration failed") {
+				t.Fatalf("migration failure should abort the setup: %v\n%s", err, out)
+			}
+			if got := readScriptState(t, dir, "restarts"); got != "" {
+				t.Fatalf("service started after a failed migration: %q", got)
+			}
+			if got := readScriptState(t, dir, "lifecycle"); got != "migrate\n" {
+				t.Fatalf("lifecycle after failed migration: %q", got)
+			}
+		})
+	}
+}
+`
+			driver += scriptFunction(t, "update.sh", "_fail") + scriptFunction(t, "update.sh", "_install_xui_service_unit")
+			driver += strings.NewReplacer(
+				"/etc/init.d/x-ui", "$TEST_ROOT/init.d/x-ui",
+				"/usr/bin/x-ui", "$TEST_ROOT/bin/x-ui",
+				"/var/log/x-ui", "$TEST_ROOT/log",
+			).Replace(scriptFunction(t, "update.sh", "update_x-ui"))
+			driver += "update_x-ui\n"
+
+			run := func(failMigration string) (string, error) {
+				t.Helper()
+				cmd := exec.Command(bash, "-c", driver)
+				cmd.Dir = dir
+				cmd.Env = append(os.Environ(), "TEST_ROOT="+dir, "TEST_DISTRO="+distro.name, "TEST_FAIL_MIGRATION="+failMigration)
+				out, err := cmd.CombinedOutput()
+				return string(out), err
+			}
+			if out, err := run("1"); err == nil || !strings.Contains(out, "Database migration failed") {
+				t.Fatalf("first update should fail in migration: %v\n%s", err, out)
+			}
+			if unit := readScriptState(t, dir, distro.unit); unit != "old unit\n" {
+				t.Fatalf("failed update changed the service unit: %q", unit)
+			}
+			if got := readScriptState(t, dir, "events"); got != distro.stopped+"migrate\n" {
+				t.Fatalf("failed update service actions: %q", got)
+			}
+			if out, err := run("0"); err != nil {
+				t.Fatalf("ordinary update retry failed: %v\n%s", err, out)
+			}
+			if unit := readScriptState(t, dir, distro.unit); unit != "new unit\n" {
+				t.Fatalf("retry did not install the replacement unit: %q", unit)
+			}
+			if got := readScriptState(t, dir, "events"); got != strings.Repeat(distro.stopped+"migrate\n", 2)+distro.started {
+				t.Fatalf("retry service actions: %q", got)
 			}
 		})
 	}

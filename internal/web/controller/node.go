@@ -19,6 +19,7 @@ type NodeController struct {
 	nodeService   service.NodeService
 	xrayService   service.XrayService
 	enrollService service.NodeEnrollService
+	localStatus   func() *service.Status
 }
 
 func NewNodeController(g *gin.RouterGroup) *NodeController {
@@ -29,6 +30,7 @@ func NewNodeController(g *gin.RouterGroup) *NodeController {
 
 func (a *NodeController) initRouter(g *gin.RouterGroup) {
 	g.GET("/list", a.list)
+	g.GET("/overview", a.overview)
 	g.GET("/get/:id", a.get)
 	g.GET("/webCert/:id", a.webCert)
 
@@ -115,6 +117,15 @@ func (a *NodeController) get(c *gin.Context) {
 		return
 	}
 	jsonObj(c, n, nil)
+}
+
+func (a *NodeController) overview(c *gin.Context) {
+	var local *service.Status
+	if a.localStatus != nil {
+		local = a.localStatus()
+	}
+	view, err := a.nodeService.GetNodeOverview(local)
+	jsonMsgObj(c, I18nWeb(c, "pages.nodes.toasts.list"), view, err)
 }
 
 // webCert returns the node's own web TLS certificate/key file paths so the

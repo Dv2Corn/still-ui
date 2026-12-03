@@ -337,6 +337,34 @@ export const sections: readonly Section[] = [
         params: [{ name: 'id', in: 'path', type: 'number', desc: 'Inbound ID.' }],
       },
       {
+        method: 'GET',
+        path: '/panel/api/inbounds/:id/info',
+        summary:
+          'Load inbound information and the first compatible client or a page of up to 50 tunnel peers.',
+        description:
+          'Uses the authenticated panel user’s inbound. WireGuard reads the current clients array or the legacy peers array. AmneziaWG reads clients. Peer pages preserve stored order and return the total peer count and absolute offset.',
+        params: [
+          { name: 'id', in: 'path', type: 'integer', desc: 'Inbound ID.' },
+          { name: 'page', in: 'query', type: 'integer', optional: true, defaultValue: 1 },
+        ],
+        responseSchema: 'InboundInfoPage',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/inbounds/:id/peerExport',
+        summary: 'Stream the source pages for a WireGuard or AmneziaWG peer export.',
+        description:
+          'Returns newline-delimited InboundInfoPage objects from one stored snapshot. Each contains at most 50 peers. Export consumers must check offsets and the total before publishing a completed download.',
+        params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Inbound ID.' }],
+        responses: {
+          '200': {
+            description: 'Ordered peer pages from one inbound snapshot.',
+            content: { 'application/x-ndjson': { schema: { type: 'string' } } },
+          },
+          '400': { description: 'Invalid inbound or no tunnel peers available for export.' },
+        },
+      },
+      {
         method: 'POST',
         path: '/panel/api/inbounds/add',
         summary:
@@ -1259,6 +1287,21 @@ export const sections: readonly Section[] = [
           },
         ],
         responseSchema: 'AttachCandidatePage',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/clients/userSuggestions',
+        summary: 'Return up to 50 client emails for the routing rule user picker.',
+        params: [
+          {
+            name: 'search',
+            in: 'query',
+            type: 'string',
+            desc: 'Optional case-insensitive substring. Percent and underscore are literal.',
+            optional: true,
+          },
+        ],
+        responseSchema: 'ClientEmailSuggestions',
       },
       {
         method: 'GET',
@@ -2227,6 +2270,13 @@ export const sections: readonly Section[] = [
           'List every configured node with its connection details, health, and last heartbeat patch.',
         responseSchema: 'NodeView',
         responseSchemaArray: true,
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/nodes/overview',
+        summary:
+          'Read the local panel, unique fleet client counts and sampled remote host telemetry.',
+        responseSchema: 'NodeOverview',
       },
       {
         method: 'POST',
