@@ -177,7 +177,8 @@ EOF
 
 # These helpers are copied into both scripts; they must stay identical.
 # still-ui's own setup helpers live once, in still-setup.sh.
-for f in _xui_systemd_major_version _xui_warn_unsupported_hardening gen_random_string setup_fail2ban; do
+# setup_fail2ban is left out: since 3x-ui 0afa11dd install.sh passes install|update, update.sh always update.
+for f in _xui_systemd_major_version _xui_warn_unsupported_hardening gen_random_string; do
     a=$(awk -v n="$f" '$0 == n "() {" {c = 1} c {print} c && /^}$/ {exit}' "$INSTALL_SH")
     b=$(awk -v n="$f" '$0 == n "() {" {c = 1} c {print} c && /^}$/ {exit}' "$UPDATE_SH")
     if [[ -n "$a" && "$a" == "$b" ]]; then
@@ -484,6 +485,7 @@ for script in "$INSTALL_SH" "$UPDATE_SH"; do
         load "$script" _xui_service_write_paths_dropin || return 1
         load "$script" _xui_systemd_major_version || return 1
         load "$UPDATE_SH" xui_env_file_path || return 1
+        load "$script" load_xui_env || return 1
         local d="$xui_service/still-ui.service.d/10-xui-sandbox.conf"
         (_xui_service_write_paths_dropin) || return 1
         has "$d" "ReadWritePaths=-$R/etc/still-ui -$R/var/log/still-ui -$xui_folder/bin -$xui_folder -$R/etc/still-xray"
@@ -834,7 +836,7 @@ install_ok() {
     called install-unit
     called xray-unit
     called "systemctl enable still-ui"
-    called "systemctl start still-ui"
+    called "systemctl restart still-ui"
     # Order: verified download, then stop, then config.
     local n_sum n_stop n_cfg
     n_sum=$(grep -n 'curl .*\.sha256' "$R/calls" | head -1 | cut -d: -f1)

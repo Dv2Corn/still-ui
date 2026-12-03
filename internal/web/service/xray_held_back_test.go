@@ -32,12 +32,12 @@ func TestRestartXrayClearsTheRefusalOnceTheCoreRunsTheDesiredConfig(t *testing.T
 		t.Fatalf("start stand-in core: %v", err)
 	}
 	previousProcess, previousResult := xrayState.snapshot()
-	previousRestart := isNeedXrayRestart.Load()
+	previousRestart := pendingXrayRestart.Load()
 	xrayState.replace(process)
-	isNeedXrayRestart.Store(false)
+	pendingXrayRestart.Store(nil)
 	t.Cleanup(func() {
 		_ = process.Stop()
-		isNeedXrayRestart.Store(previousRestart)
+		pendingXrayRestart.Store(previousRestart)
 		xrayState.mu.Lock()
 		xrayState.process, xrayState.result, xrayState.heldBack = previousProcess, previousResult, ""
 		xrayState.mu.Unlock()

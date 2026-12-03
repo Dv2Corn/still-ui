@@ -151,7 +151,7 @@ func (c *SubRotationCheck) Run(ctx context.Context) (report SubRotationReport) {
 	}()
 
 	ib, err := subRotationInbound()
-	if !report.add(SubRotationStepInbound, err, inboundLabel(ib)) {
+	if !report.add(SubRotationStepInbound, err, rotationInboundLabel(ib)) {
 		return report
 	}
 	client := model.Client{
@@ -217,7 +217,7 @@ func subRotationInbound() (*model.Inbound, error) {
 	return &ib, nil
 }
 
-func inboundLabel(ib *model.Inbound) string {
+func rotationInboundLabel(ib *model.Inbound) string {
 	if ib == nil {
 		return ""
 	}

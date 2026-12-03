@@ -21,6 +21,14 @@ type Msg struct {
 	Obj     any    `json:"obj"`
 }
 
+// PanelRestart describes the listener that took the restart call and the one that follows.
+type PanelRestart struct {
+	Port     int  `json:"port" example:"2053"`
+	TLS      bool `json:"tls" example:"false"`
+	NextPort int  `json:"nextPort" example:"2053"`
+	NextTLS  bool `json:"nextTls" example:"false"`
+}
+
 type AllSetting struct {
 	WebListen     string `json:"webListen" form:"webListen"`
 	WebDomain     string `json:"webDomain" form:"webDomain"`
@@ -181,33 +189,38 @@ type AllSetting struct {
 	SubRateLimit                int    `json:"subRateLimit" form:"subRateLimit" validate:"gte=1,lte=1000"`
 	ExternalTrafficInformEnable bool   `json:"externalTrafficInformEnable" form:"externalTrafficInformEnable"`
 	ExternalTrafficInformURI    string `json:"externalTrafficInformURI" form:"externalTrafficInformURI"`
+	TrafficInformInterval       int    `json:"externalTrafficInformInterval" form:"externalTrafficInformInterval" example:"5"`
 	RestartXrayOnClientDisable  bool   `json:"restartXrayOnClientDisable" form:"restartXrayOnClientDisable"`
-	SubEncrypt                  bool   `json:"subEncrypt" form:"subEncrypt"`
-	SubURI                      string `json:"subURI" form:"subURI"`
-	SubJsonPath                 string `json:"subJsonPath" form:"subJsonPath"`
-	SubJsonURI                  string `json:"subJsonURI" form:"subJsonURI"`
-	SubClashEnable              bool   `json:"subClashEnable" form:"subClashEnable"`
-	SubClashPath                string `json:"subClashPath" form:"subClashPath"`
-	SubClashURI                 string `json:"subClashURI" form:"subClashURI"`
-	SubClashEnableRouting       bool   `json:"subClashEnableRouting" form:"subClashEnableRouting"`
-	SubClashRules               string `json:"subClashRules" form:"subClashRules"`
-	SubClashRemoteDNS           bool   `json:"subClashRemoteDNS" form:"subClashRemoteDNS"`
-	SubClashAutoGroup           bool   `json:"subClashAutoGroup" form:"subClashAutoGroup"`
-	SubClashAutoGroupType       string `json:"subClashAutoGroupType" form:"subClashAutoGroupType"`
-	SubClashAutoGroupUrl        string `json:"subClashAutoGroupUrl" form:"subClashAutoGroupUrl"`
-	SubClashAutoGroupInterval   int    `json:"subClashAutoGroupInterval" form:"subClashAutoGroupInterval" validate:"gte=0,lte=86400"`
-	SubClashAutoGroupTolerance  int    `json:"subClashAutoGroupTolerance" form:"subClashAutoGroupTolerance" validate:"gte=0,lte=10000"`
-	SubLocalDirect              string `json:"subLocalDirect" form:"subLocalDirect"`
-	SubLocalDirectProxy         string `json:"subLocalDirectProxy" form:"subLocalDirectProxy"`
-	SubLocalDirectAwg           bool   `json:"subLocalDirectAwg" form:"subLocalDirectAwg"`
-	SubJsonMux                  string `json:"subJsonMux" form:"subJsonMux"`
-	SubJsonRules                string `json:"subJsonRules" form:"subJsonRules"`
-	SubJsonRoutingRules         string `json:"subJsonRoutingRules" form:"subJsonRoutingRules"`
-	SubJsonDns                  string `json:"subJsonDns" form:"subJsonDns"`
-	SubJsonFinalMask            string `json:"subJsonFinalMask" form:"subJsonFinalMask"`
-	SubJsonObservatory          string `json:"subJsonObservatory" form:"subJsonObservatory"`
-	SubThemeDir                 string `json:"subThemeDir" form:"subThemeDir"`
-	SubHideSettings             bool   `json:"subHideSettings" form:"subHideSettings"`
+
+	RestartOnClientDepleted *bool `json:"restartXrayOnClientDepleted,omitempty" form:"restartXrayOnClientDepleted"`
+	NodeTrafficFetchTimeout int   `json:"nodeTrafficFetchTimeout" form:"nodeTrafficFetchTimeout" example:"4"`
+
+	SubEncrypt                 bool   `json:"subEncrypt" form:"subEncrypt"`
+	SubURI                     string `json:"subURI" form:"subURI"`
+	SubJsonPath                string `json:"subJsonPath" form:"subJsonPath"`
+	SubJsonURI                 string `json:"subJsonURI" form:"subJsonURI"`
+	SubClashEnable             bool   `json:"subClashEnable" form:"subClashEnable"`
+	SubClashPath               string `json:"subClashPath" form:"subClashPath"`
+	SubClashURI                string `json:"subClashURI" form:"subClashURI"`
+	SubClashEnableRouting      bool   `json:"subClashEnableRouting" form:"subClashEnableRouting"`
+	SubClashRules              string `json:"subClashRules" form:"subClashRules"`
+	SubClashRemoteDNS          bool   `json:"subClashRemoteDNS" form:"subClashRemoteDNS"`
+	SubClashAutoGroup          bool   `json:"subClashAutoGroup" form:"subClashAutoGroup"`
+	SubClashAutoGroupType      string `json:"subClashAutoGroupType" form:"subClashAutoGroupType"`
+	SubClashAutoGroupUrl       string `json:"subClashAutoGroupUrl" form:"subClashAutoGroupUrl"`
+	SubClashAutoGroupInterval  int    `json:"subClashAutoGroupInterval" form:"subClashAutoGroupInterval" validate:"gte=0,lte=86400"`
+	SubClashAutoGroupTolerance int    `json:"subClashAutoGroupTolerance" form:"subClashAutoGroupTolerance" validate:"gte=0,lte=10000"`
+	SubLocalDirect             string `json:"subLocalDirect" form:"subLocalDirect"`
+	SubLocalDirectProxy        string `json:"subLocalDirectProxy" form:"subLocalDirectProxy"`
+	SubLocalDirectAwg          bool   `json:"subLocalDirectAwg" form:"subLocalDirectAwg"`
+	SubJsonMux                 string `json:"subJsonMux" form:"subJsonMux"`
+	SubJsonRules               string `json:"subJsonRules" form:"subJsonRules"`
+	SubJsonRoutingRules        string `json:"subJsonRoutingRules" form:"subJsonRoutingRules"`
+	SubJsonDns                 string `json:"subJsonDns" form:"subJsonDns"`
+	SubJsonFinalMask           string `json:"subJsonFinalMask" form:"subJsonFinalMask"`
+	SubJsonObservatory         string `json:"subJsonObservatory" form:"subJsonObservatory"`
+	SubThemeDir                string `json:"subThemeDir" form:"subThemeDir"`
+	SubHideSettings            bool   `json:"subHideSettings" form:"subHideSettings"`
 
 	// Happ client customization settings (app-management / routing / UX).
 	SubHappAutoDetect          bool   `json:"subHappAutoDetect" form:"subHappAutoDetect"`

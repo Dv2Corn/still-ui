@@ -197,3 +197,65 @@ func TestSubscriptionRenderSettingsPartialReadFailure(t *testing.T) {
 			req.datepicker, req.subExpiredTemplate, req.subTrafficDepletedTemplate, req.subCalendarExpireInclusive, req.calendarExpireLocation)
 	}
 }
+
+// A wildcard-listen inbound resolves its link host from subDomain/webDomain; reading
+// those per link cost two more settings queries for every link in the subscription.
+// still-ui's own subscription features read their settings once per request too, so the
+// guard here is that the count does not grow with the links, not that it is one.
+func TestSubscriptionRequestReadsSettingsOncePerRequest(t *testing.T) {
+	seedSubDB(t)
+	db := database.GetDB()
+	addWildcard := func(i int) {
+		ib := seedSubInbound(t, "one-read", fmt.Sprintf("wild-%d", i), 4940+i, i+1, wsTLSStream)
+		if err := db.Model(ib).Update("listen", "").Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	addWildcard(0)
+	seedRenderSettings(t, model.Setting{Key: "webDomain", Value: "panel.example.com"})
+	gin.SetMode(gin.TestMode)
+	router := newSubscriptionTestRouter(subscriptionTestRouterConfig{})
+	var reads atomic.Int64
+	const name = "test:count_settings"
+	if err := db.Callback().Query().After("gorm:query").Register(name, func(tx *gorm.DB) {
+		if tx.Statement.Table == "settings" {
+			reads.Add(1)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Callback().Query().Remove(name) })
+
+	formats := []string{"sub", "json", "clash"}
+	serve := func(t *testing.T, format string, wantLinks int) int64 {
+		t.Helper()
+		reads.Store(0)
+		res := httptest.NewRecorder()
+		router.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "http://203.0.113.9/"+format+"/one-read", nil))
+		body := res.Body.String()
+		if format == "sub" {
+			raw, err := base64.StdEncoding.DecodeString(body)
+			if err != nil {
+				t.Fatalf("decode subscription: %v", err)
+			}
+			body = string(raw)
+		}
+		if got := strings.Count(body, "panel.example.com"); res.Code != http.StatusOK || got != wantLinks {
+			t.Fatalf("status=%d, links on the configured host = %d, want %d; body=%q", res.Code, got, wantLinks, body)
+		}
+		return reads.Load()
+	}
+	oneLink := make(map[string]int64, len(formats))
+	for _, format := range formats {
+		oneLink[format] = serve(t, format, 1)
+	}
+	addWildcard(1)
+	addWildcard(2)
+	for _, format := range formats {
+		t.Run(format, func(t *testing.T) {
+			if got := serve(t, format, 3); got != oneLink[format] {
+				t.Fatalf("settings queries with 3 links = %d, with 1 link = %d: reads grow per link", got, oneLink[format])
+			}
+		})
+	}
+}

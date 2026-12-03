@@ -17,6 +17,7 @@ function renderList(dbInbounds: DBInboundRecord[], isMobile = false) {
       <InboundList
         dbInbounds={dbInbounds}
         clientCount={{}}
+        clientCountsPending={false}
         onlineClients={[]}
         lastOnlineMap={{}}
         inboundSpeed={{}}

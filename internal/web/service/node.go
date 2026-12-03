@@ -29,6 +29,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type HeartbeatPatch struct {
@@ -124,7 +125,9 @@ func decryptToken(n *model.Node) {
 	n.ApiToken = pt
 }
 
-func (s *NodeService) GetAll() ([]*model.Node, error) {
+// ListOperational returns nodes ordered by id with decrypted API tokens,
+// skipping dashboard inbound and client statistics queries.
+func (s *NodeService) ListOperational() ([]*model.Node, error) {
 	db := database.GetDB()
 	var nodes []*model.Node
 	err := db.Model(model.Node{}).Order("id asc").Find(&nodes).Error
@@ -134,26 +137,10 @@ func (s *NodeService) GetAll() ([]*model.Node, error) {
 	for _, n := range nodes {
 		decryptToken(n)
 	}
+	return nodes, nil
+}
 
-	type inboundRow struct {
-		Id     int
-		NodeID int `gorm:"column:node_id"`
-	}
-	var inboundRows []inboundRow
-	if err := db.Table("inbounds").
-		Select("id, node_id").
-		Where("node_id IS NOT NULL").
-		Scan(&inboundRows).Error; err != nil {
-		return nodes, nil
-	}
-	if len(inboundRows) == 0 {
-		return nodes, nil
-	}
-	inboundsByNode := make(map[int][]int, len(nodes))
-	for _, row := range inboundRows {
-		inboundsByNode[row.NodeID] = append(inboundsByNode[row.NodeID], row.Id)
-	}
-
+func (s *NodeService) populateClientCounts(db *gorm.DB, nodes []*model.Node) {
 	type clientCountRow struct {
 		NodeID int `gorm:"column:node_id"`
 		Count  int `gorm:"column:count"`
@@ -175,6 +162,34 @@ func (s *NodeService) GetAll() ([]*model.Node, error) {
 			}
 		}
 	}
+}
+
+func (s *NodeService) enrichDashboardStats(db *gorm.DB, nodes []*model.Node) {
+	// Set before the early returns: a node with nothing synced still has clients online.
+	onlineTotals := (&InboundService{}).GetNodeOnlineTotals()
+	for _, n := range nodes {
+		n.OnlineTotalCount = onlineTotals[n.Id]
+	}
+	type inboundRow struct {
+		Id     int
+		NodeID int `gorm:"column:node_id"`
+	}
+	var inboundRows []inboundRow
+	if err := db.Table("inbounds").
+		Select("id, node_id").
+		Where("node_id IS NOT NULL").
+		Scan(&inboundRows).Error; err != nil {
+		return
+	}
+	if len(inboundRows) == 0 {
+		return
+	}
+	inboundsByNode := make(map[int][]int, len(nodes))
+	for _, row := range inboundRows {
+		inboundsByNode[row.NodeID] = append(inboundsByNode[row.NodeID], row.Id)
+	}
+
+	s.populateClientCounts(db, nodes)
 
 	depletedByNode := make(map[int]int)
 	disabledByNode := make(map[int]int)
@@ -215,8 +230,6 @@ func (s *NodeService) GetAll() ([]*model.Node, error) {
 		// the intermediate node it syncs through (#4983).
 		n.OnlineCount = len(onlineByGuid[effectiveNodeGuid(n, ambiguous)])
 	}
-
-	return nodes, nil
 }
 
 // nodeClientStatus is one node-hosted client's classification, carrying enough
@@ -840,41 +853,36 @@ func FilterNodeSnapshot(n *model.Node, snap *runtime.TrafficSnapshot) {
 }
 
 func (s *NodeService) Delete(id int) error {
-	db := database.GetDB()
-	// Refuse to delete a node that still owns inbounds: dropping the node row
-	// while inbounds keep its node_id leaves orphaned, dangling references that
-	// confuse node sync, subscriptions and cleanup. The operator must detach or
-	// remove those inbounds first. (DB-002)
-	var attached int64
-	if err := db.Model(&model.Inbound{}).Where("node_id = ?", id).Count(&attached).Error; err != nil {
-		return err
-	}
-	if attached > 0 {
-		return common.NewError(fmt.Sprintf("cannot delete node: %d inbound(s) still attached to it; detach or delete them first", attached))
-	}
-	// Capture the node's guid before deleting the row so we can drop its per-node
-	// IP attribution. NodeClientIp is keyed by the node's attribution key, which
-	// is its guid normally but its node-unique key for a cloned/ambiguous-guid
-	// node (see effectiveNodeKey) — so we purge both below.
-	var guid string
-	var n model.Node
-	if err := db.Select("guid").Where("id = ?", id).First(&n).Error; err == nil {
-		guid = n.Guid
-	}
-	// Delete the node row and its per-node child rows atomically. Remove the
-	// children (traffic baselines, IP attribution) before the parent node row so
-	// the ordering already matches a future ON DELETE constraint. Delete stays
-	// tolerant of a missing node row so it can still clean up orphaned baselines.
-	if err := db.Transaction(func(tx *gorm.DB) error {
+	// Order the attachment check with snapshot adoption on the shared writer.
+	if err := runSerializedTx(func(tx *gorm.DB) error {
+		var attached int64
+		if err := tx.Model(&model.Inbound{}).Where("node_id = ?", id).Count(&attached).Error; err != nil {
+			return err
+		}
+		if attached > 0 {
+			return common.NewError(fmt.Sprintf("cannot delete node: %d inbound(s) still attached to it; detach or delete them first", attached))
+		}
+		var n model.Node
+		// Match the attribution reporter's node-before-attribution order.
+		reporter := tx.Select("guid").Where("id = ?", id)
+		if tx.Name() == database.DialectPostgres {
+			reporter = reporter.Clauses(clause.Locking{Strength: "UPDATE"})
+		}
+		if err := reporter.First(&n).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
 		if err := tx.Where("node_id = ?", id).Delete(&model.NodeClientTraffic{}).Error; err != nil {
 			return err
 		}
 		if err := tx.Where("node_id = ?", id).Delete(&model.NodePendingReset{}).Error; err != nil {
 			return err
 		}
+		if err := tx.Where("node_id = ?", id).Delete(&model.NodePendingClientDelete{}).Error; err != nil {
+			return err
+		}
 		guids := []string{synthNodeGuid(id)}
-		if guid != "" {
-			guids = append(guids, guid)
+		if n.Guid != "" {
+			guids = append(guids, n.Guid)
 		}
 		if err := tx.Where("node_guid IN ?", guids).Delete(&model.NodeClientIp{}).Error; err != nil {
 			return err
@@ -893,8 +901,9 @@ func (s *NodeService) Delete(id int) error {
 }
 
 func (s *NodeService) SetEnable(id int, enable bool) error {
-	db := database.GetDB()
-	if err := db.Model(model.Node{}).Where("id = ?", id).Update("enable", enable).Error; err != nil {
+	if err := runSerializedTx(func(tx *gorm.DB) error {
+		return tx.Model(model.Node{}).Where("id = ?", id).Update("enable", enable).Error
+	}); err != nil {
 		return err
 	}
 	if mgr := runtime.GetManager(); mgr != nil {
@@ -1071,11 +1080,12 @@ func (s *NodeService) MarkNodeDirtyTx(tx *gorm.DB, id int) error {
 	if tx == nil {
 		return errors.New("nil db transaction")
 	}
+	now := time.Now().UnixMilli()
 	return tx.Model(model.Node{}).
 		Where("id = ?", id).
 		Updates(map[string]any{
 			"config_dirty":    true,
-			"config_dirty_at": time.Now().UnixMilli(),
+			"config_dirty_at": gorm.Expr(database.GreatestExpr("COALESCE(config_dirty_at, 0) + 1", "?"), now),
 		}).Error
 }
 
@@ -1380,14 +1390,11 @@ func (s *NodeService) probe(ctx context.Context, n *model.Node, proxyURL string)
 				State    string `json:"state"`
 				ErrorMsg string `json:"errorMsg"`
 			} `json:"xray"`
-			PanelVersion    string `json:"panelVersion"`
-			UpstreamVersion string `json:"upstreamVersion"`
-			PanelGuid       string `json:"panelGuid"`
-			Uptime          uint64 `json:"uptime"`
-			NetIO           struct {
-				Up   uint64 `json:"up"`
-				Down uint64 `json:"down"`
-			} `json:"netIO"`
+			PanelVersion    string          `json:"panelVersion"`
+			UpstreamVersion string          `json:"upstreamVersion"`
+			PanelGuid       string          `json:"panelGuid"`
+			Uptime          uint64          `json:"uptime"`
+			NetIO           json.RawMessage `json:"netIO"`
 		} `json:"obj"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxProbeBodyBytes)).Decode(&envelope); err != nil {
@@ -1422,8 +1429,19 @@ func (s *NodeService) probe(ctx context.Context, n *model.Node, proxyURL string)
 	patch.UpstreamVersion = o.UpstreamVersion
 	patch.Guid = o.PanelGuid
 	patch.UptimeSecs = o.Uptime
-	patch.NetUp = o.NetIO.Up
-	patch.NetDown = o.NetIO.Down
+	var network map[string]json.RawMessage
+	_ = json.Unmarshal(o.NetIO, &network)
+	for _, metric := range []struct {
+		key, direction string
+		value          *uint64
+	}{{"netUp", "up", &patch.NetUp}, {"netDown", "down", &patch.NetDown}} {
+		var value *uint64
+		if json.Unmarshal(network[metric.direction], &value) == nil && value != nil {
+			*metric.value = *value
+		} else if !slices.Contains(patch.UnavailableMetrics, metric.key) {
+			patch.UnavailableMetrics = append(patch.UnavailableMetrics, metric.key)
+		}
+	}
 	return patch, nil
 }
 

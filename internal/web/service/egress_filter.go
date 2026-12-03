@@ -513,7 +513,7 @@ func pushEgressFilterToNode(ctx context.Context, n *model.Node, req ManagedEgres
 func (s *EgressFilterService) SyncNodes(force bool) {
 	egressSyncRun.Lock()
 	defer egressSyncRun.Unlock()
-	nodes, err := s.nodeService.GetAll()
+	nodes, err := s.nodeService.ListOperational()
 	if err != nil || len(nodes) == 0 {
 		return
 	}
