@@ -37,6 +37,7 @@ function renderNode(
       onUpdateNode={noop}
       onUpdateSelected={noop}
       onRestart={noop}
+      onInvite={noop}
     />,
   );
 }
