@@ -412,7 +412,7 @@ func TestUnbindableSocketsRefusesAPortThePanelMayNotBind(t *testing.T) {
 	if !errors.Is(err, syscall.EACCES) {
 		t.Skipf("this host does not deny port %d to the test process: %v", privilegedPort, err)
 	}
-	cfg := configFromInbounds(t, `{"tag":"low","listen":"0.0.0.0","port":81,"protocol":"vless","settings":{"clients":[]},"streamSettings":{"network":"tcp"}}`)
+	cfg := configFromInbounds(t, `{"tag":"low","listen":"0.0.0.0","port":81,"protocol":"vless","settings":{"clients":[],"decryption":"none"},"streamSettings":{"network":"tcp"}}`)
 	got := ""
 	for _, conflict := range unbindableSockets(cfg, nil) {
 		got += conflict.String()
