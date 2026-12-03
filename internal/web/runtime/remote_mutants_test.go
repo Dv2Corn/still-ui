@@ -20,6 +20,7 @@ import (
 // and paths in obj (success with that obj). It records the last request.
 type fakeNode struct {
 	fail     map[string]bool
+	missing  map[string]bool   // HTTP 404: an endpoint an older node build does not have
 	msgFail  map[string]string // HTTP 200 with success=false and this msg
 	caps     string
 	obj      map[string]string
@@ -31,22 +32,31 @@ func (f *fakeNode) start(t *testing.T) *Remote {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.lastPath, f.lastEnc = r.URL.RequestURI(), r.Header.Get("Content-Encoding")
+		path := r.URL.Path
+		// The catalog endpoint answers like the list did for these fixtures.
+		if _, own := f.obj[path]; path == "/panel/api/inbounds/catalog" && !own && !f.fail[path] {
+			path = "/panel/api/inbounds/list"
+		}
 		caps := wirecodec.CapZstd
 		if f.caps != "" {
 			caps = f.caps
 		}
 		w.Header().Set(wirecodec.CapsHeader, caps)
-		if m, ok := f.msgFail[r.URL.Path]; ok {
+		if m, ok := f.msgFail[path]; ok {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"success":false,"msg":"` + m + `"}`))
 			return
 		}
-		if f.fail[r.URL.Path] {
+		if f.fail[path] {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
+		if f.missing[path] {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
-		if o, ok := f.obj[r.URL.Path]; ok {
+		if o, ok := f.obj[path]; ok {
 			_, _ = w.Write([]byte(`{"success":true,"obj":` + o + `}`))
 			return
 		}
@@ -71,7 +81,7 @@ func TestRemoteAddInboundCachesOnlyAValidCreatedInbound(t *testing.T) {
 		if err := r.AddInbound(ctx, &model.Inbound{Tag: "in-x", Protocol: "vless", Settings: "{}"}); err != nil {
 			t.Fatalf("AddInbound(%s): %v", c.obj, err)
 		}
-		if _, ok := r.cacheGet(c.tag); ok != c.cached {
+		if _, ok := r.cacheGetTag(c.tag); ok != c.cached {
 			t.Errorf("obj %s: tag %q cached = %v, want %v", c.obj, c.tag, ok, c.cached)
 		}
 	}
@@ -85,10 +95,10 @@ func TestRemoteUpdateInboundMovesTheCachedTag(t *testing.T) {
 	if err := r.UpdateInbound(ctx, &model.Inbound{Tag: "old"}, &model.Inbound{Tag: "new", Protocol: "vless", Settings: "{}"}); err != nil {
 		t.Fatalf("UpdateInbound: %v", err)
 	}
-	if _, ok := r.cacheGet("old"); ok {
+	if _, ok := r.cacheGetTag("old"); ok {
 		t.Error("the old tag stayed cached after a rename")
 	}
-	if id, ok := r.cacheGet("new"); !ok || id != 5 {
+	if id, ok := r.cacheGetTag("new"); !ok || id != 5 {
 		t.Errorf("new tag cached as (%d, %v), want (5, true)", id, ok)
 	}
 
@@ -96,7 +106,7 @@ func TestRemoteUpdateInboundMovesTheCachedTag(t *testing.T) {
 	if err := r.UpdateInbound(ctx, &model.Inbound{Tag: "new"}, &model.Inbound{Tag: "newer", Protocol: "vless", Settings: "{}"}); err == nil {
 		t.Fatal("a failed node update must be reported")
 	}
-	if _, ok := r.cacheGet("newer"); ok {
+	if _, ok := r.cacheGetTag("newer"); ok {
 		t.Error("a failed update still cached the new tag")
 	}
 }
@@ -107,15 +117,15 @@ func TestRemoteClientCallsReportNodeFailures(t *testing.T) {
 	r := f.start(t)
 	r.cacheSet("in", 3)
 	ib := &model.Inbound{Tag: "in"}
-	if err := r.AddClient(ctx, ib, model.Client{Email: "a"}); err == nil {
+	if _, err := r.AddClient(ctx, ib, model.Client{Email: "a"}); err == nil {
 		t.Error("AddClient: a failed node call must be reported")
 	}
 	f.fail = map[string]bool{"/panel/api/clients/update/a": true}
-	if err := r.UpdateUser(ctx, ib, "", model.Client{Email: "a"}); err == nil {
+	if _, err := r.UpdateUser(ctx, ib, "", model.Client{Email: "a"}); err == nil {
 		t.Error("UpdateUser: a failed node call must be reported")
 	}
 	f.fail = nil
-	if err := r.UpdateUser(ctx, ib, "", model.Client{Email: "a"}); err != nil || f.lastPath != "/panel/api/clients/update/a?inboundIds=3" {
+	if _, err := r.UpdateUser(ctx, ib, "", model.Client{Email: "a"}); err != nil || f.lastPath != "/panel/api/clients/update/a?inboundIds=3" {
 		t.Errorf("UpdateUser without the old email: err=%v path=%q, want the payload email in the path", err, f.lastPath)
 	}
 }

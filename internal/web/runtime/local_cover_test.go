@@ -106,16 +106,16 @@ func TestLocalDeleteUser(t *testing.T) {
 	core := &recordingCore{failFor: map[string]string{"gone": "user gone not found", "busy": "core busy"}}
 	local := startRecordingCore(t, core)
 	ib := &model.Inbound{Tag: "v", Protocol: model.VLESS}
-	if err := local.DeleteUser(ctx, ib, ""); err != nil || core.take() != "" {
+	if _, err := local.DeleteUser(ctx, ib, ""); err != nil || core.take() != "" {
 		t.Fatalf("empty email: err=%v", err)
 	}
-	if err := local.DeleteUser(ctx, ib, "a"); err != nil || core.take() != "remove:a" {
+	if _, err := local.DeleteUser(ctx, ib, "a"); err != nil || core.take() != "remove:a" {
 		t.Fatalf("delete: err=%v", err)
 	}
-	if err := local.DeleteUser(ctx, ib, "gone"); err != nil {
+	if _, err := local.DeleteUser(ctx, ib, "gone"); err != nil {
 		t.Fatalf("a user already gone is not an error: %v", err)
 	}
-	if err := local.DeleteUser(ctx, ib, "busy"); err == nil {
+	if _, err := local.DeleteUser(ctx, ib, "busy"); err == nil {
 		t.Fatal("other core errors must be returned")
 	}
 }
@@ -127,19 +127,19 @@ func TestLocalUpdateUser(t *testing.T) {
 	ib := &model.Inbound{Tag: "v", Protocol: model.VLESS}
 	on := model.Client{Email: "new", Enable: true, ID: "11111111-1111-1111-1111-111111111111"}
 
-	if err := local.UpdateUser(ctx, ib, "", on); err != nil || core.take() != "add:new" {
+	if _, err := local.UpdateUser(ctx, ib, "", on); err != nil || core.take() != "add:new" {
 		t.Fatalf("no old email: err=%v", err)
 	}
-	if err := local.UpdateUser(ctx, ib, "old", on); err != nil || core.take() != "remove:old,add:new" {
+	if _, err := local.UpdateUser(ctx, ib, "old", on); err != nil || core.take() != "remove:old,add:new" {
 		t.Fatalf("rename: err=%v", err)
 	}
-	if err := local.UpdateUser(ctx, ib, "gone", on); err != nil || core.take() != "add:new" {
+	if _, err := local.UpdateUser(ctx, ib, "gone", on); err != nil || core.take() != "add:new" {
 		t.Fatalf("old already gone: err=%v", err)
 	}
-	if err := local.UpdateUser(ctx, ib, "busy", on); err == nil || core.take() != "" {
+	if _, err := local.UpdateUser(ctx, ib, "busy", on); err == nil || core.take() != "" {
 		t.Fatalf("a failing remove must stop the update: err=%v", err)
 	}
-	if err := local.UpdateUser(ctx, ib, "old", model.Client{Email: "new"}); err != nil || core.take() != "remove:old" {
+	if _, err := local.UpdateUser(ctx, ib, "old", model.Client{Email: "new"}); err != nil || core.take() != "remove:old" {
 		t.Fatalf("disabled client: err=%v", err)
 	}
 }

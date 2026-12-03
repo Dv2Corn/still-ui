@@ -116,6 +116,8 @@ var monitorScopeAllow = map[string]struct{}{
 var nodeSyncScopeAllow = map[string]map[string]struct{}{
 	"/server/status":               {http.MethodGet: {}},
 	"/inbounds/list":               {http.MethodGet: {}},
+	"/inbounds/catalog":            {http.MethodGet: {}},
+	"/inbounds/trafficSnapshot":    {http.MethodGet: {}},
 	"/inbounds/add":                {http.MethodPost: {}},
 	"/inbounds/del/:id":            {http.MethodPost: {}},
 	"/inbounds/update/:id":         {http.MethodPost: {}},

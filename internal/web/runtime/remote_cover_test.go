@@ -43,18 +43,27 @@ func TestRemoteFetchTrafficSnapshot(t *testing.T) {
 
 	// An old node without the GUID tree: the flat list is used.
 	f = &fakeNode{
-		obj:  map[string]string{"/panel/api/inbounds/list": `[]`, "/panel/api/clients/onlines": `["flat"]`},
-		fail: map[string]bool{"/panel/api/clients/onlinesByGuid": true, "/panel/api/clients/lastOnline": true, "/panel/api/clients/activeInbounds": true},
+		obj:     map[string]string{"/panel/api/inbounds/list": `[]`, "/panel/api/clients/onlines": `["flat"]`},
+		missing: map[string]bool{"/panel/api/clients/onlinesByGuid": true},
+		fail:    map[string]bool{"/panel/api/clients/lastOnline": true, "/panel/api/clients/activeInbounds": true},
 	}
 	snap, err = f.start(t).FetchTrafficSnapshot(ctx)
 	if err != nil || len(snap.OnlineEmails) != 1 || len(snap.LastOnlineMap) != 0 || len(snap.ActiveInboundTree) != 0 {
 		t.Fatalf("old node: snap=%+v err=%v", snap, err)
 	}
 
-	// An empty tree also falls back to the flat list.
+	// Only a node without the tree endpoint (404/405) is an old build: an empty tree is an
+	// idle node, and a failing endpoint is a failure, so neither falls back to the flat list.
 	f = &fakeNode{obj: map[string]string{"/panel/api/inbounds/list": `[]`, "/panel/api/clients/onlinesByGuid": `{}`, "/panel/api/clients/onlines": `["flat"]`}}
-	if snap, err = f.start(t).FetchTrafficSnapshot(ctx); err != nil || len(snap.OnlineEmails) != 1 {
+	if snap, err = f.start(t).FetchTrafficSnapshot(ctx); err != nil || len(snap.OnlineEmails) != 0 {
 		t.Fatalf("empty tree: snap=%+v err=%v", snap, err)
+	}
+	f = &fakeNode{
+		obj:  map[string]string{"/panel/api/inbounds/list": `[]`, "/panel/api/clients/onlines": `["flat"]`},
+		fail: map[string]bool{"/panel/api/clients/onlinesByGuid": true},
+	}
+	if snap, err = f.start(t).FetchTrafficSnapshot(ctx); err != nil || len(snap.OnlineEmails) != 0 {
+		t.Fatalf("failing tree: snap=%+v err=%v", snap, err)
 	}
 
 	// The inbound list is required.
@@ -116,18 +125,18 @@ func TestRemoteDeleteAndResetClient(t *testing.T) {
 	ctx := context.Background()
 	f := &fakeNode{}
 	r := f.start(t)
-	if err := r.DeleteClient(ctx, ""); err != nil || f.lastPath != "" {
+	if _, err := r.DeleteClient(ctx, ""); err != nil || f.lastPath != "" {
 		t.Fatalf("empty email: err=%v path=%q, want no request", err, f.lastPath)
 	}
-	if err := r.DeleteClient(ctx, "a b"); err != nil || f.lastPath != "/panel/api/clients/del/a%20b" {
+	if _, err := r.DeleteClient(ctx, "a b"); err != nil || f.lastPath != "/panel/api/clients/del/a%20b" {
 		t.Fatalf("DeleteClient: err=%v path=%q", err, f.lastPath)
 	}
-	f.msgFail = map[string]string{"/panel/api/clients/del/gone": "Client Not Found"}
-	if err := r.DeleteClient(ctx, "gone"); err != nil {
+	f.msgFail = map[string]string{"/panel/api/clients/del/gone": `client \"gone\" not found in any inbound or client record`}
+	if _, err := r.DeleteClient(ctx, "gone"); err != nil {
 		t.Fatalf("a client already gone is not an error: %v", err)
 	}
 	f.msgFail = map[string]string{"/panel/api/clients/del/x": "database is locked"}
-	if err := r.DeleteClient(ctx, "x"); err == nil {
+	if _, err := r.DeleteClient(ctx, "x"); err == nil {
 		t.Fatal("other node errors must be returned")
 	}
 	if err := r.ResetClientTraffic(ctx, nil, "a b"); err != nil || f.lastPath != "/panel/api/clients/resetTraffic/a%20b" {

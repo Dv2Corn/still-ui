@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -49,24 +50,30 @@ type panel struct {
 	logOut *os.File
 }
 
-// handedOut holds every port freePort returned: an inbound that holds no socket yet may get its
-// port offered again and refused as a duplicate (CI 04.11.2026, "port 36551 already used").
-var handedOut sync.Map
+// The fixture processes bind after their databases have been prepared. Keep
+// each assignment unique for the run and below the default ephemeral range on
+// CI, where outbound HTTP connections could otherwise take the same port.
+var fixturePortOffset atomic.Uint32
 
 func freePort(t *testing.T) int {
 	t.Helper()
-	for range 100 {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
+	var lastErr error
+	for range 64 {
+		port := 19999 + int(fixturePortOffset.Add(1))
+		if port > 29999 {
+			t.Fatal("exhausted node fixture ports")
+		}
+		listener, err := net.Listen("tcp", ":"+strconv.Itoa(port))
 		if err != nil {
-			t.Fatalf("free port: %v", err)
+			lastErr = err
+			continue
 		}
-		port := l.Addr().(*net.TCPAddr).Port
-		l.Close()
-		if _, taken := handedOut.LoadOrStore(port, true); !taken {
-			return port
+		if err := listener.Close(); err != nil {
+			t.Fatalf("release fixture port %d: %v", port, err)
 		}
+		return port
 	}
-	t.Fatal("free port: no port that was not handed out before")
+	t.Fatalf("no available node fixture port: %v", lastErr)
 	return 0
 }
 

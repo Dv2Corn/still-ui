@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -162,7 +163,7 @@ func runWebServer() {
 
 		monitor, err := tunnelmonitor.New(monitorCfg, func(_ context.Context) error {
 			logger.Warning("Tunnel health monitor threshold reached, restarting xray-core")
-			return server.RestartXray()
+			return (&service.XrayService{}).RestartXrayFrom(true, service.XrayOriginTunnelHealth)
 		})
 		if err != nil {
 			logger.Warning("Tunnel health monitor disabled: ", err)
@@ -170,62 +171,64 @@ func runWebServer() {
 			go monitor.Run(monitorCtx)
 		}
 	}
-	for {
-		sig := <-sigCh
-
-		switch sig {
+	for shutdown := false; !shutdown; {
+		switch <-sigCh {
 		case syscall.SIGHUP:
 			logger.Info("Received SIGHUP signal. Restarting servers...")
 
-			err := server.StopPanelOnly()
+			var nextWeb *web.Server
+			var nextSub *sub.Server
+			pending, err := runPanelRestart(sigCh, panelRestartTimeout,
+				panelRestartPhase{"panel shutdown", server.StopPanelOnly},
+				panelRestartPhase{"subscription shutdown", subServer.StopWithContext},
+				panelRestartPhase{"panel startup", func(context.Context) error {
+					nextWeb = web.NewServer(sub.NewLinkProvider())
+					global.SetWebServer(nextWeb)
+					return nextWeb.StartPanelOnly()
+				}},
+				panelRestartPhase{"subscription startup", func(context.Context) error {
+					nextSub = sub.NewServer()
+					global.SetSubServer(nextSub)
+					return nextSub.Start()
+				}},
+			)
 			if err != nil {
-				logger.Debug("Error stopping web server:", err)
+				if errors.Is(err, context.DeadlineExceeded) {
+					logPanelRestartStacks()
+				}
+				log.Fatalf("Panel restart failed, exiting for supervisor recovery: %v", err)
 			}
-			err = subServer.Stop()
-			if err != nil {
-				logger.Debug("Error stopping sub server:", err)
-			}
-
-			server = web.NewServer(sub.NewLinkProvider())
-			global.SetWebServer(server)
-			err = server.StartPanelOnly()
-			if err != nil {
-				log.Fatalf("Error restarting web server: %v", err)
-			}
+			server, subServer = nextWeb, nextSub
 			log.Println("Web server restarted successfully.")
-
-			sub.SetDistFS(web.EmbeddedDist())
-			subServer = sub.NewServer()
-			global.SetSubServer(subServer)
-			err = subServer.Start()
-			if err != nil {
-				log.Fatalf("Error restarting sub server: %v", err)
-			}
 			log.Println("Sub server restarted successfully.")
+			shutdown = pending.shutdown
+			if pending.restartXray && !shutdown {
+				if err := server.RestartXray(service.XrayOriginSignal); err != nil {
+					logger.Error("Failed to restart xray-core:", err)
+				}
+			}
 		case sys.SIGUSR1:
 			logger.Info("Received USR1 signal, restarting xray-core...")
-			err := server.RestartXray()
+			err := server.RestartXray(service.XrayOriginSignal)
 			if err != nil {
 				logger.Error("Failed to restart xray-core:", err)
 			}
 
 		default:
-			if stopTunnelHealthMonitor != nil {
-				stopTunnelHealthMonitor()
-			}
-
-			// --- FIX FOR TELEGRAM BOT CONFLICT (409) on full shutdown ---
-			tgbot.StopBot()
-			// ------------------------------------------------------------
-
-			if err := server.Stop(); err != nil {
-				logger.Error("Server shutdown failed:", err)
-			}
-			_ = subServer.Stop()
-			log.Println("Shutting down servers.")
-			return
+			shutdown = true
 		}
 	}
+
+	if stopTunnelHealthMonitor != nil {
+		stopTunnelHealthMonitor()
+	}
+	// Stop polling before process exit to avoid Telegram 409 conflicts.
+	tgbot.StopBot()
+	if err := server.Stop(); err != nil {
+		logger.Error("Server shutdown failed:", err)
+	}
+	_ = subServer.Stop()
+	log.Println("Shutting down servers.")
 }
 
 // resetSetting resets all panel settings to their default values.
@@ -243,6 +246,18 @@ func resetSetting() error {
 		return err
 	} else {
 		fmt.Println("Settings successfully reset.")
+	}
+	// The reset is never refused, so a default port an inbound already holds is reported.
+	collisions, err := settingService.PanelListenerCollisions()
+	if err != nil {
+		fmt.Println("Could not check the inbounds against the default panel ports:", err)
+		return nil
+	}
+	for _, collision := range collisions {
+		fmt.Println("Warning:", collision)
+	}
+	if len(collisions) > 0 {
+		fmt.Println("Xray will not start until that inbound or the panel uses another port.")
 	}
 	return nil
 }

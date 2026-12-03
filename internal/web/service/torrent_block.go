@@ -59,7 +59,7 @@ func (s *TorrentBlockService) protectedPorts() []uint16 {
 			ports = appendPort(ports, in.Port)
 		}
 	}
-	if nodes, err := s.nodeService.GetAll(); err == nil {
+	if nodes, err := s.nodeService.ListOperational(); err == nil {
 		for _, n := range nodes {
 			ports = appendPort(ports, n.Port)
 		}

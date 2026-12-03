@@ -35,7 +35,10 @@ func TestNodeTrafficSyncDropsOnlineClientsOfUnsyncedNodes(t *testing.T) {
 	process.SetNodeOnlineTree(disabled.Id, map[string][]string{"g-disabled": {"a@x"}})
 	process.SetNodeOnlineTree(disabled.Id+100, map[string][]string{"g-deleted": {"b@x"}})
 
-	NewNodeTrafficSyncJob().Run()
+	job := NewNodeTrafficSyncJob()
+	job.Run()
+	job.workers.Wait()
+	job.Close()
 
 	if got := process.GetMergedNodeTrees(); len(got) != 0 {
 		t.Fatalf("online sets after a sync tick = %v, want none for a disabled or deleted node", got)
@@ -81,7 +84,11 @@ func TestNodeTrafficSyncKeepsNeedRestartOfAFailedLocalRemoval(t *testing.T) {
 
 	xraySvc := &service.XrayService{}
 	xraySvc.IsNeedRestartAndSetFalse()
-	NewNodeTrafficSyncJob().Run()
+	job := NewNodeTrafficSyncJob()
+	job.Run()
+	// The depletion pass runs on the maintenance worker.
+	job.workers.Wait()
+	job.Close()
 
 	var after xray.ClientTraffic
 	if err := db.Where("email = ?", email).First(&after).Error; err != nil {

@@ -51,6 +51,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 )
 
 // Compiled once at package load: GetTraffic runs on every traffic-stats tick,
@@ -140,6 +141,15 @@ func (x *XrayAPI) Init(apiPort int) error {
 	return nil
 }
 
+// ResetTrafficForManagedProcess starts counter tracking at zero for a fresh panel-owned core.
+func (x *XrayAPI) ResetTrafficForManagedProcess() {
+	x.StatsLastValues = make(map[string]int64)
+	x.statsBaselined = make(map[string]bool, len(statsFamilies))
+	for _, family := range statsFamilies {
+		x.statsBaselined[family] = true
+	}
+}
+
 // Close closes the gRPC connection and resets the XrayAPI client state.
 func (x *XrayAPI) Close() {
 	if x.grpcClient != nil {
@@ -156,6 +166,34 @@ func (x *XrayAPI) Close() {
 // for example while the process restart lock is held.
 const handlerRPCTimeout = 10 * time.Second
 
+// maxAPIRequestBytes is the largest request xray-core's API server reads: it keeps
+// grpc-go's 4 MiB default, which a VLESS inbound passes at about 46,000 clients.
+const maxAPIRequestBytes = 4 << 20
+
+// ErrAPIRequestTooLarge marks an inbound only a restart can load into the core.
+var ErrAPIRequestTooLarge = errors.New("request exceeds the xray API message limit")
+
+func buildAddInboundRequest(inbound []byte) (*command.AddInboundRequest, error) {
+	// BuildInbound: asset location, untrusted-input check and loader-panic recovery.
+	config, err := BuildInbound(inbound, nil)
+	if err != nil {
+		logger.Debug("Failed to build inbound Detur:", err)
+		return nil, err
+	}
+	request := &command.AddInboundRequest{Inbound: config}
+	if size := proto.Size(request); size > maxAPIRequestBytes {
+		return nil, fmt.Errorf("%w: inbound %q takes %d bytes of the %d the core reads", ErrAPIRequestTooLarge, config.Tag, size, maxAPIRequestBytes)
+	}
+	return request, nil
+}
+
+// CheckAddInbound reports what would stop AddInbound before the request reaches the
+// core, so a caller replacing a running handler can ask before it removes that one.
+func CheckAddInbound(inbound []byte) error {
+	_, err := buildAddInboundRequest(inbound)
+	return err
+}
+
 // AddInbound adds a new inbound configuration to the Xray core via gRPC.
 func (x *XrayAPI) AddInbound(inbound []byte) error {
 	if x.HandlerServiceClient == nil {
@@ -163,16 +201,14 @@ func (x *XrayAPI) AddInbound(inbound []byte) error {
 	}
 	client := *x.HandlerServiceClient
 
-	config, err := BuildInbound(inbound, nil)
+	request, err := buildAddInboundRequest(inbound)
 	if err != nil {
-		logger.Debug("Failed to build inbound Detur:", err)
 		return err
 	}
-	inboundConfig := command.AddInboundRequest{Inbound: config}
 
 	ctx, cancel := context.WithTimeout(context.Background(), handlerRPCTimeout)
 	defer cancel()
-	_, err = client.AddInbound(ctx, &inboundConfig)
+	_, err = client.AddInbound(ctx, request)
 
 	return err
 }
@@ -1131,11 +1167,8 @@ func (x *XrayAPI) RemoveUser(inboundTag, email string) error {
 
 // GetTraffic queries traffic statistics from the Xray core and reports what
 // accrued since the previous call; the counters themselves are never reset.
-// The first call of a process only records baselines, since it may be reading
-// counters that already hold traffic the panel cannot attribute. After that a
-// name the panel has not seen — xray creates a counter on a user's first use —
-// and a counter that moved backwards because the core restarted both count
-// from zero, so no client's traffic is dropped for a whole polling interval.
+// An untracked core's first response establishes a baseline. Fresh managed
+// cores, new counter names and counters that move backwards count from zero.
 func (x *XrayAPI) GetTraffic() ([]*Traffic, []*ClientTraffic, error) {
 	if x.grpcClient == nil {
 		return nil, nil, common.NewError("xray api is not initialized")

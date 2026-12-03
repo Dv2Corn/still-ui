@@ -159,6 +159,11 @@ func (s *PanelImportService) Run(plan *panelimport.Plan, opts PanelImportOptions
 		return report, fmt.Errorf("nothing imported: %w", err)
 	}
 	InvalidateSubData()
+	// The config build no longer runs the depletion pass, so imported clients already out of
+	// traffic or time are disabled here, before the core is given the new inbounds.
+	if _, _, err := s.inboundService.AddTraffic(nil, nil); err != nil {
+		report.Notes = append(report.Notes, "clients out of traffic or time were not disabled yet: "+err.Error())
+	}
 	for _, out := range outcomes {
 		if out.postCommit != nil {
 			out.postCommit()

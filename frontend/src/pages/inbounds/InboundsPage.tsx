@@ -91,6 +91,7 @@ export default function InboundsPage() {
     fetchError,
     dbInbounds,
     clientCount,
+    clientCountsPending,
     onlineClients,
     lastOnlineMap,
     inboundSpeed,
@@ -565,7 +566,8 @@ export default function InboundsPage() {
 
   const confirmDelAllClients = useCallback(
     (dbInbound: DBInbound) => {
-      const count = clientCount[dbInbound.id]?.clients || 0;
+      const count = clientCount[dbInbound.id]?.clients;
+      if (count === undefined || count === 0) return;
       modal.confirm({
         title: t('pages.inbounds.delAllClientsConfirmTitle', { remark: dbInbound.remark, count }),
         content: t('pages.inbounds.delAllClientsConfirmContent'),
@@ -803,6 +805,7 @@ export default function InboundsPage() {
                     <InboundList
                       dbInbounds={dbInbounds}
                       clientCount={clientCount}
+                      clientCountsPending={clientCountsPending}
                       onlineClients={onlineClients}
                       lastOnlineMap={lastOnlineMap}
                       inboundSpeed={inboundSpeed}

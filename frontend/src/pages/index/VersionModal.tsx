@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, Checkbox, Collapse, Modal, Radio, Spin, Tag, Tooltip } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
@@ -43,18 +43,6 @@ export default function VersionModal({ open, status, onClose, onBusy }: VersionM
   const [selected, setSelected] = useState<string | null>(null);
   const [understood, setUnderstood] = useState(false);
 
-  // State is set only in promise callbacks, so the open effect starts the
-  // request without a synchronous setState.
-  const fetchVersions = useCallback(
-    () =>
-      HttpUtil.get<string[]>('/panel/api/server/getXrayVersion')
-        .then((msg) => {
-          if (msg?.success) setVersions(msg.obj || []);
-        })
-        .finally(() => setLoading(false)),
-    [],
-  );
-
   const [wasOpen, setWasOpen] = useState(false);
   if (open !== wasOpen) {
     setWasOpen(open);
@@ -66,8 +54,20 @@ export default function VersionModal({ open, status, onClose, onBusy }: VersionM
   }
 
   useEffect(() => {
-    if (open) void fetchVersions();
-  }, [open, fetchVersions]);
+    if (!open) return;
+    let closed = false;
+    void (async () => {
+      try {
+        const msg = await HttpUtil.get<string[]>('/panel/api/server/getXrayVersion');
+        if (!closed && msg?.success) setVersions(msg.obj || []);
+      } finally {
+        if (!closed) setLoading(false);
+      }
+    })();
+    return () => {
+      closed = true;
+    };
+  }, [open]);
 
   const stillBuild = !!status?.xray?.stillBuild;
   const installed = stillBuild ? STILL_BUILD : `v${status?.xray?.version}`;

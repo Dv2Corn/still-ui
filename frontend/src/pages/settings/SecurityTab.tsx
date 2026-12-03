@@ -74,6 +74,12 @@ const TFA_INITIAL: TfaState = {
   onConfirm: () => {},
 };
 
+async function fetchApiTokenRows(): Promise<ApiTokenRow[] | null> {
+  const msg = (await HttpUtil.get('/panel/api/setting/apiTokens')) as ApiMsg<ApiTokenRow[]>;
+  if (!msg?.success) return null;
+  return Array.isArray(msg.obj) ? msg.obj : [];
+}
+
 export default function SecurityTab({ allSetting, updateSetting, saveSetting }: SecurityTabProps) {
   const { t } = useTranslation();
   const uid = useId();
@@ -149,27 +155,30 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
     }
   }
 
-  // State is set only in promise callbacks, so the mount effect below starts the
-  // request without a synchronous setState.
-  const fetchApiTokens = useCallback(
-    () =>
-      HttpUtil.get('/panel/api/setting/apiTokens')
-        .then((res) => {
-          const msg = res as ApiMsg<ApiTokenRow[]>;
-          if (msg?.success) setApiTokens(Array.isArray(msg.obj) ? msg.obj : []);
-        })
-        .finally(() => setApiTokensLoading(false)),
-    [],
-  );
-
   const loadApiTokens = useCallback(async () => {
     setApiTokensLoading(true);
-    await fetchApiTokens();
-  }, [fetchApiTokens]);
+    try {
+      const rows = await fetchApiTokenRows();
+      if (rows) setApiTokens(rows);
+    } finally {
+      setApiTokensLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    void fetchApiTokens();
-  }, [fetchApiTokens]);
+    let unmounted = false;
+    void (async () => {
+      try {
+        const rows = await fetchApiTokenRows();
+        if (!unmounted && rows) setApiTokens(rows);
+      } finally {
+        if (!unmounted) setApiTokensLoading(false);
+      }
+    })();
+    return () => {
+      unmounted = true;
+    };
+  }, []);
 
   async function copyToken(token: string) {
     if (!token) return;
