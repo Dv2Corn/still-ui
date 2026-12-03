@@ -1214,7 +1214,14 @@ function amneziaWGFanout(
   input: GenAmneziaWGFanoutInput,
   render: (input: GenAmneziaWGLinkInput) => string,
 ): string[][] {
-  const { inbound, remark = '', peerOffset = 0, hostOverride = '', fallbackHostname, amneziaWGAllowedIPs } = input;
+  const {
+    inbound,
+    remark = '',
+    peerOffset = 0,
+    hostOverride = '',
+    fallbackHostname,
+    amneziaWGAllowedIPs,
+  } = input;
   if (inbound.protocol !== 'amneziawg') return [];
   const endpoints = tunnelEndpoints(inbound, resolveAddr(inbound, hostOverride, fallbackHostname));
   const settings = inbound.settings as AmneziawgInboundSettings;

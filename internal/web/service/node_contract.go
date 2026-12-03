@@ -11,49 +11,49 @@ import (
 // NodeView is the browser/API read contract for nodes. Credentials are
 // write-only: responses expose only whether a node has a token configured.
 type NodeView struct {
-	Id                  int      `json:"id" example:"1"`
-	Name                string   `json:"name" example:"edge-1"`
-	Remark              string   `json:"remark" example:"Primary edge"`
-	Scheme              string   `json:"scheme" example:"https"`
-	Address             string   `json:"address" example:"node.example.com"`
-	Port                int      `json:"port" example:"2053"`
-	BasePath            string   `json:"basePath" example:"/"`
-	HasApiToken         bool     `json:"hasApiToken" example:"true"`
-	Enable              bool     `json:"enable" example:"true"`
-	AllowPrivateAddress bool     `json:"allowPrivateAddress" example:"false"`
-	TlsVerifyMode       string   `json:"tlsVerifyMode" example:"verify"`
-	PinnedCertSha256    string   `json:"pinnedCertSha256" example:""`
-	InboundSyncMode     string   `json:"inboundSyncMode" example:"all"`
-	InboundTags         []string `json:"inboundTags" example:"[\"in-443-tcp\"]"`
-	OutboundTag         string   `json:"outboundTag" example:"direct"`
-	Guid                string   `json:"guid" example:"node-guid"`
-	Status              string   `json:"status" example:"online"`
-	LastHeartbeat       int64    `json:"lastHeartbeat" example:"1700000000"`
-	HeartbeatAgeMillis  *int64   `json:"heartbeatAgeMillis,omitempty" example:"1250"`
-	LatencyMs           int      `json:"latencyMs" example:"42"`
-	XrayVersion         string   `json:"xrayVersion" example:"25.10.31"`
-	PanelVersion        string   `json:"panelVersion" example:"v3.x.x"`
-	CpuPct              float64  `json:"cpuPct" example:"12.5"`
-	MemPct              float64  `json:"memPct" example:"45.2"`
-	UptimeSecs          uint64   `json:"uptimeSecs" example:"86400"`
-	UnavailableMetrics  []string `json:"unavailableMetrics,omitempty"`
-	Telemetry *model.NodeTelemetry `json:"telemetry,omitempty"`
-	NetUp               uint64   `json:"netUp" example:"2097152"`
-	NetDown             uint64   `json:"netDown" example:"1048576"`
-	LastError           string   `json:"lastError" example:""`
-	XrayState           string   `json:"xrayState" example:"running"`
-	XrayError           string   `json:"xrayError" example:""`
-	ConfigDirty         bool     `json:"configDirty" example:"false"`
-	ConfigDirtyAt       int64    `json:"configDirtyAt" example:"0"`
-	InboundCount        int      `json:"inboundCount" example:"3"`
-	ClientCount         int      `json:"clientCount" example:"25"`
-	OnlineCount         int      `json:"onlineCount" example:"5"`
-	OnlineTotalCount    int      `json:"onlineTotalCount" example:"9"`
-	ActiveCount         int      `json:"activeCount" example:"20"`
-	DisabledCount       int      `json:"disabledCount" example:"2"`
-	DepletedCount       int      `json:"depletedCount" example:"1"`
-	ParentGuid          string   `json:"parentGuid,omitempty" example:""`
-	Transitive          bool     `json:"transitive,omitempty" example:"false"`
+	Id                  int                  `json:"id" example:"1"`
+	Name                string               `json:"name" example:"edge-1"`
+	Remark              string               `json:"remark" example:"Primary edge"`
+	Scheme              string               `json:"scheme" example:"https"`
+	Address             string               `json:"address" example:"node.example.com"`
+	Port                int                  `json:"port" example:"2053"`
+	BasePath            string               `json:"basePath" example:"/"`
+	HasApiToken         bool                 `json:"hasApiToken" example:"true"`
+	Enable              bool                 `json:"enable" example:"true"`
+	AllowPrivateAddress bool                 `json:"allowPrivateAddress" example:"false"`
+	TlsVerifyMode       string               `json:"tlsVerifyMode" example:"verify"`
+	PinnedCertSha256    string               `json:"pinnedCertSha256" example:""`
+	InboundSyncMode     string               `json:"inboundSyncMode" example:"all"`
+	InboundTags         []string             `json:"inboundTags" example:"[\"in-443-tcp\"]"`
+	OutboundTag         string               `json:"outboundTag" example:"direct"`
+	Guid                string               `json:"guid" example:"node-guid"`
+	Status              string               `json:"status" example:"online"`
+	LastHeartbeat       int64                `json:"lastHeartbeat" example:"1700000000"`
+	HeartbeatAgeMillis  *int64               `json:"heartbeatAgeMillis,omitempty" example:"1250"`
+	LatencyMs           int                  `json:"latencyMs" example:"42"`
+	XrayVersion         string               `json:"xrayVersion" example:"25.10.31"`
+	PanelVersion        string               `json:"panelVersion" example:"v3.x.x"`
+	CpuPct              float64              `json:"cpuPct" example:"12.5"`
+	MemPct              float64              `json:"memPct" example:"45.2"`
+	UptimeSecs          uint64               `json:"uptimeSecs" example:"86400"`
+	UnavailableMetrics  []string             `json:"unavailableMetrics,omitempty"`
+	Telemetry           *model.NodeTelemetry `json:"telemetry,omitempty"`
+	NetUp               uint64               `json:"netUp" example:"2097152"`
+	NetDown             uint64               `json:"netDown" example:"1048576"`
+	LastError           string               `json:"lastError" example:""`
+	XrayState           string               `json:"xrayState" example:"running"`
+	XrayError           string               `json:"xrayError" example:""`
+	ConfigDirty         bool                 `json:"configDirty" example:"false"`
+	ConfigDirtyAt       int64                `json:"configDirtyAt" example:"0"`
+	InboundCount        int                  `json:"inboundCount" example:"3"`
+	ClientCount         int                  `json:"clientCount" example:"25"`
+	OnlineCount         int                  `json:"onlineCount" example:"5"`
+	OnlineTotalCount    int                  `json:"onlineTotalCount" example:"9"`
+	ActiveCount         int                  `json:"activeCount" example:"20"`
+	DisabledCount       int                  `json:"disabledCount" example:"2"`
+	DepletedCount       int                  `json:"depletedCount" example:"1"`
+	ParentGuid          string               `json:"parentGuid,omitempty" example:""`
+	Transitive          bool                 `json:"transitive,omitempty" example:"false"`
 	// Traffic quota: TrafficUsed is raw bytes this period; TrafficNextReset is unix ms.
 	TrafficLimitBytes  int64   `json:"trafficLimitBytes" example:"1099511627776"`
 	TrafficResetDay    int     `json:"trafficResetDay" example:"1"`
@@ -133,6 +133,9 @@ func toNodeViewIn(n *model.Node, loc *time.Location) *NodeView {
 
 func toNodeViews(nodes []*model.Node) []*NodeView {
 	views := make([]*NodeView, 0, len(nodes))
+	if len(nodes) == 0 {
+		return views // a standalone panel reads nothing beyond the nodes table
+	}
 	loc := (&NodeService{}).trafficLocation()
 	for _, node := range nodes {
 		views = append(views, toNodeViewIn(node, loc))
