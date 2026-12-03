@@ -28,6 +28,97 @@
     "schemas": {
       "AllSetting": {
         "properties": {
+          "alertCertDays": {
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "alertDisk": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "alertMemory": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "alertRemindHours": {
+            "maximum": 720,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "alertXrayRestartWindow": {
+            "maximum": 1440,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "alertXrayRestarts": {
+            "description": "Server health alert thresholds (events xray.down, xray.flapping, process.memory,\ndisk.high, cert.expiring, backup.failed); a reminder repeats every alertRemindHours, 0 = never.",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "auditLogRetentionDays": {
+            "description": "Admin audit log (still-ui): days an entry is kept; older ones are pruned by a cron job.",
+            "example": 90,
+            "maximum": 3650,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "backupAgeRecipients": {
+            "type": "string"
+          },
+          "backupEnable": {
+            "description": "Scheduled local backups: on/off, cron schedule, how many are kept, age/SSH public keys\nthey are encrypted to (empty = unencrypted), and whether an encrypted one goes to Telegram.",
+            "type": "boolean"
+          },
+          "backupKeep": {
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "backupSchedule": {
+            "example": "@daily",
+            "type": "string"
+          },
+          "backupTelegram": {
+            "type": "boolean"
+          },
+          "connLogDestination": {
+            "enum": [
+              "full",
+              "domain",
+              "none"
+            ],
+            "example": "full",
+            "type": "string"
+          },
+          "connLogEnable": {
+            "description": "Connection log (still-ui), off by default: how long and how much is kept, and what is\nstored of a destination (full, domain, none) and of a client address (full, masked, none).",
+            "type": "boolean"
+          },
+          "connLogMaxSizeMB": {
+            "example": 2048,
+            "maximum": 1048576,
+            "minimum": 16,
+            "type": "integer"
+          },
+          "connLogRetentionDays": {
+            "example": 30,
+            "maximum": 3650,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "connLogSource": {
+            "enum": [
+              "full",
+              "masked",
+              "none"
+            ],
+            "example": "full",
+            "type": "string"
+          },
           "datepicker": {
             "type": "string"
           },
@@ -177,6 +268,13 @@
             "minimum": 1,
             "type": "integer"
           },
+          "nodeSilenceMinutes": {
+            "description": "Minutes without a heartbeat before the node.silent alert; 0 turns it off.",
+            "example": 30,
+            "maximum": 10080,
+            "minimum": 0,
+            "type": "integer"
+          },
           "nodeTrafficFetchTimeout": {
             "example": 4,
             "type": "integer"
@@ -280,6 +378,25 @@
           },
           "subClashAutoDetect": {
             "type": "boolean"
+          },
+          "subClashAutoGroup": {
+            "type": "boolean"
+          },
+          "subClashAutoGroupInterval": {
+            "maximum": 86400,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "subClashAutoGroupTolerance": {
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "subClashAutoGroupType": {
+            "type": "string"
+          },
+          "subClashAutoGroupUrl": {
+            "type": "string"
           },
           "subClashEnable": {
             "type": "boolean"
@@ -395,6 +512,28 @@
           },
           "subHostSortMode": {
             "example": "inbound-first",
+            "type": "string"
+          },
+          "subHwidDefaultLimit": {
+            "example": 0,
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "subHwidExpireDays": {
+            "example": 30,
+            "maximum": 3650,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "subHwidLimitNotice": {
+            "type": "string"
+          },
+          "subHwidNoIdNotice": {
+            "type": "string"
+          },
+          "subHwidNoIdPolicy": {
+            "example": "shared",
             "type": "string"
           },
           "subHwidRejectWithConfig": {
@@ -533,7 +672,29 @@
           "subKeyFile": {
             "type": "string"
           },
+          "subLeakNetworks": {
+            "description": "Subscription leak alert (event sub.leak): this many client networks (IPv4 /24, IPv6 /48)\nfetching one subscription within subLeakWindowHours.",
+            "example": 6,
+            "maximum": 64,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "subLeakWindowHours": {
+            "example": 24,
+            "maximum": 168,
+            "minimum": 1,
+            "type": "integer"
+          },
           "subListen": {
+            "type": "string"
+          },
+          "subLocalDirect": {
+            "type": "string"
+          },
+          "subLocalDirectAwg": {
+            "type": "boolean"
+          },
+          "subLocalDirectProxy": {
             "type": "string"
           },
           "subPath": {
@@ -542,6 +703,22 @@
           "subPort": {
             "maximum": 65535,
             "minimum": 1,
+            "type": "integer"
+          },
+          "subProbeMinAgents": {
+            "example": 0,
+            "maximum": 10,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "subProbeOrder": {
+            "example": "off",
+            "type": "string"
+          },
+          "subProbeStaleMinutes": {
+            "example": 30,
+            "maximum": 1440,
+            "minimum": 5,
             "type": "integer"
           },
           "subProfileMode": {
@@ -698,6 +875,23 @@
           }
         },
         "required": [
+          "alertCertDays",
+          "alertDisk",
+          "alertMemory",
+          "alertRemindHours",
+          "alertXrayRestartWindow",
+          "alertXrayRestarts",
+          "auditLogRetentionDays",
+          "backupAgeRecipients",
+          "backupEnable",
+          "backupKeep",
+          "backupSchedule",
+          "backupTelegram",
+          "connLogDestination",
+          "connLogEnable",
+          "connLogMaxSizeMB",
+          "connLogRetentionDays",
+          "connLogSource",
           "datepicker",
           "discordAdminIds",
           "discordBotBackup",
@@ -741,6 +935,7 @@
           "networkTrafficInterface",
           "networkTrafficMode",
           "nodeDownThreshold",
+          "nodeSilenceMinutes",
           "nodeTrafficFetchTimeout",
           "outboundDownThreshold",
           "pageSize",
@@ -769,6 +964,11 @@
           "subCalendarExpireInclusive",
           "subCertFile",
           "subClashAutoDetect",
+          "subClashAutoGroup",
+          "subClashAutoGroupInterval",
+          "subClashAutoGroupTolerance",
+          "subClashAutoGroupType",
+          "subClashAutoGroupUrl",
           "subClashEnable",
           "subClashEnableRouting",
           "subClashPath",
@@ -807,6 +1007,11 @@
           "subHappTunType",
           "subHideSettings",
           "subHostSortMode",
+          "subHwidDefaultLimit",
+          "subHwidExpireDays",
+          "subHwidLimitNotice",
+          "subHwidNoIdNotice",
+          "subHwidNoIdPolicy",
           "subHwidRejectWithConfig",
           "subIncyAnnounceUrl",
           "subIncyAppAutoDetect",
@@ -852,9 +1057,17 @@
           "subJsonURI",
           "subJsonUserAgentRegex",
           "subKeyFile",
+          "subLeakNetworks",
+          "subLeakWindowHours",
           "subListen",
+          "subLocalDirect",
+          "subLocalDirectAwg",
+          "subLocalDirectProxy",
           "subPath",
           "subPort",
+          "subProbeMinAgents",
+          "subProbeOrder",
+          "subProbeStaleMinutes",
           "subProfileMode",
           "subProfileUrl",
           "subRateLimit",
@@ -905,6 +1118,97 @@
       },
       "AllSettingView": {
         "properties": {
+          "alertCertDays": {
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "alertDisk": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "alertMemory": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "alertRemindHours": {
+            "maximum": 720,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "alertXrayRestartWindow": {
+            "maximum": 1440,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "alertXrayRestarts": {
+            "description": "Server health alert thresholds (events xray.down, xray.flapping, process.memory,\ndisk.high, cert.expiring, backup.failed); a reminder repeats every alertRemindHours, 0 = never.",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "auditLogRetentionDays": {
+            "description": "Admin audit log (still-ui): days an entry is kept; older ones are pruned by a cron job.",
+            "example": 90,
+            "maximum": 3650,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "backupAgeRecipients": {
+            "type": "string"
+          },
+          "backupEnable": {
+            "description": "Scheduled local backups: on/off, cron schedule, how many are kept, age/SSH public keys\nthey are encrypted to (empty = unencrypted), and whether an encrypted one goes to Telegram.",
+            "type": "boolean"
+          },
+          "backupKeep": {
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "backupSchedule": {
+            "example": "@daily",
+            "type": "string"
+          },
+          "backupTelegram": {
+            "type": "boolean"
+          },
+          "connLogDestination": {
+            "enum": [
+              "full",
+              "domain",
+              "none"
+            ],
+            "example": "full",
+            "type": "string"
+          },
+          "connLogEnable": {
+            "description": "Connection log (still-ui), off by default: how long and how much is kept, and what is\nstored of a destination (full, domain, none) and of a client address (full, masked, none).",
+            "type": "boolean"
+          },
+          "connLogMaxSizeMB": {
+            "example": 2048,
+            "maximum": 1048576,
+            "minimum": 16,
+            "type": "integer"
+          },
+          "connLogRetentionDays": {
+            "example": 30,
+            "maximum": 3650,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "connLogSource": {
+            "enum": [
+              "full",
+              "masked",
+              "none"
+            ],
+            "example": "full",
+            "type": "string"
+          },
           "datepicker": {
             "type": "string"
           },
@@ -1084,6 +1388,13 @@
             "minimum": 1,
             "type": "integer"
           },
+          "nodeSilenceMinutes": {
+            "description": "Minutes without a heartbeat before the node.silent alert; 0 turns it off.",
+            "example": 30,
+            "maximum": 10080,
+            "minimum": 0,
+            "type": "integer"
+          },
           "nodeTrafficFetchTimeout": {
             "example": 4,
             "type": "integer"
@@ -1187,6 +1498,25 @@
           },
           "subClashAutoDetect": {
             "type": "boolean"
+          },
+          "subClashAutoGroup": {
+            "type": "boolean"
+          },
+          "subClashAutoGroupInterval": {
+            "maximum": 86400,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "subClashAutoGroupTolerance": {
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "subClashAutoGroupType": {
+            "type": "string"
+          },
+          "subClashAutoGroupUrl": {
+            "type": "string"
           },
           "subClashEnable": {
             "type": "boolean"
@@ -1302,6 +1632,28 @@
           },
           "subHostSortMode": {
             "example": "inbound-first",
+            "type": "string"
+          },
+          "subHwidDefaultLimit": {
+            "example": 0,
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "subHwidExpireDays": {
+            "example": 30,
+            "maximum": 3650,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "subHwidLimitNotice": {
+            "type": "string"
+          },
+          "subHwidNoIdNotice": {
+            "type": "string"
+          },
+          "subHwidNoIdPolicy": {
+            "example": "shared",
             "type": "string"
           },
           "subHwidRejectWithConfig": {
@@ -1440,7 +1792,29 @@
           "subKeyFile": {
             "type": "string"
           },
+          "subLeakNetworks": {
+            "description": "Subscription leak alert (event sub.leak): this many client networks (IPv4 /24, IPv6 /48)\nfetching one subscription within subLeakWindowHours.",
+            "example": 6,
+            "maximum": 64,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "subLeakWindowHours": {
+            "example": 24,
+            "maximum": 168,
+            "minimum": 1,
+            "type": "integer"
+          },
           "subListen": {
+            "type": "string"
+          },
+          "subLocalDirect": {
+            "type": "string"
+          },
+          "subLocalDirectAwg": {
+            "type": "boolean"
+          },
+          "subLocalDirectProxy": {
             "type": "string"
           },
           "subPath": {
@@ -1449,6 +1823,22 @@
           "subPort": {
             "maximum": 65535,
             "minimum": 1,
+            "type": "integer"
+          },
+          "subProbeMinAgents": {
+            "example": 0,
+            "maximum": 10,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "subProbeOrder": {
+            "example": "off",
+            "type": "string"
+          },
+          "subProbeStaleMinutes": {
+            "example": 30,
+            "maximum": 1440,
+            "minimum": 5,
             "type": "integer"
           },
           "subProfileMode": {
@@ -1605,6 +1995,23 @@
           }
         },
         "required": [
+          "alertCertDays",
+          "alertDisk",
+          "alertMemory",
+          "alertRemindHours",
+          "alertXrayRestartWindow",
+          "alertXrayRestarts",
+          "auditLogRetentionDays",
+          "backupAgeRecipients",
+          "backupEnable",
+          "backupKeep",
+          "backupSchedule",
+          "backupTelegram",
+          "connLogDestination",
+          "connLogEnable",
+          "connLogMaxSizeMB",
+          "connLogRetentionDays",
+          "connLogSource",
           "datepicker",
           "discordAdminIds",
           "discordBotBackup",
@@ -1658,6 +2065,7 @@
           "networkTrafficInterface",
           "networkTrafficMode",
           "nodeDownThreshold",
+          "nodeSilenceMinutes",
           "nodeTrafficFetchTimeout",
           "outboundDownThreshold",
           "pageSize",
@@ -1686,6 +2094,11 @@
           "subCalendarExpireInclusive",
           "subCertFile",
           "subClashAutoDetect",
+          "subClashAutoGroup",
+          "subClashAutoGroupInterval",
+          "subClashAutoGroupTolerance",
+          "subClashAutoGroupType",
+          "subClashAutoGroupUrl",
           "subClashEnable",
           "subClashEnableRouting",
           "subClashPath",
@@ -1724,6 +2137,11 @@
           "subHappTunType",
           "subHideSettings",
           "subHostSortMode",
+          "subHwidDefaultLimit",
+          "subHwidExpireDays",
+          "subHwidLimitNotice",
+          "subHwidNoIdNotice",
+          "subHwidNoIdPolicy",
           "subHwidRejectWithConfig",
           "subIncyAnnounceUrl",
           "subIncyAppAutoDetect",
@@ -1769,9 +2187,17 @@
           "subJsonURI",
           "subJsonUserAgentRegex",
           "subKeyFile",
+          "subLeakNetworks",
+          "subLeakWindowHours",
           "subListen",
+          "subLocalDirect",
+          "subLocalDirectAwg",
+          "subLocalDirectProxy",
           "subPath",
           "subPort",
+          "subProbeMinAgents",
+          "subProbeOrder",
+          "subProbeStaleMinutes",
           "subProfileMode",
           "subProfileUrl",
           "subRateLimit",
@@ -2062,6 +2488,180 @@
           "attached",
           "errors",
           "skipped"
+        ],
+        "type": "object"
+      },
+      "AuditFilter": {
+        "description": "AuditFilter selects journal entries; empty strings and zero times leave that side open.",
+        "properties": {
+          "action": {
+            "example": "inbounds",
+            "type": "string"
+          },
+          "actor": {
+            "example": "admin",
+            "type": "string"
+          },
+          "from": {
+            "example": 1735689600000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "outcome": {
+            "enum": [
+              "success",
+              "failure"
+            ],
+            "example": "failure",
+            "type": "string"
+          },
+          "page": {
+            "example": 1,
+            "type": "integer"
+          },
+          "pageSize": {
+            "example": 50,
+            "type": "integer"
+          },
+          "to": {
+            "example": 1735775999999,
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "actor",
+          "from",
+          "outcome",
+          "page",
+          "pageSize",
+          "to"
+        ],
+        "type": "object"
+      },
+      "AuditLog": {
+        "description": "AuditLog is one admin action in the tamper-evident journal. Hash is the SHA-256 of PrevHash\nand the entry's canonical content, so an edited or deleted row breaks the chain after it.",
+        "properties": {
+          "action": {
+            "description": "Action is the method and route template, or LOGIN / PRUNE.",
+            "example": "POST /panel/api/inbounds/update/:id",
+            "type": "string"
+          },
+          "actor": {
+            "example": "admin",
+            "type": "string"
+          },
+          "detail": {
+            "example": "HTTP 200",
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "id": {
+            "example": 42,
+            "format": "int64",
+            "type": "integer"
+          },
+          "ip": {
+            "example": "203.0.113.9",
+            "type": "string"
+          },
+          "outcome": {
+            "example": "success",
+            "type": "string"
+          },
+          "prevHash": {
+            "description": "PrevHash and Hash are hex SHA-256 digests.",
+            "type": "string"
+          },
+          "target": {
+            "example": "id=7",
+            "type": "string"
+          },
+          "time": {
+            "description": "Time is unix milliseconds, UTC.",
+            "example": 1735689600000,
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "actor",
+          "detail",
+          "hash",
+          "id",
+          "ip",
+          "outcome",
+          "prevHash",
+          "target",
+          "time"
+        ],
+        "type": "object"
+      },
+      "AuditPage": {
+        "description": "AuditPage is one page of journal entries, newest first.",
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/AuditLog"
+            },
+            "type": "array"
+          },
+          "total": {
+            "example": 1234,
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows",
+          "total"
+        ],
+        "type": "object"
+      },
+      "AuditVerifyResult": {
+        "description": "AuditVerifyResult reports the chain check; BrokenId is the first entry that does not link.",
+        "properties": {
+          "brokenId": {
+            "example": 42,
+            "format": "int64",
+            "type": "integer"
+          },
+          "checked": {
+            "example": 1234,
+            "format": "int64",
+            "type": "integer"
+          },
+          "ok": {
+            "example": false,
+            "type": "boolean"
+          },
+          "reason": {
+            "example": "the previous entry is missing or was changed",
+            "type": "string"
+          }
+        },
+        "required": [
+          "brokenId",
+          "checked",
+          "ok",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "AwgSignaturePacketResponse": {
+        "description": "AwgSignaturePacketResponse is an AmneziaWG I1 spec built from a preset.",
+        "properties": {
+          "i1": {
+            "example": "<r 2><b 0x010000010000000000000377777706676f6f676c6503636f6d0000010001>",
+            "type": "string"
+          }
+        },
+        "required": [
+          "i1"
         ],
         "type": "object"
       },
@@ -3432,6 +4032,147 @@
         ],
         "type": "object"
       },
+      "ConnFilter": {
+        "description": "ConnFilter narrows a query; an empty field does not filter. Client and Inbound match\nexactly, Host and Source match any part of the stored text, ignoring ASCII case.",
+        "properties": {
+          "before": {
+            "description": "Before is the Next of the previous page; empty starts at the newest row.",
+            "example": "20250101:4096",
+            "type": "string"
+          },
+          "client": {
+            "example": "alice@example.com",
+            "type": "string"
+          },
+          "from": {
+            "description": "From and To are unix milliseconds, both inclusive; 0 leaves that side open.",
+            "example": 1735689600000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "host": {
+            "example": "example.com",
+            "type": "string"
+          },
+          "inbound": {
+            "example": "inbound-443",
+            "type": "string"
+          },
+          "limit": {
+            "example": 50,
+            "type": "integer"
+          },
+          "source": {
+            "example": "203.0.113.",
+            "type": "string"
+          },
+          "to": {
+            "example": 1735775999999,
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "before",
+          "client",
+          "from",
+          "host",
+          "inbound",
+          "limit",
+          "source",
+          "to"
+        ],
+        "type": "object"
+      },
+      "ConnPage": {
+        "description": "ConnPage is one page of connections, newest first.",
+        "properties": {
+          "enabled": {
+            "description": "Enabled tells whether connections are being recorded now; SizeBytes is the log on disk.",
+            "example": true,
+            "type": "boolean"
+          },
+          "next": {
+            "description": "Next goes into ConnFilter.Before to read the following page; empty on the last one.",
+            "example": "20250101:4046",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ConnRecord"
+            },
+            "type": "array"
+          },
+          "sizeBytes": {
+            "example": 36700160,
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "next",
+          "rows",
+          "sizeBytes"
+        ],
+        "type": "object"
+      },
+      "ConnRecord": {
+        "description": "ConnRecord is one accepted connection.",
+        "properties": {
+          "client": {
+            "example": "alice@example.com",
+            "type": "string"
+          },
+          "host": {
+            "example": "example.com",
+            "type": "string"
+          },
+          "inbound": {
+            "example": "inbound-443",
+            "type": "string"
+          },
+          "network": {
+            "example": "tcp",
+            "type": "string"
+          },
+          "outbound": {
+            "example": "direct",
+            "type": "string"
+          },
+          "port": {
+            "example": 443,
+            "type": "integer"
+          },
+          "source": {
+            "description": "Source is the client's address, or its /24 (IPv4) or /48 (IPv6) network when masked.",
+            "example": "203.0.113.9",
+            "type": "string"
+          },
+          "sourcePort": {
+            "example": 54321,
+            "type": "integer"
+          },
+          "time": {
+            "description": "Time is unix milliseconds.",
+            "example": 1735732800000,
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "client",
+          "host",
+          "inbound",
+          "network",
+          "outbound",
+          "port",
+          "source",
+          "sourcePort",
+          "time"
+        ],
+        "type": "object"
+      },
       "DetachCandidate": {
         "properties": {
           "comment": {
@@ -4567,6 +5308,10 @@
       },
       "InboundOption": {
         "properties": {
+          "awgAllowedIPs": {
+            "description": "AwgAllowedIPs is the \"local sites direct\" peer AllowedIPs; empty means the full tunnel.",
+            "type": "string"
+          },
           "awgServer": {
             "allOf": [
               {
@@ -5039,6 +5784,41 @@
             ],
             "type": "string"
           },
+          "trafficLimitAction": {
+            "example": "notify",
+            "type": "string"
+          },
+          "trafficLimitBytes": {
+            "description": "Per-node traffic quota (master-local billing policy, never pushed to the node).\nTrafficUsed is raw bytes through the node's own inbounds since TrafficPeriodStart.",
+            "example": 0,
+            "format": "int64",
+            "type": "integer"
+          },
+          "trafficLimited": {
+            "type": "boolean"
+          },
+          "trafficMultiplier": {
+            "example": 1,
+            "type": "number"
+          },
+          "trafficPeriodStart": {
+            "example": 0,
+            "format": "int64",
+            "type": "integer"
+          },
+          "trafficResetDay": {
+            "example": 1,
+            "type": "integer"
+          },
+          "trafficUsed": {
+            "example": 0,
+            "format": "int64",
+            "type": "integer"
+          },
+          "trafficWarnPercent": {
+            "example": 80,
+            "type": "integer"
+          },
           "transitive": {
             "type": "boolean"
           },
@@ -5053,6 +5833,11 @@
             "example": 1700000000,
             "format": "int64",
             "type": "integer"
+          },
+          "upstreamVersion": {
+            "description": "UpstreamVersion is the 3x-ui release a still-ui node is based on; empty for\n3x-ui nodes and still-ui builds before 1.0.0.",
+            "example": "3.11.0",
+            "type": "string"
           },
           "uptimeSecs": {
             "example": 86400,
@@ -5106,6 +5891,14 @@
           "scheme",
           "status",
           "tlsVerifyMode",
+          "trafficLimitAction",
+          "trafficLimitBytes",
+          "trafficLimited",
+          "trafficMultiplier",
+          "trafficPeriodStart",
+          "trafficResetDay",
+          "trafficUsed",
+          "trafficWarnPercent",
           "updatedAt",
           "uptimeSecs",
           "xrayError",
@@ -5247,6 +6040,146 @@
           "down",
           "id",
           "up"
+        ],
+        "type": "object"
+      },
+      "NodeInviteCreated": {
+        "description": "NodeInviteCreated carries the invitation string, shown once.",
+        "properties": {
+          "invite": {
+            "$ref": "#/components/schemas/NodeInviteView"
+          },
+          "secret": {
+            "example": "still-node1.<token>.<pin>.<url>",
+            "type": "string"
+          }
+        },
+        "required": [
+          "invite",
+          "secret"
+        ],
+        "type": "object"
+      },
+      "NodeInviteInput": {
+        "description": "NodeInviteInput is what the admin sets when making an invitation.",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "allowPrivateAddress": {
+            "example": false,
+            "type": "boolean"
+          },
+          "masterUrl": {
+            "description": "MasterUrl is the panel URL nodes reach this master at, as the admin\nopens it in a browser.",
+            "example": "https://panel.example.com:2053/path/",
+            "type": "string"
+          },
+          "name": {
+            "example": "de-fra-1",
+            "type": "string"
+          },
+          "nodeAdmin": {
+            "example": false,
+            "type": "boolean"
+          },
+          "validMinutes": {
+            "example": 30,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "address",
+          "allowPrivateAddress",
+          "masterUrl",
+          "name",
+          "nodeAdmin",
+          "validMinutes"
+        ],
+        "type": "object"
+      },
+      "NodeInviteView": {
+        "description": "NodeInviteView is one invitation as the Nodes page lists it. The token is\nnever part of it.",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "allowPrivateAddress": {
+            "example": false,
+            "type": "boolean"
+          },
+          "attempts": {
+            "example": 0,
+            "type": "integer"
+          },
+          "createdAt": {
+            "example": 1736000000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "expiresAt": {
+            "example": 1736001800,
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "example": 3,
+            "type": "integer"
+          },
+          "lastError": {
+            "type": "string"
+          },
+          "masterUrl": {
+            "example": "https://panel.example.com:2053/path/",
+            "type": "string"
+          },
+          "name": {
+            "example": "de-fra-1",
+            "type": "string"
+          },
+          "nodeAdmin": {
+            "example": false,
+            "type": "boolean"
+          },
+          "nodeId": {
+            "example": 0,
+            "type": "integer"
+          },
+          "revokedAt": {
+            "example": 0,
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "pending|used|expired|revoked",
+            "example": "pending",
+            "type": "string"
+          },
+          "usedAt": {
+            "example": 0,
+            "format": "int64",
+            "type": "integer"
+          },
+          "usedFromIp": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "allowPrivateAddress",
+          "attempts",
+          "createdAt",
+          "expiresAt",
+          "id",
+          "lastError",
+          "masterUrl",
+          "name",
+          "nodeAdmin",
+          "nodeId",
+          "revokedAt",
+          "status",
+          "usedAt",
+          "usedFromIp"
         ],
         "type": "object"
       },
@@ -5787,6 +6720,42 @@
             "example": "verify",
             "type": "string"
           },
+          "trafficLimitAction": {
+            "example": "notify",
+            "type": "string"
+          },
+          "trafficLimitBytes": {
+            "description": "Traffic quota: TrafficUsed is raw bytes this period; TrafficNextReset is unix ms.",
+            "example": 1099511627776,
+            "format": "int64",
+            "type": "integer"
+          },
+          "trafficLimited": {
+            "example": false,
+            "type": "boolean"
+          },
+          "trafficMultiplier": {
+            "example": 1,
+            "type": "number"
+          },
+          "trafficNextReset": {
+            "example": 1700000000000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "trafficResetDay": {
+            "example": 1,
+            "type": "integer"
+          },
+          "trafficUsed": {
+            "example": 53687091200,
+            "format": "int64",
+            "type": "integer"
+          },
+          "trafficWarnPercent": {
+            "example": 80,
+            "type": "integer"
+          },
           "transitive": {
             "example": false,
             "type": "boolean"
@@ -5855,6 +6824,14 @@
           "scheme",
           "status",
           "tlsVerifyMode",
+          "trafficLimitAction",
+          "trafficLimitBytes",
+          "trafficLimited",
+          "trafficMultiplier",
+          "trafficNextReset",
+          "trafficResetDay",
+          "trafficUsed",
+          "trafficWarnPercent",
           "updatedAt",
           "uptimeSecs",
           "xrayError",
@@ -5891,6 +6868,110 @@
           "tag",
           "total",
           "up"
+        ],
+        "type": "object"
+      },
+      "PanelImportInbound": {
+        "description": "PanelImportInbound is one source inbound and what the import does with it.",
+        "properties": {
+          "clients": {
+            "example": 12,
+            "type": "integer"
+          },
+          "hosts": {
+            "example": 1,
+            "type": "integer"
+          },
+          "port": {
+            "example": 443,
+            "type": "integer"
+          },
+          "protocol": {
+            "example": "vless",
+            "type": "string"
+          },
+          "skipped": {
+            "description": "Skipped is why the inbound is left out; empty when it is imported.",
+            "type": "string"
+          },
+          "tag": {
+            "example": "VLESS TCP REALITY",
+            "type": "string"
+          }
+        },
+        "required": [
+          "clients",
+          "hosts",
+          "port",
+          "protocol",
+          "skipped",
+          "tag"
+        ],
+        "type": "object"
+      },
+      "PanelImportReport": {
+        "description": "PanelImportReport is the dry-run answer and, with Applied, the record of a real import.",
+        "properties": {
+          "admins": {
+            "example": [
+              "admin"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "applied": {
+            "example": false,
+            "type": "boolean"
+          },
+          "backup": {
+            "example": "/etc/still-ui/backups/still-ui-host-20261111T101500Z.db",
+            "type": "string"
+          },
+          "clients": {
+            "example": 12,
+            "type": "integer"
+          },
+          "inbounds": {
+            "items": {
+              "$ref": "#/components/schemas/PanelImportInbound"
+            },
+            "type": "array"
+          },
+          "legacySubLinks": {
+            "description": "LegacySubLinks counts the users whose subscription links from the source keep working.",
+            "example": 12,
+            "type": "integer"
+          },
+          "notEmpty": {
+            "example": false,
+            "type": "boolean"
+          },
+          "notes": {
+            "example": [
+              "user bob: the yearly traffic reset has no equivalent, set to never"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "source": {
+            "example": "marzban",
+            "type": "string"
+          }
+        },
+        "required": [
+          "admins",
+          "applied",
+          "backup",
+          "clients",
+          "inbounds",
+          "legacySubLinks",
+          "notEmpty",
+          "notes",
+          "source"
         ],
         "type": "object"
       },
@@ -6013,6 +7094,80 @@
         ],
         "type": "object"
       },
+      "PortHopRule": {
+        "description": "PortHopRule is the redirect one inbound asks for.",
+        "properties": {
+          "inboundId": {
+            "example": 7,
+            "type": "integer"
+          },
+          "ports": {
+            "example": "20000-50000",
+            "type": "string"
+          },
+          "remark": {
+            "example": "hy2",
+            "type": "string"
+          },
+          "toPort": {
+            "example": 443,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "inboundId",
+          "ports",
+          "remark",
+          "toPort"
+        ],
+        "type": "object"
+      },
+      "PortHopStatus": {
+        "description": "PortHopStatus is what this host does for Hysteria2 port hopping.",
+        "properties": {
+          "active": {
+            "example": true,
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "nftInstalled": {
+            "example": true,
+            "type": "boolean"
+          },
+          "packets": {
+            "example": 1204,
+            "format": "int64",
+            "type": "integer"
+          },
+          "permitted": {
+            "description": "Permitted is false when nft runs but may not change rules (no NET_ADMIN).",
+            "example": true,
+            "type": "boolean"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/PortHopRule"
+            },
+            "type": "array"
+          },
+          "supported": {
+            "example": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "active",
+          "error",
+          "nftInstalled",
+          "packets",
+          "permitted",
+          "rules",
+          "supported"
+        ],
+        "type": "object"
+      },
       "ProbeResultUI": {
         "properties": {
           "cpuPct": {
@@ -6075,6 +7230,281 @@
         ],
         "type": "object"
       },
+      "ReachHistoryPoint": {
+        "properties": {
+          "at": {
+            "example": 1736000000000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "example": "1@vpn.example.com:443",
+            "type": "string"
+          },
+          "ok": {
+            "example": true,
+            "type": "boolean"
+          },
+          "totalMs": {
+            "example": 950,
+            "type": "integer"
+          },
+          "ttfbMs": {
+            "example": 180,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at",
+          "key",
+          "ok",
+          "totalMs",
+          "ttfbMs"
+        ],
+        "type": "object"
+      },
+      "ReachProbeCreated": {
+        "description": "ReachProbeCreated carries the plaintext token, which is never shown again.",
+        "properties": {
+          "probe": {
+            "$ref": "#/components/schemas/ReachProbeView"
+          },
+          "token": {
+            "example": "8fJ2kQ...",
+            "type": "string"
+          }
+        },
+        "required": [
+          "probe",
+          "token"
+        ],
+        "type": "object"
+      },
+      "ReachProbeInput": {
+        "properties": {
+          "directUrl": {
+            "example": "https://example.com/",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Enabled is read by Update only; omitted keeps the probe's current state.",
+            "example": true,
+            "nullable": true,
+            "type": "boolean"
+          },
+          "inboundIds": {
+            "example": [
+              1,
+              2
+            ],
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "intervalSec": {
+            "example": 600,
+            "type": "integer"
+          },
+          "name": {
+            "example": "home-mobile",
+            "type": "string"
+          },
+          "testUrl": {
+            "example": "https://speed.cloudflare.com/__down?bytes=262144",
+            "type": "string"
+          }
+        },
+        "required": [
+          "directUrl",
+          "inboundIds",
+          "intervalSec",
+          "name",
+          "testUrl"
+        ],
+        "type": "object"
+      },
+      "ReachProbeView": {
+        "properties": {
+          "agentVersion": {
+            "example": "1.4.0",
+            "type": "string"
+          },
+          "clientEmail": {
+            "example": "still-probe-k3m9x2qa",
+            "type": "string"
+          },
+          "createdAt": {
+            "example": 1736000000000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "directUrl": {
+            "type": "string"
+          },
+          "enabled": {
+            "example": true,
+            "type": "boolean"
+          },
+          "id": {
+            "example": 1,
+            "type": "integer"
+          },
+          "inboundIds": {
+            "example": [
+              1,
+              2
+            ],
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "intervalSec": {
+            "example": 600,
+            "type": "integer"
+          },
+          "lastSeenAt": {
+            "example": 1736000000000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "example": "home-mobile",
+            "type": "string"
+          },
+          "stale": {
+            "example": false,
+            "type": "boolean"
+          },
+          "subIgnored": {
+            "description": "SubIgnored says why subscriptions do not use this probe now: silent, allFailing or \"\".",
+            "type": "string"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/ReachTargetView"
+            },
+            "type": "array"
+          },
+          "testUrl": {
+            "example": "https://speed.cloudflare.com/__down?bytes=262144",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agentVersion",
+          "clientEmail",
+          "createdAt",
+          "directUrl",
+          "enabled",
+          "id",
+          "inboundIds",
+          "intervalSec",
+          "lastSeenAt",
+          "name",
+          "stale",
+          "subIgnored",
+          "targets",
+          "testUrl"
+        ],
+        "type": "object"
+      },
+      "ReachTargetView": {
+        "properties": {
+          "changedAt": {
+            "example": 1736000000000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "checks7d": {
+            "example": 1008,
+            "type": "integer"
+          },
+          "consecutiveFails": {
+            "example": 0,
+            "type": "integer"
+          },
+          "inboundId": {
+            "example": 1,
+            "type": "integer"
+          },
+          "key": {
+            "example": "1@vpn.example.com:443",
+            "type": "string"
+          },
+          "label": {
+            "example": "VLESS-443",
+            "type": "string"
+          },
+          "lastAt": {
+            "example": 1736000000000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastBytes": {
+            "example": 262144,
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastError": {
+            "type": "string"
+          },
+          "lastOk": {
+            "example": true,
+            "type": "boolean"
+          },
+          "lastTotalMs": {
+            "example": 950,
+            "type": "integer"
+          },
+          "lastTtfbMs": {
+            "example": 180,
+            "type": "integer"
+          },
+          "status": {
+            "example": "ok",
+            "type": "string"
+          },
+          "subFailAgents": {
+            "example": 2,
+            "type": "integer"
+          },
+          "subNeedAgents": {
+            "example": 2,
+            "type": "integer"
+          },
+          "subState": {
+            "description": "SubState is what subscriptions do with this endpoint: demoted, hidden, unconfirmed or \"\".",
+            "example": "demoted",
+            "type": "string"
+          },
+          "uptime7d": {
+            "example": 99.4,
+            "type": "number"
+          }
+        },
+        "required": [
+          "changedAt",
+          "checks7d",
+          "consecutiveFails",
+          "inboundId",
+          "key",
+          "label",
+          "lastAt",
+          "lastBytes",
+          "lastError",
+          "lastOk",
+          "lastTotalMs",
+          "lastTtfbMs",
+          "status",
+          "subFailAgents",
+          "subNeedAgents",
+          "subState",
+          "uptime7d"
+        ],
+        "type": "object"
+      },
       "Readiness": {
         "description": "Readiness is the host's ability to run any kernel-mode inbound at all.",
         "properties": {
@@ -6091,7 +7521,7 @@
             "type": "array"
           },
           "installCommand": {
-            "example": "sudo /usr/local/x-ui/x-ui install-awg-kernel",
+            "example": "sudo /usr/local/still-ui/x-ui install-awg-kernel",
             "type": "string"
           },
           "ready": {
@@ -6120,6 +7550,15 @@
           "certChainValid": {
             "description": "CertChainValid ignores the name: a trusted chain presented for other names\nstill has serverNames the panel can offer instead of the failing SNI.",
             "example": true,
+            "type": "boolean"
+          },
+          "certDaysLeft": {
+            "example": 61,
+            "type": "integer"
+          },
+          "certExpiresSoon": {
+            "description": "CertExpiresSoon marks a certificate with under 14 days left; it does not change Feasible.",
+            "example": false,
             "type": "boolean"
           },
           "certIssuer": {
@@ -6158,6 +7597,11 @@
             "example": 180,
             "type": "integer"
           },
+          "mlkem768": {
+            "description": "MLKEM768 reports that a second handshake offering only X25519MLKEM768 succeeded.",
+            "example": true,
+            "type": "boolean"
+          },
           "notAfter": {
             "example": "2026-08-01T00:00:00Z",
             "type": "string"
@@ -6169,6 +7613,11 @@
           "privateTarget": {
             "description": "PrivateTarget marks a target that resolves to a loopback/private/link-local\naddress: blocked before the probe unless the caller opted in, then flagged.",
             "example": false,
+            "type": "boolean"
+          },
+          "reachable": {
+            "description": "Reachable is false when the name did not resolve or TCP did not connect.",
+            "example": true,
             "type": "boolean"
           },
           "reason": {
@@ -6201,6 +7650,8 @@
           "alpn",
           "certChainBytes",
           "certChainValid",
+          "certDaysLeft",
+          "certExpiresSoon",
           "certIssuer",
           "certSubject",
           "certValid",
@@ -6210,9 +7661,11 @@
           "host",
           "ip",
           "latencyMs",
+          "mlkem768",
           "notAfter",
           "port",
           "privateTarget",
+          "reachable",
           "reason",
           "serverNames",
           "target",
@@ -6553,90 +8006,6 @@
         ],
         "type": "object"
       },
-      "Sponsor": {
-        "description": "Sponsor is one paid placement published in the repo's sponsors.json.",
-        "properties": {
-          "enable": {
-            "example": true,
-            "nullable": true,
-            "type": "boolean"
-          },
-          "from": {
-            "example": "2026-10-01T00:00:00Z",
-            "format": "date-time",
-            "nullable": true,
-            "type": "string"
-          },
-          "id": {
-            "example": "acme-2026-10",
-            "type": "string"
-          },
-          "link": {
-            "example": "https://acme.example/?utm_source=3x-ui",
-            "type": "string"
-          },
-          "logo": {
-            "example": "/sponsors/logo/acme.png",
-            "type": "string"
-          },
-          "name": {
-            "example": "Acme VPS",
-            "type": "string"
-          },
-          "slots": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "text": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object"
-          },
-          "title": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object"
-          },
-          "until": {
-            "example": "2026-11-01T00:00:00Z",
-            "format": "date-time",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "link",
-          "name",
-          "slots",
-          "text",
-          "title",
-          "until"
-        ],
-        "type": "object"
-      },
-      "SponsorList": {
-        "description": "SponsorList is the active sponsor set plus the contact link for new sponsors.",
-        "properties": {
-          "contact": {
-            "example": "https://t.me/example",
-            "type": "string"
-          },
-          "sponsors": {
-            "items": {
-              "$ref": "#/components/schemas/Sponsor"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "sponsors"
-        ],
-        "type": "object"
-      },
       "Status": {
         "description": "Status represents comprehensive system and application status information.\nIt includes CPU, memory, disk, network statistics, and Xray process status.",
         "properties": {
@@ -6705,6 +8074,10 @@
             },
             "type": "array"
           },
+          "upstreamVersion": {
+            "description": "UpstreamVersion is the 3x-ui release this still-ui build is based on; a\nstill-ui master gates node protocols by it.",
+            "type": "string"
+          },
           "uptime": {
             "format": "int64",
             "type": "integer"
@@ -6731,6 +8104,7 @@
           "swap",
           "tcpCount",
           "udpCount",
+          "upstreamVersion",
           "uptime",
           "xray"
         ],
@@ -6911,6 +8285,52 @@
           "sortOrder",
           "strategy",
           "updatedAt"
+        ],
+        "type": "object"
+      },
+      "SubRotationReport": {
+        "properties": {
+          "client": {
+            "example": "still-ui-rotation-check-1767225600000",
+            "type": "string"
+          },
+          "passed": {
+            "example": true,
+            "type": "boolean"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/SubRotationStep"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "client",
+          "passed",
+          "steps"
+        ],
+        "type": "object"
+      },
+      "SubRotationStep": {
+        "properties": {
+          "detail": {
+            "example": "HTTP 404",
+            "type": "string"
+          },
+          "name": {
+            "example": "old link answers 404",
+            "type": "string"
+          },
+          "ok": {
+            "example": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "detail",
+          "name",
+          "ok"
         ],
         "type": "object"
       },
@@ -7176,6 +8596,18 @@
       "description": "Per-inbound override endpoints. Each enabled host renders one extra subscription link/proxy with its own address/port/TLS, superseding the legacy externalProxy array. All endpoints under /panel/api/hosts."
     },
     {
+      "name": "Reachability probes",
+      "description": "External agents that test the inbounds from inside a censored network (cmd/still-probe). These endpoints manage the probes; the agents use probe/v1/job and probe/v1/report under the panel base path with their own Bearer token, which opens nothing under /panel/api."
+    },
+    {
+      "name": "Connection log",
+      "description": "Who connected, when, through which inbound and where to, read from the Xray access log of this panel's own server. Off until \"Record connections\" is turned on in the settings; what is stored of a destination and of a client address follows the settings too. Admin only: a monitor, node-sync or node-admin token is refused. Each request is written to the panel log with the user and the filter."
+    },
+    {
+      "name": "Audit log",
+      "description": "The tamper-evident journal of admin actions: every state-changing /panel/api request (except read-only POSTs, and telemetry pushes made with a node token) and every admin login, with the user or API token, source IP, route, target ids and outcome. Request bodies are never stored. Each entry carries the SHA-256 of the previous entry's hash and its own content, so an edited or deleted row breaks the chain. Admin only: a monitor, node-sync or node-admin token is refused. Every call here is journaled too."
+    },
+    {
       "name": "REALITY watch",
       "description": "Spare targets per REALITY inbound. Every 10 minutes the panel checks each watched target from this server; after 3 failed checks in a row, an inbound with auto switch on moves to the first spare that passes the same check and a real REALITY connection through a throwaway Xray server and client. Inbounds on nodes, and targets on this machine or the LAN (a bare port, a unix socket, a private address), are not checked."
     },
@@ -7362,60 +8794,6 @@
                 "example": {
                   "success": true,
                   "obj": "csrf-token-string"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/sponsors": {
-      "get": {
-        "tags": [
-          "Authentication"
-        ],
-        "summary": "Public. Active paid sponsor placements read from the project sponsors.json (cached for 1h); entries outside their from/until window are dropped. Logos are proxied by the panel at /sponsors/logo/{name}. Used by the login page and panel sponsor slots.",
-        "operationId": "get_sponsors",
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": {
-                      "type": "boolean"
-                    },
-                    "msg": {
-                      "type": "string"
-                    },
-                    "obj": {
-                      "$ref": "#/components/schemas/SponsorList"
-                    }
-                  }
-                },
-                "example": {
-                  "success": true,
-                  "obj": {
-                    "contact": "https://t.me/example",
-                    "sponsors": [
-                      {
-                        "enable": true,
-                        "from": "2026-10-01T00:00:00Z",
-                        "id": "acme-2026-10",
-                        "link": "https://acme.example/?utm_source=3x-ui",
-                        "logo": "/sponsors/logo/acme.png",
-                        "name": "Acme VPS",
-                        "slots": [
-                          ""
-                        ],
-                        "text": {},
-                        "title": {},
-                        "until": "2026-11-01T00:00:00Z"
-                      }
-                    ]
-                  }
                 }
               }
             }
@@ -7731,7 +9109,7 @@
         "tags": [
           "Inbounds"
         ],
-        "summary": "Lightweight picker projection of the authenticated user’s inbounds. Returns id, remark, tag, protocol, port, a server-computed tlsFlowCapable flag (true for VLESS on TCP with tls or reality, or on XHTTP with VLESS encryption / vlessenc enabled), and ssMethod (the Shadowsocks cipher, empty for non-Shadowsocks inbounds — used by the client UI to generate a valid Shadowsocks 2022 PSK). Use this for dropdowns and attach pickers — it skips settings, streamSettings, and clientStats so the payload stays small even on panels with thousands of clients.",
+        "summary": "Lightweight picker projection of the authenticated user’s inbounds. Returns id, remark, tag, protocol, port, a server-computed tlsFlowCapable flag (true for VLESS on TCP with tls or reality, or on XHTTP with VLESS encryption / vlessenc enabled), and ssMethod (the Shadowsocks cipher, empty for non-Shadowsocks inbounds — used by the client UI to generate a valid Shadowsocks 2022 PSK). AmneziaWG inbounds also carry awgAllowedIPs, the peer AllowedIPs computed from the panel geoip.dat when \"Local sites direct\" is on for AmneziaWG files (absent means a full tunnel). Use this for dropdowns and attach pickers — it skips settings, streamSettings, and clientStats so the payload stays small even on panels with thousands of clients.",
         "operationId": "get_panel_api_inbounds_options",
         "responses": {
           "200": {
@@ -7759,6 +9137,7 @@
                   "success": true,
                   "obj": [
                     {
+                      "awgAllowedIPs": "",
                       "awgServer": null,
                       "enable": true,
                       "id": 1,
@@ -7824,7 +9203,7 @@
                         "detail": "awg"
                       }
                     ],
-                    "installCommand": "sudo /usr/local/x-ui/x-ui install-awg-kernel",
+                    "installCommand": "sudo /usr/local/still-ui/x-ui install-awg-kernel",
                     "ready": false
                   }
                 }
@@ -8594,6 +9973,10 @@
                       "type": "object"
                     },
                     "description": "Client traffic rows; only email/up/down are read."
+                  },
+                  "trafficMultiplier": {
+                    "type": "integer",
+                    "description": "The master's billing multiplier for this node (0.1–100), kept per master. For that master's clients the node checks quotas by the master's last pushed count plus its own traffic since that push × this value (the node stores its counters with each push), so quotas hold while the master is unreachable."
                   }
                 },
                 "required": [
@@ -8603,6 +9986,7 @@
               },
               "example": {
                 "masterGuid": "9f6c2d-…",
+                "trafficMultiplier": 0.5,
                 "traffics": [
                   {
                     "email": "alice",
@@ -8862,6 +10246,7 @@
                     "unavailableMetrics": [
                       ""
                     ],
+                    "upstreamVersion": "",
                     "uptime": 0,
                     "xray": null
                   }
@@ -8903,6 +10288,178 @@
                     "installed": true,
                     "usable": true,
                     "windows": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/server/torrentBlock": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "State of \"Block torrents for clients\": the stored toggle, whether this host can run the nftables filter (Linux with nft), whether its table is loaded, packet counters since it was loaded, and the last apply error if any.",
+        "operationId": "get_panel_api_server_torrentBlock",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "enabled": true,
+                    "supported": true,
+                    "nftInstalled": true,
+                    "active": true,
+                    "counters": {
+                      "handshakes": 3,
+                      "dht": 61,
+                      "trackers": 2,
+                      "utp": 276,
+                      "learned": 5,
+                      "peerDrops": 59811,
+                      "tunnelBans": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/server/portHop": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "State of Hysteria2 port hopping on this host. A Hysteria inbound whose streamSettings.finalmask.quicParams.udpHop has redirect=true gets its hop range (udpHop.ports, 1024-65535) redirected to its own port by the nftables table inet still_port_hop; the panel converges that table every 10 seconds and removes it when no inbound asks for a redirect. supported/nftInstalled/permitted say whether this host can do that (Linux, nft, NET_ADMIN), active whether the table is loaded, packets how many flows it has redirected since it was loaded, rules what the enabled local inbounds ask for, error the last failure.",
+        "operationId": "get_panel_api_server_portHop",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/PortHopStatus"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "active": true,
+                    "error": "",
+                    "nftInstalled": true,
+                    "packets": 1204,
+                    "permitted": true,
+                    "rules": [
+                      {
+                        "inboundId": 7,
+                        "ports": "20000-50000",
+                        "remark": "hy2",
+                        "toPort": 443
+                      }
+                    ],
+                    "supported": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/server/egressFilter": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "State of the egress filter: the stored settings (managedBy is set when a central panel owns them), the TCP ports \"server\" blocks (panel and SSH), whether the template already blackholes geoip:private, whether this host can run the nftables half and has it loaded, its packet counters, the last apply error, and how far each node is with this panel's filter.",
+        "operationId": "get_panel_api_server_egressFilter",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "settings": {
+                      "smtp": true,
+                      "mailSubmission": false,
+                      "private": true,
+                      "server": true,
+                      "custom": [
+                        "203.0.113.0/24",
+                        "6667"
+                      ],
+                      "nodeScope": "all",
+                      "nodeIds": null
+                    },
+                    "host": {
+                      "supported": true,
+                      "nftInstalled": true,
+                      "active": true,
+                      "counters": {
+                        "mail": 12,
+                        "private": 0,
+                        "server": 3,
+                        "custom": 0
+                      }
+                    },
+                    "hostNeeded": true,
+                    "serverPorts": [
+                      22,
+                      2053
+                    ],
+                    "templatePrivateBlocked": true,
+                    "nodes": [
+                      {
+                        "id": 1,
+                        "name": "de-1",
+                        "wanted": "apply",
+                        "synced": true,
+                        "at": 1793750400
+                      }
+                    ]
                   }
                 }
               }
@@ -9430,6 +10987,57 @@
         }
       }
     },
+    "/panel/api/server/localBackups": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "List the scheduled local backups on this server (newest first) and the outcome of the last one since the panel started. Restore one on the server with: still-ui restore <file>.",
+        "operationId": "get_panel_api_server_localBackups",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "folder": "/etc/still-ui/backups",
+                    "last": {
+                      "file": "still-ui-panel-20261104-033000.db.age",
+                      "size": 1048576,
+                      "encrypted": true,
+                      "time": 1793763000,
+                      "telegram": "sent"
+                    },
+                    "backups": [
+                      {
+                        "name": "still-ui-panel-20261104-033000.db.age",
+                        "size": 1048576,
+                        "time": "2026-11-04T03:30:00Z",
+                        "encrypted": true
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/server/getMigration": {
       "get": {
         "tags": [
@@ -9606,6 +11214,55 @@
                   "obj": {
                     "privateKey": "uN9qLfV3zH8w...",
                     "publicKey": "5v8xPqR2sM7k..."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/server/getNewAwgSignaturePacket": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Build an AmneziaWG I1 signature packet shaped like the first datagram of another protocol: \"quic\" is a QUIC v1 Initial header with a random connection id and 1200-1232 bytes in total, \"dns\" a recursive A query for a well-known name with a random id. The random parts are <r N> tags, so every handshake sends different bytes. The value passes the inbound validator as is.",
+        "operationId": "get_panel_api_server_getNewAwgSignaturePacket",
+        "parameters": [
+          {
+            "name": "preset",
+            "in": "query",
+            "required": true,
+            "description": "quic or dns.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/AwgSignaturePacketResponse"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "i1": "<r 2><b 0x010000010000000000000377777706676f6f676c6503636f6d0000010001>"
                   }
                 }
               }
@@ -9844,14 +11501,15 @@
         "tags": [
           "Server"
         ],
-        "summary": "Download and install the specified Xray version. Pass \"latest\" for the newest release.",
+        "summary": "Download and install an official Xray release from getXrayVersion.",
         "operationId": "post_panel_api_server_installXray_version",
+        "description": "Replaces still-ui's own Xray build (status xray.stillBuild). Official REALITY 26.9.9 and newer refuses Xray clients with the ios, edge or qq fingerprint, every sing-box client and mihomo without support-x25519mlkem768. The panel's version dialog makes the admin confirm this first; the endpoint itself installs without asking. Run still-ui update on the server to restore the still-ui build.",
         "parameters": [
           {
             "name": "version",
             "in": "path",
             "required": true,
-            "description": "Xray tag (e.g. v25.10.31) or \"latest\".",
+            "description": "Xray tag from getXrayVersion (e.g. v26.10.31).",
             "schema": {
               "type": "string"
             }
@@ -9885,7 +11543,7 @@
         "tags": [
           "Server"
         ],
-        "summary": "Self-update the panel to the latest version. The server restarts on success. Bearer-token callers need admin or node-admin scope.",
+        "summary": "Self-update the panel to the latest release. The panel runs update.sh of that release only if its sha256 is listed in the release SHA256SUMS. The server restarts on success. Bearer-token callers need admin or node-admin scope.",
         "operationId": "post_panel_api_server_updatePanel",
         "requestBody": {
           "required": false,
@@ -9896,7 +11554,7 @@
                 "properties": {
                   "dev": {
                     "type": "boolean",
-                    "description": "Override this run's channel. Omit to use the panel's configured channel."
+                    "description": "Kept for older master panels. still-ui publishes no dev builds: true is refused."
                   }
                 }
               }
@@ -9937,7 +11595,7 @@
         "tags": [
           "Server"
         ],
-        "summary": "Toggle the panel update channel between stable and the rolling per-commit dev release. Only effective on dev builds.",
+        "summary": "Set the panel update channel. still-ui publishes no dev builds, so only the stable channel exists: dev=false switches off a dev setting left by an older release, dev=true is refused.",
         "operationId": "post_panel_api_server_setUpdateChannel",
         "requestBody": {
           "required": true,
@@ -9948,12 +11606,209 @@
                 "properties": {
                   "dev": {
                     "type": "boolean",
-                    "description": "true = dev channel, false = stable."
+                    "description": "Must be false."
                   }
                 },
                 "required": [
                   "dev"
                 ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/server/setTorrentBlock": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Turn \"Block torrents for clients\" on or off. On: every generated Xray config routes sniffed BitTorrent to a blackhole first and enables content sniffing on client inbounds where it is off, and on Linux an nftables table drops BitTorrent signatures in egress the server originates and in forwarded AmneziaWG kernel-mode traffic, and cuts a peer endpoint only after that peer itself answers with a BitTorrent handshake or DHT response. Xray is reconciled immediately. Returns the same object as GET /torrentBlock; a host without nft keeps the Xray half and reports the error.",
+        "operationId": "post_panel_api_server_setTorrentBlock",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enable": {
+                    "type": "boolean",
+                    "description": "true = block, false = stop blocking and remove the nftables table."
+                  }
+                },
+                "required": [
+                  "enable"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/server/setEgressFilter": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Store this panel's egress filter and apply it. Every generated Xray config gets blackhole rules ahead of all others for client inbounds (mail ports, geoip:private unless the template already blocks it, loopback and the panel/SSH ports of this server, custom addresses and ports), and on Linux the nftables table inet still_egress_filter refuses the same for AmneziaWG kernel-mode clients. DNS (port 53) is never blocked. nodeScope \"all\" or \"selected\" (with nodeIds) hands the filter to those nodes; nodes leaving the scope get theirs released. Xray is reconciled immediately. Returns the same object as GET /egressFilter; an invalid custom entry is refused.",
+        "operationId": "post_panel_api_server_setEgressFilter",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "smtp": true,
+                "mailSubmission": false,
+                "private": true,
+                "server": true,
+                "custom": [
+                  "203.0.113.0/24",
+                  "6667",
+                  "1000-2000"
+                ],
+                "nodeScope": "selected",
+                "nodeIds": [
+                  1,
+                  3
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "settings": {
+                      "smtp": true,
+                      "mailSubmission": false,
+                      "private": true,
+                      "server": true,
+                      "custom": [
+                        "203.0.113.0/24",
+                        "6667"
+                      ],
+                      "nodeScope": "all",
+                      "nodeIds": null
+                    },
+                    "host": {
+                      "supported": true,
+                      "nftInstalled": true,
+                      "active": true,
+                      "counters": {
+                        "mail": 12,
+                        "private": 0,
+                        "server": 3,
+                        "custom": 0
+                      }
+                    },
+                    "hostNeeded": true,
+                    "serverPorts": [
+                      22,
+                      2053
+                    ],
+                    "templatePrivateBlocked": true,
+                    "nodes": [
+                      {
+                        "id": 1,
+                        "name": "de-1",
+                        "wanted": "apply",
+                        "synced": true,
+                        "at": 1793750400
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/server/applyManagedEgressFilter": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Node side of the egress filter: a central panel sets this node's filter (stored as managed by its panelGuid) or, with release=true, gives up ownership and leaves the current filter in place as the node's own. Allowed for node-sync tokens. serverAddress is the address the central panel reaches the node at; if it is an IP literal and this panel owns the filter, the server block covers it too (it may be a NAT address on no interface). A release or push from a panel that does not own the filter changes nothing. Xray is reconciled when the filter or that address changed. Returns the same object as GET /egressFilter.",
+        "operationId": "post_panel_api_server_applyManagedEgressFilter",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "filter": {
+                  "smtp": true,
+                  "private": true,
+                  "custom": []
+                },
+                "managedBy": "4b1c0f6e-2f6d-4c55-9a1e-0f3d7c2a9b10",
+                "serverAddress": "203.0.113.9"
               }
             }
           }
@@ -10352,6 +12207,144 @@
         }
       }
     },
+    "/panel/api/server/importPanel": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Import inbounds and users from another panel: a Marzban SQLite database with its xray_config.json, or the database of x-ui / 3x-ui before v3 (multipart form). Without apply=true it only reports what would be created and what cannot be, and writes nothing. A real import takes a local backup first and writes all or nothing; the upload is only read. A panel that already has inbounds needs merge=true, which skips what conflicts.",
+        "operationId": "post_panel_api_server_importPanel",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "description": "marzban or x-ui."
+                  },
+                  "db": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "The source SQLite database (Marzban: db.sqlite3; x-ui: x-ui.db)."
+                  },
+                  "config": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Marzban's xray_config.json, where its inbounds are. Required for marzban."
+                  },
+                  "apply": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "true writes the import; anything else is a dry run."
+                  },
+                  "merge": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Allow importing into a panel that already has inbounds."
+                  }
+                },
+                "required": [
+                  "source",
+                  "db"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/PanelImportReport"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "admins": [
+                      "admin"
+                    ],
+                    "applied": false,
+                    "backup": "/etc/still-ui/backups/still-ui-host-20261111T101500Z.db",
+                    "clients": 12,
+                    "inbounds": [
+                      {
+                        "clients": 12,
+                        "hosts": 1,
+                        "port": 443,
+                        "protocol": "vless",
+                        "skipped": "",
+                        "tag": "VLESS TCP REALITY"
+                      }
+                    ],
+                    "legacySubLinks": 12,
+                    "notEmpty": false,
+                    "notes": [
+                      "user bob: the yearly traffic reset has no equivalent, set to never"
+                    ],
+                    "source": "marzban"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/server/localBackup": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Take a local backup now with the saved backup settings: a consistent database snapshot, encrypted to the configured age/SSH keys, rotated, and sent to Telegram when that is on. Returns the file written.",
+        "operationId": "post_panel_api_server_localBackup",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "file": "still-ui-panel-20261104-120000.db.age",
+                    "size": 1048576,
+                    "encrypted": true,
+                    "time": 1793793600
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/server/getNewEchCert": {
       "post": {
         "tags": [
@@ -10546,7 +12539,7 @@
         "tags": [
           "Server"
         ],
-        "summary": "Run a live TLS 1.3 probe against a candidate REALITY target and return a feasibility verdict (TLS 1.3 + h2 + X25519 + trusted certificate) plus the certificate SAN DNS names. A target on a private/loopback address is reported with privateTarget=true and probed only when allowPrivate is set.",
+        "summary": "Run a live TLS 1.3 probe against a candidate REALITY target and return a feasibility verdict (TLS 1.3 + h2 + X25519 + trusted certificate) plus the certificate SAN DNS names. certExpiresSoon marks a certificate with under 14 days left and mlkem768 a target that also accepts X25519MLKEM768; neither changes the verdict. A target on a private/loopback address is reported with privateTarget=true and probed only when allowPrivate is set.",
         "operationId": "post_panel_api_server_scanRealityTarget",
         "requestBody": {
           "required": true,
@@ -10604,6 +12597,8 @@
                     "alpn": "h2",
                     "certChainBytes": 3427,
                     "certChainValid": true,
+                    "certDaysLeft": 61,
+                    "certExpiresSoon": false,
                     "certIssuer": "Google Trust Services",
                     "certSubject": "cloudflare.com",
                     "certValid": true,
@@ -10613,9 +12608,11 @@
                     "host": "www.cloudflare.com",
                     "ip": "104.16.124.96",
                     "latencyMs": 180,
+                    "mlkem768": true,
                     "notAfter": "2026-08-01T00:00:00Z",
                     "port": 443,
                     "privateTarget": false,
+                    "reachable": true,
                     "reason": "",
                     "serverNames": [
                       ""
@@ -10637,7 +12634,7 @@
         "tags": [
           "Server"
         ],
-        "summary": "Probe/discover REALITY targets and return each verdict ranked by feasibility then latency. Each comma-separated token may be a domain (validated with SNI), a bare IP, or a CIDR range (discovered without SNI by reading the certificate domain). When empty, the realityScanCandidates setting is probed (the built-in seed list if that setting is empty).",
+        "summary": "Probe/discover REALITY targets and return each verdict ranked by feasibility, then certificates with 14 days or more left, then latency. Each comma-separated token may be a domain (validated with SNI), a bare IP, or a CIDR range (discovered without SNI by reading the certificate domain). When empty, the realityScanCandidates setting is probed (the built-in seed list if that setting is empty). Address ranges are probed on port 443 only, about 25 addresses a second, and never on private addresses.",
         "operationId": "post_panel_api_server_scanRealityTargets",
         "requestBody": {
           "required": false,
@@ -10649,6 +12646,10 @@
                   "targets": {
                     "type": "string",
                     "description": "Optional comma-separated tokens: domain[:port], IP[:port], or CIDR (e.g. 104.16.0.0/24). When omitted, the realityScanCandidates setting is probed (the built-in seed list if that setting is empty)."
+                  },
+                  "neighbours": {
+                    "type": "boolean",
+                    "description": "true also probes port 443 of the other addresses in the /24 around each public IPv4 address of this server and reads the names in their certificates. One such scan runs at a time. Some hosting providers treat this as a port scan."
                   }
                 }
               }
@@ -10684,6 +12685,8 @@
                       "alpn": "h2",
                       "certChainBytes": 3427,
                       "certChainValid": true,
+                      "certDaysLeft": 61,
+                      "certExpiresSoon": false,
                       "certIssuer": "Google Trust Services",
                       "certSubject": "cloudflare.com",
                       "certValid": true,
@@ -10693,9 +12696,11 @@
                       "host": "www.cloudflare.com",
                       "ip": "104.16.124.96",
                       "latencyMs": 180,
+                      "mlkem768": true,
                       "notAfter": "2026-08-01T00:00:00Z",
                       "port": 443,
                       "privateTarget": false,
+                      "reachable": true,
                       "reason": "",
                       "serverNames": [
                         ""
@@ -12876,6 +14881,53 @@
         }
       }
     },
+    "/panel/api/clients/rotationCheck": {
+      "post": {
+        "tags": [
+          "Clients"
+        ],
+        "summary": "Self-check that re-issuing a subscription id works: creates a temporary client named still-ui-rotation-check-<unix ms> (1-byte quota, 15-minute expiry) on the first enabled local VLESS, VMess or Trojan inbound in the subscription, fetches its link from the running subscription server over loopback, re-issues the subscription id through the same update the client form sends, and expects the new link to carry the client and the old one to answer 404.",
+        "operationId": "post_panel_api_clients_rotationCheck",
+        "description": "Fetches send an X-HWID header, so a device limit gives the check a slot like a real app; a device-limit notice fails the step by name. The temporary client is deleted on every path once it may exist, and that deletion is reported as the last step. success is true whenever the check ran: read obj.passed and each step. Fails with success=false when the subscription server is disabled. Admin only.",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/SubRotationReport"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "client": "still-ui-rotation-check-1767225600000",
+                    "passed": true,
+                    "steps": [
+                      {
+                        "detail": "HTTP 404",
+                        "name": "old link answers 404",
+                        "ok": true
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/clients/export": {
       "get": {
         "tags": [
@@ -14864,7 +16916,7 @@
         "tags": [
           "Clients"
         ],
-        "summary": "List registered HWID devices for a client with a short fingerprint and a blocked flag. Bans are scoped to the subscription ID shared by the client. Full hashes are not exposed.",
+        "summary": "List registered HWID devices for a client with a short fingerprint and a blocked flag. Bans are scoped to the subscription ID shared by the client. Full hashes are not exposed. The entry with noId true is the one slot that all apps sending no device ID share; it has no fingerprint.",
         "operationId": "post_panel_api_clients_hwids_email",
         "parameters": [
           {
@@ -14906,7 +16958,8 @@
                       "deviceOs": "android",
                       "osVersion": "15",
                       "deviceModel": "Pixel 9",
-                      "fingerprint": "6ad17c93e821"
+                      "fingerprint": "6ad17c93e821",
+                      "noId": false
                     }
                   ]
                 }
@@ -15643,6 +17696,14 @@
                       "status": "online",
                       "telemetry": null,
                       "tlsVerifyMode": "verify",
+                      "trafficLimitAction": "notify",
+                      "trafficLimitBytes": 1099511627776,
+                      "trafficLimited": false,
+                      "trafficMultiplier": 1,
+                      "trafficNextReset": 1700000000000,
+                      "trafficResetDay": 1,
+                      "trafficUsed": 53687091200,
+                      "trafficWarnPercent": 80,
                       "transitive": false,
                       "unavailableMetrics": [
                         ""
@@ -15833,6 +17894,177 @@
         }
       }
     },
+    "/panel/api/nodes/invites": {
+      "get": {
+        "tags": [
+          "Nodes"
+        ],
+        "summary": "List node invitations (Nodes → Add with a command), newest first, with their status (pending, used, expired, revoked) and the audit of who used them. Tokens are never listed; invitations spent more than 30 days ago are dropped.",
+        "operationId": "get_panel_api_nodes_invites",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/NodeInviteView"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "address": "",
+                      "allowPrivateAddress": false,
+                      "attempts": 0,
+                      "createdAt": 1736000000,
+                      "expiresAt": 1736001800,
+                      "id": 3,
+                      "lastError": "",
+                      "masterUrl": "https://panel.example.com:2053/path/",
+                      "name": "de-fra-1",
+                      "nodeAdmin": false,
+                      "nodeId": 0,
+                      "revokedAt": 0,
+                      "status": "pending",
+                      "usedAt": 0,
+                      "usedFromIp": ""
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/nodes/invites/create": {
+      "post": {
+        "tags": [
+          "Nodes"
+        ],
+        "summary": "Make a one-time node invitation. The panel reads its own TLS public key at masterUrl (https only) and puts its SHA-256 in the invitation, so the new node can verify this master even with a self-signed certificate. The secret is in this answer only; the panel stores the token's SHA-256. The node runs `install.sh node-enroll` with it and calls enroll/v1/node under the panel base path, which is the only route the token opens. validMinutes is 5-1440 (default 30); at most 20 invitations may be pending.",
+        "operationId": "post_panel_api_nodes_invites_create",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "name": "de-fra-1",
+                "address": "",
+                "allowPrivateAddress": false,
+                "nodeAdmin": false,
+                "validMinutes": 30,
+                "masterUrl": "https://panel.example.com:2053/path/"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/NodeInviteCreated"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "invite": {
+                      "address": "",
+                      "allowPrivateAddress": false,
+                      "attempts": 0,
+                      "createdAt": 1736000000,
+                      "expiresAt": 1736001800,
+                      "id": 3,
+                      "lastError": "",
+                      "masterUrl": "https://panel.example.com:2053/path/",
+                      "name": "de-fra-1",
+                      "nodeAdmin": false,
+                      "nodeId": 0,
+                      "revokedAt": 0,
+                      "status": "pending",
+                      "usedAt": 0,
+                      "usedFromIp": ""
+                    },
+                    "secret": "still-node1.<token>.<pin>.<url>"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/nodes/invites/revoke/{id}": {
+      "post": {
+        "tags": [
+          "Nodes"
+        ],
+        "summary": "Revoke an unused node invitation: its token stops working at once.",
+        "operationId": "post_panel_api_nodes_invites_revoke_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Invitation ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/nodes/get/{id}": {
       "get": {
         "tags": [
@@ -15913,6 +18145,14 @@
                     "status": "online",
                     "telemetry": null,
                     "tlsVerifyMode": "verify",
+                    "trafficLimitAction": "notify",
+                    "trafficLimitBytes": 1099511627776,
+                    "trafficLimited": false,
+                    "trafficMultiplier": 1,
+                    "trafficNextReset": 1700000000000,
+                    "trafficResetDay": 1,
+                    "trafficUsed": 53687091200,
+                    "trafficWarnPercent": 80,
                     "transitive": false,
                     "unavailableMetrics": [
                       ""
@@ -16069,6 +18309,14 @@
                     "status": "online",
                     "telemetry": null,
                     "tlsVerifyMode": "verify",
+                    "trafficLimitAction": "notify",
+                    "trafficLimitBytes": 1099511627776,
+                    "trafficLimited": false,
+                    "trafficMultiplier": 1,
+                    "trafficNextReset": 1700000000000,
+                    "trafficResetDay": 1,
+                    "trafficUsed": 53687091200,
+                    "trafficWarnPercent": 80,
                     "transitive": false,
                     "unavailableMetrics": [
                       ""
@@ -16217,6 +18465,64 @@
               },
               "example": {
                 "enable": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/nodes/trafficLimit/{id}": {
+      "post": {
+        "tags": [
+          "Nodes"
+        ],
+        "summary": "Set a node's monthly traffic limit and accounting multiplier. trafficLimitBytes 0 means no limit; usage counts the node's own inbound traffic and resets at midnight on trafficResetDay (1-31, clamped to the month's last day). trafficWarnPercent (0 = off) sends a Telegram alert once per period. trafficLimitAction is notify or disable (turns the node's inbounds off until the reset). trafficMultiplier (0.1-100) scales the node's traffic added to client totals; the node's own counter stays raw. A change applies to traffic from that moment on; the master also sends it to the node, which bills its traffic since the master's last count at it, so quotas hold while the master is unreachable.",
+        "operationId": "post_panel_api_nodes_trafficLimit_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Node ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "trafficLimitBytes": 1099511627776,
+                "trafficResetDay": 1,
+                "trafficWarnPercent": 80,
+                "trafficLimitAction": "notify",
+                "trafficMultiplier": 1
               }
             }
           }
@@ -16548,7 +18854,7 @@
         "tags": [
           "Nodes"
         ],
-        "summary": "Trigger the official panel self-updater on each given node (downloads the latest release and restarts). Only enabled, online nodes are updated; offline/disabled ones are reported as skipped. Set \"dev\": true to move the nodes to the rolling per-commit dev channel instead of the latest stable release. Returns a per-node result list.",
+        "summary": "Trigger the official panel self-updater on each given node (downloads the latest release and restarts). Only enabled, online nodes are updated; offline/disabled ones are reported as skipped. \"dev\": true is refused (still-ui publishes no dev builds). Returns a per-node result list.",
         "operationId": "post_panel_api_nodes_updatePanel",
         "requestBody": {
           "required": true,
@@ -17685,6 +19991,662 @@
         }
       }
     },
+    "/panel/api/probes/list": {
+      "get": {
+        "tags": [
+          "Reachability probes"
+        ],
+        "summary": "Every probe with the latest state of each tested endpoint and its 7-day uptime.",
+        "operationId": "get_panel_api_probes_list",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ReachProbeView"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "agentVersion": "1.4.0",
+                      "clientEmail": "still-probe-k3m9x2qa",
+                      "createdAt": 1736000000000,
+                      "directUrl": "",
+                      "enabled": true,
+                      "id": 1,
+                      "inboundIds": [
+                        1,
+                        2
+                      ],
+                      "intervalSec": 600,
+                      "lastSeenAt": 1736000000000,
+                      "name": "home-mobile",
+                      "stale": false,
+                      "subIgnored": "",
+                      "targets": [
+                        {
+                          "changedAt": 1736000000000,
+                          "checks7d": 1008,
+                          "consecutiveFails": 0,
+                          "inboundId": 1,
+                          "key": "1@vpn.example.com:443",
+                          "label": "VLESS-443",
+                          "lastAt": 1736000000000,
+                          "lastBytes": 262144,
+                          "lastError": "",
+                          "lastOk": true,
+                          "lastTotalMs": 950,
+                          "lastTtfbMs": 180,
+                          "status": "ok",
+                          "subFailAgents": 2,
+                          "subNeedAgents": 2,
+                          "subState": "demoted",
+                          "uptime7d": 99.4
+                        }
+                      ],
+                      "testUrl": "https://speed.cloudflare.com/__down?bytes=262144"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/probes/history/{id}": {
+      "get": {
+        "tags": [
+          "Reachability probes"
+        ],
+        "summary": "One probe's results of the last seven days, oldest first.",
+        "operationId": "get_panel_api_probes_history_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Probe ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ReachHistoryPoint"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "at": 1736000000000,
+                      "key": "1@vpn.example.com:443",
+                      "ok": true,
+                      "totalMs": 950,
+                      "ttfbMs": 180
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/probes/add": {
+      "post": {
+        "tags": [
+          "Reachability probes"
+        ],
+        "summary": "Create a probe and the panel-managed client it connects as. The response carries the plaintext token once; only its hash is stored.",
+        "operationId": "post_panel_api_probes_add",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "name": "home-1",
+                "inboundIds": [
+                  1
+                ],
+                "testUrl": "https://speed.cloudflare.com/__down?bytes=262144",
+                "directUrl": "",
+                "intervalSec": 600
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/ReachProbeCreated"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "probe": {
+                      "agentVersion": "1.4.0",
+                      "clientEmail": "still-probe-k3m9x2qa",
+                      "createdAt": 1736000000000,
+                      "directUrl": "",
+                      "enabled": true,
+                      "id": 1,
+                      "inboundIds": [
+                        1,
+                        2
+                      ],
+                      "intervalSec": 600,
+                      "lastSeenAt": 1736000000000,
+                      "name": "home-mobile",
+                      "stale": false,
+                      "subIgnored": "",
+                      "targets": [
+                        {
+                          "changedAt": 1736000000000,
+                          "checks7d": 1008,
+                          "consecutiveFails": 0,
+                          "inboundId": 1,
+                          "key": "1@vpn.example.com:443",
+                          "label": "VLESS-443",
+                          "lastAt": 1736000000000,
+                          "lastBytes": 262144,
+                          "lastError": "",
+                          "lastOk": true,
+                          "lastTotalMs": 950,
+                          "lastTtfbMs": 180,
+                          "status": "ok",
+                          "subFailAgents": 2,
+                          "subNeedAgents": 2,
+                          "subState": "demoted",
+                          "uptime7d": 99.4
+                        }
+                      ],
+                      "testUrl": "https://speed.cloudflare.com/__down?bytes=262144"
+                    },
+                    "token": "8fJ2kQ..."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/probes/update/{id}": {
+      "post": {
+        "tags": [
+          "Reachability probes"
+        ],
+        "summary": "Change a probe's settings; its client is attached to the chosen inbounds and detached from the rest.",
+        "operationId": "post_panel_api_probes_update_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Probe ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "name": "home-1",
+                "enabled": true,
+                "inboundIds": [
+                  1,
+                  2
+                ],
+                "testUrl": "https://speed.cloudflare.com/__down?bytes=262144",
+                "directUrl": "",
+                "intervalSec": 600
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/probes/del/{id}": {
+      "post": {
+        "tags": [
+          "Reachability probes"
+        ],
+        "summary": "Revoke a probe: its token stops working, its client and its history are deleted.",
+        "operationId": "post_panel_api_probes_del_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Probe ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/probes/rotateToken/{id}": {
+      "post": {
+        "tags": [
+          "Reachability probes"
+        ],
+        "summary": "Issue a new token for a probe; the previous one stops working at once.",
+        "operationId": "post_panel_api_probes_rotateToken_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Probe ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "token": "new-token-string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/connlog/list": {
+      "post": {
+        "tags": [
+          "Connection log"
+        ],
+        "summary": "One page of connections, newest first. Every filter field is optional: client and inbound match exactly, host and source match any part of the stored text, from and to are unix milliseconds. Pass the response's next as before to read the following page.",
+        "operationId": "post_panel_api_connlog_list",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "client": "alice@example.com",
+                "inbound": "",
+                "host": "example.com",
+                "source": "",
+                "from": 1735689600000,
+                "to": 1735775999999,
+                "before": "",
+                "limit": 50
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/ConnPage"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "enabled": true,
+                    "next": "20250101:4046",
+                    "rows": [
+                      {
+                        "client": "alice@example.com",
+                        "host": "example.com",
+                        "inbound": "inbound-443",
+                        "network": "tcp",
+                        "outbound": "direct",
+                        "port": 443,
+                        "source": "203.0.113.9",
+                        "sourcePort": 54321,
+                        "time": 1735732800000
+                      }
+                    ],
+                    "sizeBytes": 36700160
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/connlog/export": {
+      "post": {
+        "tags": [
+          "Connection log"
+        ],
+        "summary": "The connections matching the same filter as CSV (text/csv), newest first, at most 100000 rows, times in UTC. before and limit are ignored. A cell that a spreadsheet would read as a formula is prefixed with an apostrophe.",
+        "operationId": "post_panel_api_connlog_export",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "client": "alice@example.com",
+                "from": 1735689600000,
+                "to": 1735775999999
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/audit/list": {
+      "post": {
+        "tags": [
+          "Audit log"
+        ],
+        "summary": "One page of entries, newest first. Every filter field is optional: actor and outcome match exactly, action matches any part of the route, from and to are unix milliseconds. page starts at 1; pageSize is capped at 500.",
+        "operationId": "post_panel_api_audit_list",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "from": 1735689600000,
+                "to": 1735775999999,
+                "actor": "admin",
+                "action": "inbounds",
+                "outcome": "failure",
+                "page": 1,
+                "pageSize": 50
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/AuditPage"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "rows": [
+                      {
+                        "action": "POST /panel/api/inbounds/update/:id",
+                        "actor": "admin",
+                        "detail": "HTTP 200",
+                        "hash": "",
+                        "id": 42,
+                        "ip": "203.0.113.9",
+                        "outcome": "success",
+                        "prevHash": "",
+                        "target": "id=7",
+                        "time": 1735689600000
+                      }
+                    ],
+                    "total": 1234
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/audit/export": {
+      "post": {
+        "tags": [
+          "Audit log"
+        ],
+        "summary": "The entries matching the same filter as CSV (text/csv), newest first, at most 100000 rows, times in UTC. page and pageSize are ignored. A cell that a spreadsheet would read as a formula is prefixed with an apostrophe.",
+        "operationId": "post_panel_api_audit_export",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "outcome": "failure"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/audit/verify": {
+      "post": {
+        "tags": [
+          "Audit log"
+        ],
+        "summary": "Recompute the hash chain from the retention anchor. ok is false when an entry was edited or deleted; brokenId names the first entry that does not link.",
+        "operationId": "post_panel_api_audit_verify",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/AuditVerifyResult"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "brokenId": 42,
+                    "checked": 1234,
+                    "ok": false,
+                    "reason": "the previous entry is missing or was changed"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/realityWatch/list": {
       "get": {
         "tags": [
@@ -18033,6 +20995,8 @@
                     "alpn": "h2",
                     "certChainBytes": 3427,
                     "certChainValid": true,
+                    "certDaysLeft": 61,
+                    "certExpiresSoon": false,
                     "certIssuer": "Google Trust Services",
                     "certSubject": "cloudflare.com",
                     "certValid": true,
@@ -18042,9 +21006,11 @@
                     "host": "www.cloudflare.com",
                     "ip": "104.16.124.96",
                     "latencyMs": 180,
+                    "mlkem768": true,
                     "notAfter": "2026-08-01T00:00:00Z",
                     "port": 443,
                     "privateTarget": false,
+                    "reachable": true,
                     "reason": "",
                     "serverNames": [
                       ""
@@ -20773,7 +23739,7 @@
         "tags": [
           "Subscription Server"
         ],
-        "summary": "Return base64-encoded subscription links for all enabled clients matching the subscription ID. When the request has an Accept: text/html header or ?html=1, renders a styled info page instead. With ?format=info, returns the page view-model as JSON (traffic, expiry, online status; no links) for live polling. The path prefix is configured by subPath.",
+        "summary": "Return base64-encoded subscription links for all enabled clients matching the subscription ID. When the request has an Accept: text/html header or ?html=1, renders a styled info page instead. With ?format=info, returns the page view-model as JSON (traffic, expiry, online status; no links) for live polling; under a device limit it also carries deviceLimit and deviceCount. A new device over the limit of the subscription (X-HWID header) still gets 200: the only entry of the body is a notice, repeated in Announce, with X-Hwid-Max-Devices-Reached: true. The path prefix is configured by subPath.",
         "operationId": "get_subPath_subid",
         "parameters": [
           {
@@ -20925,6 +23891,92 @@
         ],
         "summary": "Return the HWID device-slot status code and headers as GET without a response body.",
         "operationId": "head_subPath_subid_hwid_status",
+        "parameters": [
+          {
+            "name": "subid",
+            "in": "path",
+            "required": true,
+            "description": "Client subscription ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subPath",
+            "in": "path",
+            "required": true,
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Headers match GET; no response body."
+          },
+          "404": {
+            "description": "No enabled client matches the subscription ID. Empty body."
+          },
+          "500": {
+            "description": "Database lookup failed. Empty body."
+          }
+        }
+      }
+    },
+    "/{subPath}{subid}/shadowrocket.conf": {
+      "get": {
+        "tags": [
+          "Subscription Server"
+        ],
+        "summary": "Return the Shadowrocket rules file of the \"Local sites direct\" setting: private networks and the chosen country (its domain zones and GEOIP) go direct, the always-VPN list and everything else go through the proxy. Registered only while the setting names a country. The path prefix is configured by subPath.",
+        "operationId": "get_subPath_subid_shadowrocket_conf",
+        "description": "A plain-text, ASCII-only Shadowrocket config with <code>[General]</code> and <code>[Rule]</code> sections and no <code>[Proxy]</code> section: the servers stay in the subscription. It carries no credentials and does not register a device, so it takes no HWID slot.",
+        "parameters": [
+          {
+            "name": "subid",
+            "in": "path",
+            "required": true,
+            "description": "Client subscription ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subPath",
+            "in": "path",
+            "required": true,
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The rules file, sent as an attachment named shadowrocket.conf.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No enabled client matches the subscription ID. Empty body."
+          },
+          "500": {
+            "description": "Database lookup failed. Empty body."
+          }
+        }
+      },
+      "head": {
+        "tags": [
+          "Subscription Server"
+        ],
+        "summary": "Return the Shadowrocket rules file status code and headers as GET without a body.",
+        "operationId": "head_subPath_subid_shadowrocket_conf",
         "parameters": [
           {
             "name": "subid",
@@ -21465,7 +24517,8 @@
                 "xray": {
                   "state": "running",
                   "errorMsg": "",
-                  "version": "25.10.31"
+                  "version": "26.10.31",
+                  "stillBuild": true
                 },
                 "amneziawg": {
                   "configured": false,
@@ -21873,6 +24926,14 @@
                   "status": "online",
                   "telemetry": null,
                   "tlsVerifyMode": "verify",
+                  "trafficLimitAction": "notify",
+                  "trafficLimitBytes": 1099511627776,
+                  "trafficLimited": false,
+                  "trafficMultiplier": 1,
+                  "trafficNextReset": 1700000000000,
+                  "trafficResetDay": 1,
+                  "trafficUsed": 53687091200,
+                  "trafficWarnPercent": 80,
                   "transitive": false,
                   "unavailableMetrics": [
                     ""

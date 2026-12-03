@@ -340,8 +340,17 @@ func (s *ClientService) AddToGroup(emails []string, group string) (int, error) {
 	if len(emails) == 0 {
 		return 0, nil
 	}
+	// Under the inbounds' mutation locks, as commitGroupChange.
+	lockIDs, err := groupInboundIDs(database.GetDB(), emails)
+	if err != nil {
+		return 0, err
+	}
+	sort.Ints(lockIDs)
+	for _, id := range lockIDs {
+		defer lockInbound(id).Unlock()
+	}
 	var affected int
-	err := runSerializedTx(func(tx *gorm.DB) error {
+	err = runSerializedTx(func(tx *gorm.DB) error {
 		if group != "" {
 			record, err := database.EnsureClientGroup(tx, group)
 			if err != nil {

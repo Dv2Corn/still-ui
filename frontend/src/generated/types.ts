@@ -7,6 +7,23 @@ export type ProcessState = string;
 export type Protocol = string;
 
 export interface AllSetting {
+  alertCertDays: number;
+  alertDisk: number;
+  alertMemory: number;
+  alertRemindHours: number;
+  alertXrayRestartWindow: number;
+  alertXrayRestarts: number;
+  auditLogRetentionDays: number;
+  backupAgeRecipients: string;
+  backupEnable: boolean;
+  backupKeep: number;
+  backupSchedule: string;
+  backupTelegram: boolean;
+  connLogDestination: string;
+  connLogEnable: boolean;
+  connLogMaxSizeMB: number;
+  connLogRetentionDays: number;
+  connLogSource: string;
   datepicker: string;
   discordAdminIds: string;
   discordBotBackup: boolean;
@@ -50,6 +67,7 @@ export interface AllSetting {
   networkTrafficInterface: string;
   networkTrafficMode: string;
   nodeDownThreshold: number;
+  nodeSilenceMinutes: number;
   nodeTrafficFetchTimeout: number;
   outboundDownThreshold: number;
   pageSize: number;
@@ -79,6 +97,11 @@ export interface AllSetting {
   subCalendarExpireInclusive: boolean;
   subCertFile: string;
   subClashAutoDetect: boolean;
+  subClashAutoGroup: boolean;
+  subClashAutoGroupInterval: number;
+  subClashAutoGroupTolerance: number;
+  subClashAutoGroupType: string;
+  subClashAutoGroupUrl: string;
   subClashEnable: boolean;
   subClashEnableRouting: boolean;
   subClashPath: string;
@@ -117,6 +140,11 @@ export interface AllSetting {
   subHappTunType: string;
   subHideSettings: boolean;
   subHostSortMode: string;
+  subHwidDefaultLimit: number;
+  subHwidExpireDays: number;
+  subHwidLimitNotice: string;
+  subHwidNoIdNotice: string;
+  subHwidNoIdPolicy: string;
   subHwidRejectWithConfig: boolean;
   subIncyAnnounceUrl: string;
   subIncyAppAutoDetect: boolean;
@@ -162,9 +190,17 @@ export interface AllSetting {
   subJsonURI: string;
   subJsonUserAgentRegex: string;
   subKeyFile: string;
+  subLeakNetworks: number;
+  subLeakWindowHours: number;
   subListen: string;
+  subLocalDirect: string;
+  subLocalDirectAwg: boolean;
+  subLocalDirectProxy: string;
   subPath: string;
   subPort: number;
+  subProbeMinAgents: number;
+  subProbeOrder: string;
+  subProbeStaleMinutes: number;
   subProfileMode: string;
   subProfileUrl: string;
   subRateLimit: number;
@@ -213,6 +249,23 @@ export interface AllSetting {
 }
 
 export interface AllSettingView {
+  alertCertDays: number;
+  alertDisk: number;
+  alertMemory: number;
+  alertRemindHours: number;
+  alertXrayRestartWindow: number;
+  alertXrayRestarts: number;
+  auditLogRetentionDays: number;
+  backupAgeRecipients: string;
+  backupEnable: boolean;
+  backupKeep: number;
+  backupSchedule: string;
+  backupTelegram: boolean;
+  connLogDestination: string;
+  connLogEnable: boolean;
+  connLogMaxSizeMB: number;
+  connLogRetentionDays: number;
+  connLogSource: string;
   datepicker: string;
   discordAdminIds: string;
   discordBotBackup: boolean;
@@ -266,6 +319,7 @@ export interface AllSettingView {
   networkTrafficInterface: string;
   networkTrafficMode: string;
   nodeDownThreshold: number;
+  nodeSilenceMinutes: number;
   nodeTrafficFetchTimeout: number;
   outboundDownThreshold: number;
   pageSize: number;
@@ -295,6 +349,11 @@ export interface AllSettingView {
   subCalendarExpireInclusive: boolean;
   subCertFile: string;
   subClashAutoDetect: boolean;
+  subClashAutoGroup: boolean;
+  subClashAutoGroupInterval: number;
+  subClashAutoGroupTolerance: number;
+  subClashAutoGroupType: string;
+  subClashAutoGroupUrl: string;
   subClashEnable: boolean;
   subClashEnableRouting: boolean;
   subClashPath: string;
@@ -333,6 +392,11 @@ export interface AllSettingView {
   subHappTunType: string;
   subHideSettings: boolean;
   subHostSortMode: string;
+  subHwidDefaultLimit: number;
+  subHwidExpireDays: number;
+  subHwidLimitNotice: string;
+  subHwidNoIdNotice: string;
+  subHwidNoIdPolicy: string;
   subHwidRejectWithConfig: boolean;
   subIncyAnnounceUrl: string;
   subIncyAppAutoDetect: boolean;
@@ -378,9 +442,17 @@ export interface AllSettingView {
   subJsonURI: string;
   subJsonUserAgentRegex: string;
   subKeyFile: string;
+  subLeakNetworks: number;
+  subLeakWindowHours: number;
   subListen: string;
+  subLocalDirect: string;
+  subLocalDirectAwg: boolean;
+  subLocalDirectProxy: string;
   subPath: string;
   subPort: number;
+  subProbeMinAgents: number;
+  subProbeOrder: string;
+  subProbeStaleMinutes: number;
   subProfileMode: string;
   subProfileUrl: string;
   subRateLimit: number;
@@ -484,6 +556,45 @@ export interface AttachSelectionResult {
   attached: number;
   errors: number;
   skipped: number;
+}
+
+export interface AuditFilter {
+  action: string;
+  actor: string;
+  from: number;
+  outcome: string;
+  page: number;
+  pageSize: number;
+  to: number;
+}
+
+export interface AuditLog {
+  action: string;
+  actor: string;
+  detail: string;
+  hash: string;
+  id: number;
+  ip: string;
+  outcome: string;
+  prevHash: string;
+  target: string;
+  time: number;
+}
+
+export interface AuditPage {
+  rows: AuditLog[];
+  total: number;
+}
+
+export interface AuditVerifyResult {
+  brokenId: number;
+  checked: number;
+  ok: boolean;
+  reason: string;
+}
+
+export interface AwgSignaturePacketResponse {
+  i1: string;
 }
 
 export interface Blocker {
@@ -788,6 +899,36 @@ export interface ClientsSummary {
   total: number;
 }
 
+export interface ConnFilter {
+  before: string;
+  client: string;
+  from: number;
+  host: string;
+  inbound: string;
+  limit: number;
+  source: string;
+  to: number;
+}
+
+export interface ConnPage {
+  enabled: boolean;
+  next: string;
+  rows: ConnRecord[];
+  sizeBytes: number;
+}
+
+export interface ConnRecord {
+  client: string;
+  host: string;
+  inbound: string;
+  network: string;
+  outbound: string;
+  port: number;
+  source: string;
+  sourcePort: number;
+  time: number;
+}
+
 export interface DetachCandidate {
   comment: string;
   email: string;
@@ -1049,6 +1190,7 @@ export interface InboundInfoPage {
 }
 
 export interface InboundOption {
+  awgAllowedIPs?: string;
   awgServer?: ServerSettings | null;
   enable: boolean;
   id: number;
@@ -1165,9 +1307,18 @@ export interface Node {
   status: string;
   telemetry?: NodeTelemetry | null;
   tlsVerifyMode: string;
+  trafficLimitAction: string;
+  trafficLimitBytes: number;
+  trafficLimited: boolean;
+  trafficMultiplier: number;
+  trafficPeriodStart: number;
+  trafficResetDay: number;
+  trafficUsed: number;
+  trafficWarnPercent: number;
   transitive?: boolean;
   unavailableMetrics?: string[];
   updatedAt: number;
+  upstreamVersion?: string;
   uptimeSecs: number;
   xrayError: string;
   xrayState: string;
@@ -1204,6 +1355,38 @@ export interface NodeInboundTraffic {
   down: number;
   id: number;
   up: number;
+}
+
+export interface NodeInviteCreated {
+  invite: NodeInviteView;
+  secret: string;
+}
+
+export interface NodeInviteInput {
+  address: string;
+  allowPrivateAddress: boolean;
+  masterUrl: string;
+  name: string;
+  nodeAdmin: boolean;
+  validMinutes: number;
+}
+
+export interface NodeInviteView {
+  address: string;
+  allowPrivateAddress: boolean;
+  attempts: number;
+  createdAt: number;
+  expiresAt: number;
+  id: number;
+  lastError: string;
+  masterUrl: string;
+  name: string;
+  nodeAdmin: boolean;
+  nodeId: number;
+  revokedAt: number;
+  status: string;
+  usedAt: number;
+  usedFromIp: string;
 }
 
 export interface NodeMasterView {
@@ -1321,6 +1504,14 @@ export interface NodeView {
   status: string;
   telemetry?: NodeTelemetry | null;
   tlsVerifyMode: string;
+  trafficLimitAction: string;
+  trafficLimitBytes: number;
+  trafficLimited: boolean;
+  trafficMultiplier: number;
+  trafficNextReset: number;
+  trafficResetDay: number;
+  trafficUsed: number;
+  trafficWarnPercent: number;
   transitive?: boolean;
   unavailableMetrics?: string[];
   updatedAt: number;
@@ -1336,6 +1527,27 @@ export interface OutboundTraffics {
   tag: string;
   total: number;
   up: number;
+}
+
+export interface PanelImportInbound {
+  clients: number;
+  hosts: number;
+  port: number;
+  protocol: string;
+  skipped: string;
+  tag: string;
+}
+
+export interface PanelImportReport {
+  admins: string[];
+  applied: boolean;
+  backup: string;
+  clients: number;
+  inbounds: PanelImportInbound[];
+  legacySubLinks: number;
+  notEmpty: boolean;
+  notes: string[];
+  source: string;
 }
 
 export interface PanelRestart {
@@ -1365,6 +1577,23 @@ export interface PeerActivity {
   up: number;
 }
 
+export interface PortHopRule {
+  inboundId: number;
+  ports: string;
+  remark: string;
+  toPort: number;
+}
+
+export interface PortHopStatus {
+  active: boolean;
+  error: string;
+  nftInstalled: boolean;
+  packets: number;
+  permitted: boolean;
+  rules: PortHopRule[];
+  supported: boolean;
+}
+
 export interface ProbeResultUI {
   cpuPct: number;
   error: string;
@@ -1379,6 +1608,65 @@ export interface ProbeResultUI {
   xrayVersion: string;
 }
 
+export interface ReachHistoryPoint {
+  at: number;
+  key: string;
+  ok: boolean;
+  totalMs: number;
+  ttfbMs: number;
+}
+
+export interface ReachProbeCreated {
+  probe: ReachProbeView;
+  token: string;
+}
+
+export interface ReachProbeInput {
+  directUrl: string;
+  enabled?: boolean | null;
+  inboundIds: number[];
+  intervalSec: number;
+  name: string;
+  testUrl: string;
+}
+
+export interface ReachProbeView {
+  agentVersion: string;
+  clientEmail: string;
+  createdAt: number;
+  directUrl: string;
+  enabled: boolean;
+  id: number;
+  inboundIds: number[];
+  intervalSec: number;
+  lastSeenAt: number;
+  name: string;
+  stale: boolean;
+  subIgnored: string;
+  targets: ReachTargetView[];
+  testUrl: string;
+}
+
+export interface ReachTargetView {
+  changedAt: number;
+  checks7d: number;
+  consecutiveFails: number;
+  inboundId: number;
+  key: string;
+  label: string;
+  lastAt: number;
+  lastBytes: number;
+  lastError: string;
+  lastOk: boolean;
+  lastTotalMs: number;
+  lastTtfbMs: number;
+  status: string;
+  subFailAgents: number;
+  subNeedAgents: number;
+  subState: string;
+  uptime7d: number;
+}
+
 export interface Readiness {
   blockers: Blocker[];
   installCommand: string;
@@ -1389,6 +1677,8 @@ export interface RealityScanResult {
   alpn: string;
   certChainBytes: number;
   certChainValid: boolean;
+  certDaysLeft: number;
+  certExpiresSoon: boolean;
   certIssuer: string;
   certSubject: string;
   certValid: boolean;
@@ -1398,9 +1688,11 @@ export interface RealityScanResult {
   host: string;
   ip: string;
   latencyMs: number;
+  mlkem768: boolean;
   notAfter: string;
   port: number;
   privateTarget: boolean;
+  reachable: boolean;
   reason: string;
   serverNames: string[];
   target: string;
@@ -1491,24 +1783,6 @@ export interface Setting {
   value: string;
 }
 
-export interface Sponsor {
-  enable?: boolean | null;
-  from?: string | null;
-  id: string;
-  link: string;
-  logo?: string;
-  name: string;
-  slots: string[];
-  text: Record<string, string>;
-  title: Record<string, string>;
-  until: string;
-}
-
-export interface SponsorList {
-  contact?: string;
-  sponsors: Sponsor[];
-}
-
 export interface Status {
   amneziawg: unknown;
   appStats: unknown;
@@ -1533,6 +1807,7 @@ export interface Status {
   tcpCount: number;
   udpCount: number;
   unavailableMetrics?: string[];
+  upstreamVersion: string;
   uptime: number;
   xray: unknown;
 }
@@ -1566,6 +1841,18 @@ export interface SubBalancerWithProblems {
   sortOrder: number;
   strategy: string;
   updatedAt: number;
+}
+
+export interface SubRotationReport {
+  client: string;
+  passed: boolean;
+  steps: SubRotationStep[];
+}
+
+export interface SubRotationStep {
+  detail: string;
+  name: string;
+  ok: boolean;
 }
 
 export interface TgBotCapabilities {
