@@ -2,97 +2,6 @@
 export const SCHEMAS: Record<string, unknown> = {
   "AllSetting": {
     "properties": {
-      "alertCertDays": {
-        "maximum": 365,
-        "minimum": 1,
-        "type": "integer"
-      },
-      "alertDisk": {
-        "maximum": 100,
-        "minimum": 1,
-        "type": "integer"
-      },
-      "alertMemory": {
-        "maximum": 100,
-        "minimum": 1,
-        "type": "integer"
-      },
-      "alertRemindHours": {
-        "maximum": 720,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "alertXrayRestartWindow": {
-        "maximum": 1440,
-        "minimum": 1,
-        "type": "integer"
-      },
-      "alertXrayRestarts": {
-        "description": "Server health alert thresholds (events xray.down, xray.flapping, process.memory,\ndisk.high, cert.expiring, backup.failed); a reminder repeats every alertRemindHours, 0 = never.",
-        "maximum": 100,
-        "minimum": 1,
-        "type": "integer"
-      },
-      "auditLogRetentionDays": {
-        "description": "Admin audit log (still-ui): days an entry is kept; older ones are pruned by a cron job.",
-        "example": 90,
-        "maximum": 3650,
-        "minimum": 1,
-        "type": "integer"
-      },
-      "backupAgeRecipients": {
-        "type": "string"
-      },
-      "backupEnable": {
-        "description": "Scheduled local backups: on/off, cron schedule, how many are kept, age/SSH public keys\nthey are encrypted to (empty = unencrypted), and whether an encrypted one goes to Telegram.",
-        "type": "boolean"
-      },
-      "backupKeep": {
-        "maximum": 1000,
-        "minimum": 1,
-        "type": "integer"
-      },
-      "backupSchedule": {
-        "example": "@daily",
-        "type": "string"
-      },
-      "backupTelegram": {
-        "type": "boolean"
-      },
-      "connLogDestination": {
-        "enum": [
-          "full",
-          "domain",
-          "none"
-        ],
-        "example": "full",
-        "type": "string"
-      },
-      "connLogEnable": {
-        "description": "Connection log (still-ui), off by default: how long and how much is kept, and what is\nstored of a destination (full, domain, none) and of a client address (full, masked, none).",
-        "type": "boolean"
-      },
-      "connLogMaxSizeMB": {
-        "example": 2048,
-        "maximum": 1048576,
-        "minimum": 16,
-        "type": "integer"
-      },
-      "connLogRetentionDays": {
-        "example": 30,
-        "maximum": 3650,
-        "minimum": 1,
-        "type": "integer"
-      },
-      "connLogSource": {
-        "enum": [
-          "full",
-          "masked",
-          "none"
-        ],
-        "example": "full",
-        "type": "string"
-      },
       "datepicker": {
         "type": "string"
       },
@@ -242,13 +151,6 @@ export const SCHEMAS: Record<string, unknown> = {
         "minimum": 1,
         "type": "integer"
       },
-      "nodeSilenceMinutes": {
-        "description": "Minutes without a heartbeat before the node.silent alert; 0 turns it off.",
-        "example": 30,
-        "maximum": 10080,
-        "minimum": 0,
-        "type": "integer"
-      },
       "nodeTrafficFetchTimeout": {
         "example": 4,
         "type": "integer"
@@ -352,25 +254,6 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "subClashAutoDetect": {
         "type": "boolean"
-      },
-      "subClashAutoGroup": {
-        "type": "boolean"
-      },
-      "subClashAutoGroupInterval": {
-        "maximum": 86400,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "subClashAutoGroupTolerance": {
-        "maximum": 10000,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "subClashAutoGroupType": {
-        "type": "string"
-      },
-      "subClashAutoGroupUrl": {
-        "type": "string"
       },
       "subClashEnable": {
         "type": "boolean"
@@ -486,28 +369,6 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "subHostSortMode": {
         "example": "inbound-first",
-        "type": "string"
-      },
-      "subHwidDefaultLimit": {
-        "example": 0,
-        "maximum": 1000,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "subHwidExpireDays": {
-        "example": 30,
-        "maximum": 3650,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "subHwidLimitNotice": {
-        "type": "string"
-      },
-      "subHwidNoIdNotice": {
-        "type": "string"
-      },
-      "subHwidNoIdPolicy": {
-        "example": "shared",
         "type": "string"
       },
       "subHwidRejectWithConfig": {
@@ -646,29 +507,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "subKeyFile": {
         "type": "string"
       },
-      "subLeakNetworks": {
-        "description": "Subscription leak alert (event sub.leak): this many client networks (IPv4 /24, IPv6 /48)\nfetching one subscription within subLeakWindowHours.",
-        "example": 6,
-        "maximum": 64,
-        "minimum": 2,
-        "type": "integer"
-      },
-      "subLeakWindowHours": {
-        "example": 24,
-        "maximum": 168,
-        "minimum": 1,
-        "type": "integer"
-      },
       "subListen": {
-        "type": "string"
-      },
-      "subLocalDirect": {
-        "type": "string"
-      },
-      "subLocalDirectAwg": {
-        "type": "boolean"
-      },
-      "subLocalDirectProxy": {
         "type": "string"
       },
       "subPath": {
@@ -677,22 +516,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "subPort": {
         "maximum": 65535,
         "minimum": 1,
-        "type": "integer"
-      },
-      "subProbeMinAgents": {
-        "example": 0,
-        "maximum": 10,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "subProbeOrder": {
-        "example": "off",
-        "type": "string"
-      },
-      "subProbeStaleMinutes": {
-        "example": 30,
-        "maximum": 1440,
-        "minimum": 5,
         "type": "integer"
       },
       "subProfileMode": {
@@ -849,23 +672,6 @@ export const SCHEMAS: Record<string, unknown> = {
       }
     },
     "required": [
-      "alertCertDays",
-      "alertDisk",
-      "alertMemory",
-      "alertRemindHours",
-      "alertXrayRestartWindow",
-      "alertXrayRestarts",
-      "auditLogRetentionDays",
-      "backupAgeRecipients",
-      "backupEnable",
-      "backupKeep",
-      "backupSchedule",
-      "backupTelegram",
-      "connLogDestination",
-      "connLogEnable",
-      "connLogMaxSizeMB",
-      "connLogRetentionDays",
-      "connLogSource",
       "datepicker",
       "discordAdminIds",
       "discordBotBackup",
@@ -909,7 +715,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "networkTrafficInterface",
       "networkTrafficMode",
       "nodeDownThreshold",
-      "nodeSilenceMinutes",
       "nodeTrafficFetchTimeout",
       "outboundDownThreshold",
       "pageSize",
@@ -938,11 +743,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "subCalendarExpireInclusive",
       "subCertFile",
       "subClashAutoDetect",
-      "subClashAutoGroup",
-      "subClashAutoGroupInterval",
-      "subClashAutoGroupTolerance",
-      "subClashAutoGroupType",
-      "subClashAutoGroupUrl",
       "subClashEnable",
       "subClashEnableRouting",
       "subClashPath",
@@ -981,11 +781,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "subHappTunType",
       "subHideSettings",
       "subHostSortMode",
-      "subHwidDefaultLimit",
-      "subHwidExpireDays",
-      "subHwidLimitNotice",
-      "subHwidNoIdNotice",
-      "subHwidNoIdPolicy",
       "subHwidRejectWithConfig",
       "subIncyAnnounceUrl",
       "subIncyAppAutoDetect",
@@ -1031,17 +826,9 @@ export const SCHEMAS: Record<string, unknown> = {
       "subJsonURI",
       "subJsonUserAgentRegex",
       "subKeyFile",
-      "subLeakNetworks",
-      "subLeakWindowHours",
       "subListen",
-      "subLocalDirect",
-      "subLocalDirectAwg",
-      "subLocalDirectProxy",
       "subPath",
       "subPort",
-      "subProbeMinAgents",
-      "subProbeOrder",
-      "subProbeStaleMinutes",
       "subProfileMode",
       "subProfileUrl",
       "subRateLimit",
@@ -1092,97 +879,6 @@ export const SCHEMAS: Record<string, unknown> = {
   },
   "AllSettingView": {
     "properties": {
-      "alertCertDays": {
-        "maximum": 365,
-        "minimum": 1,
-        "type": "integer"
-      },
-      "alertDisk": {
-        "maximum": 100,
-        "minimum": 1,
-        "type": "integer"
-      },
-      "alertMemory": {
-        "maximum": 100,
-        "minimum": 1,
-        "type": "integer"
-      },
-      "alertRemindHours": {
-        "maximum": 720,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "alertXrayRestartWindow": {
-        "maximum": 1440,
-        "minimum": 1,
-        "type": "integer"
-      },
-      "alertXrayRestarts": {
-        "description": "Server health alert thresholds (events xray.down, xray.flapping, process.memory,\ndisk.high, cert.expiring, backup.failed); a reminder repeats every alertRemindHours, 0 = never.",
-        "maximum": 100,
-        "minimum": 1,
-        "type": "integer"
-      },
-      "auditLogRetentionDays": {
-        "description": "Admin audit log (still-ui): days an entry is kept; older ones are pruned by a cron job.",
-        "example": 90,
-        "maximum": 3650,
-        "minimum": 1,
-        "type": "integer"
-      },
-      "backupAgeRecipients": {
-        "type": "string"
-      },
-      "backupEnable": {
-        "description": "Scheduled local backups: on/off, cron schedule, how many are kept, age/SSH public keys\nthey are encrypted to (empty = unencrypted), and whether an encrypted one goes to Telegram.",
-        "type": "boolean"
-      },
-      "backupKeep": {
-        "maximum": 1000,
-        "minimum": 1,
-        "type": "integer"
-      },
-      "backupSchedule": {
-        "example": "@daily",
-        "type": "string"
-      },
-      "backupTelegram": {
-        "type": "boolean"
-      },
-      "connLogDestination": {
-        "enum": [
-          "full",
-          "domain",
-          "none"
-        ],
-        "example": "full",
-        "type": "string"
-      },
-      "connLogEnable": {
-        "description": "Connection log (still-ui), off by default: how long and how much is kept, and what is\nstored of a destination (full, domain, none) and of a client address (full, masked, none).",
-        "type": "boolean"
-      },
-      "connLogMaxSizeMB": {
-        "example": 2048,
-        "maximum": 1048576,
-        "minimum": 16,
-        "type": "integer"
-      },
-      "connLogRetentionDays": {
-        "example": 30,
-        "maximum": 3650,
-        "minimum": 1,
-        "type": "integer"
-      },
-      "connLogSource": {
-        "enum": [
-          "full",
-          "masked",
-          "none"
-        ],
-        "example": "full",
-        "type": "string"
-      },
       "datepicker": {
         "type": "string"
       },
@@ -1362,13 +1058,6 @@ export const SCHEMAS: Record<string, unknown> = {
         "minimum": 1,
         "type": "integer"
       },
-      "nodeSilenceMinutes": {
-        "description": "Minutes without a heartbeat before the node.silent alert; 0 turns it off.",
-        "example": 30,
-        "maximum": 10080,
-        "minimum": 0,
-        "type": "integer"
-      },
       "nodeTrafficFetchTimeout": {
         "example": 4,
         "type": "integer"
@@ -1472,25 +1161,6 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "subClashAutoDetect": {
         "type": "boolean"
-      },
-      "subClashAutoGroup": {
-        "type": "boolean"
-      },
-      "subClashAutoGroupInterval": {
-        "maximum": 86400,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "subClashAutoGroupTolerance": {
-        "maximum": 10000,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "subClashAutoGroupType": {
-        "type": "string"
-      },
-      "subClashAutoGroupUrl": {
-        "type": "string"
       },
       "subClashEnable": {
         "type": "boolean"
@@ -1606,28 +1276,6 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "subHostSortMode": {
         "example": "inbound-first",
-        "type": "string"
-      },
-      "subHwidDefaultLimit": {
-        "example": 0,
-        "maximum": 1000,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "subHwidExpireDays": {
-        "example": 30,
-        "maximum": 3650,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "subHwidLimitNotice": {
-        "type": "string"
-      },
-      "subHwidNoIdNotice": {
-        "type": "string"
-      },
-      "subHwidNoIdPolicy": {
-        "example": "shared",
         "type": "string"
       },
       "subHwidRejectWithConfig": {
@@ -1766,29 +1414,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "subKeyFile": {
         "type": "string"
       },
-      "subLeakNetworks": {
-        "description": "Subscription leak alert (event sub.leak): this many client networks (IPv4 /24, IPv6 /48)\nfetching one subscription within subLeakWindowHours.",
-        "example": 6,
-        "maximum": 64,
-        "minimum": 2,
-        "type": "integer"
-      },
-      "subLeakWindowHours": {
-        "example": 24,
-        "maximum": 168,
-        "minimum": 1,
-        "type": "integer"
-      },
       "subListen": {
-        "type": "string"
-      },
-      "subLocalDirect": {
-        "type": "string"
-      },
-      "subLocalDirectAwg": {
-        "type": "boolean"
-      },
-      "subLocalDirectProxy": {
         "type": "string"
       },
       "subPath": {
@@ -1797,22 +1423,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "subPort": {
         "maximum": 65535,
         "minimum": 1,
-        "type": "integer"
-      },
-      "subProbeMinAgents": {
-        "example": 0,
-        "maximum": 10,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "subProbeOrder": {
-        "example": "off",
-        "type": "string"
-      },
-      "subProbeStaleMinutes": {
-        "example": 30,
-        "maximum": 1440,
-        "minimum": 5,
         "type": "integer"
       },
       "subProfileMode": {
@@ -1969,23 +1579,6 @@ export const SCHEMAS: Record<string, unknown> = {
       }
     },
     "required": [
-      "alertCertDays",
-      "alertDisk",
-      "alertMemory",
-      "alertRemindHours",
-      "alertXrayRestartWindow",
-      "alertXrayRestarts",
-      "auditLogRetentionDays",
-      "backupAgeRecipients",
-      "backupEnable",
-      "backupKeep",
-      "backupSchedule",
-      "backupTelegram",
-      "connLogDestination",
-      "connLogEnable",
-      "connLogMaxSizeMB",
-      "connLogRetentionDays",
-      "connLogSource",
       "datepicker",
       "discordAdminIds",
       "discordBotBackup",
@@ -2039,7 +1632,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "networkTrafficInterface",
       "networkTrafficMode",
       "nodeDownThreshold",
-      "nodeSilenceMinutes",
       "nodeTrafficFetchTimeout",
       "outboundDownThreshold",
       "pageSize",
@@ -2068,11 +1660,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "subCalendarExpireInclusive",
       "subCertFile",
       "subClashAutoDetect",
-      "subClashAutoGroup",
-      "subClashAutoGroupInterval",
-      "subClashAutoGroupTolerance",
-      "subClashAutoGroupType",
-      "subClashAutoGroupUrl",
       "subClashEnable",
       "subClashEnableRouting",
       "subClashPath",
@@ -2111,11 +1698,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "subHappTunType",
       "subHideSettings",
       "subHostSortMode",
-      "subHwidDefaultLimit",
-      "subHwidExpireDays",
-      "subHwidLimitNotice",
-      "subHwidNoIdNotice",
-      "subHwidNoIdPolicy",
       "subHwidRejectWithConfig",
       "subIncyAnnounceUrl",
       "subIncyAppAutoDetect",
@@ -2161,17 +1743,9 @@ export const SCHEMAS: Record<string, unknown> = {
       "subJsonURI",
       "subJsonUserAgentRegex",
       "subKeyFile",
-      "subLeakNetworks",
-      "subLeakWindowHours",
       "subListen",
-      "subLocalDirect",
-      "subLocalDirectAwg",
-      "subLocalDirectProxy",
       "subPath",
       "subPort",
-      "subProbeMinAgents",
-      "subProbeOrder",
-      "subProbeStaleMinutes",
       "subProfileMode",
       "subProfileUrl",
       "subRateLimit",
@@ -2465,180 +2039,6 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
-  "AuditFilter": {
-    "description": "AuditFilter selects journal entries; empty strings and zero times leave that side open.",
-    "properties": {
-      "action": {
-        "example": "inbounds",
-        "type": "string"
-      },
-      "actor": {
-        "example": "admin",
-        "type": "string"
-      },
-      "from": {
-        "example": 1735689600000,
-        "format": "int64",
-        "type": "integer"
-      },
-      "outcome": {
-        "enum": [
-          "success",
-          "failure"
-        ],
-        "example": "failure",
-        "type": "string"
-      },
-      "page": {
-        "example": 1,
-        "type": "integer"
-      },
-      "pageSize": {
-        "example": 50,
-        "type": "integer"
-      },
-      "to": {
-        "example": 1735775999999,
-        "format": "int64",
-        "type": "integer"
-      }
-    },
-    "required": [
-      "action",
-      "actor",
-      "from",
-      "outcome",
-      "page",
-      "pageSize",
-      "to"
-    ],
-    "type": "object"
-  },
-  "AuditLog": {
-    "description": "AuditLog is one admin action in the tamper-evident journal. Hash is the SHA-256 of PrevHash\nand the entry's canonical content, so an edited or deleted row breaks the chain after it.",
-    "properties": {
-      "action": {
-        "description": "Action is the method and route template, or LOGIN / PRUNE.",
-        "example": "POST /panel/api/inbounds/update/:id",
-        "type": "string"
-      },
-      "actor": {
-        "example": "admin",
-        "type": "string"
-      },
-      "detail": {
-        "example": "HTTP 200",
-        "type": "string"
-      },
-      "hash": {
-        "type": "string"
-      },
-      "id": {
-        "example": 42,
-        "format": "int64",
-        "type": "integer"
-      },
-      "ip": {
-        "example": "203.0.113.9",
-        "type": "string"
-      },
-      "outcome": {
-        "example": "success",
-        "type": "string"
-      },
-      "prevHash": {
-        "description": "PrevHash and Hash are hex SHA-256 digests.",
-        "type": "string"
-      },
-      "target": {
-        "example": "id=7",
-        "type": "string"
-      },
-      "time": {
-        "description": "Time is unix milliseconds, UTC.",
-        "example": 1735689600000,
-        "format": "int64",
-        "type": "integer"
-      }
-    },
-    "required": [
-      "action",
-      "actor",
-      "detail",
-      "hash",
-      "id",
-      "ip",
-      "outcome",
-      "prevHash",
-      "target",
-      "time"
-    ],
-    "type": "object"
-  },
-  "AuditPage": {
-    "description": "AuditPage is one page of journal entries, newest first.",
-    "properties": {
-      "rows": {
-        "items": {
-          "$ref": "#/components/schemas/AuditLog"
-        },
-        "type": "array"
-      },
-      "total": {
-        "example": 1234,
-        "format": "int64",
-        "type": "integer"
-      }
-    },
-    "required": [
-      "rows",
-      "total"
-    ],
-    "type": "object"
-  },
-  "AuditVerifyResult": {
-    "description": "AuditVerifyResult reports the chain check; BrokenId is the first entry that does not link.",
-    "properties": {
-      "brokenId": {
-        "example": 42,
-        "format": "int64",
-        "type": "integer"
-      },
-      "checked": {
-        "example": 1234,
-        "format": "int64",
-        "type": "integer"
-      },
-      "ok": {
-        "example": false,
-        "type": "boolean"
-      },
-      "reason": {
-        "example": "the previous entry is missing or was changed",
-        "type": "string"
-      }
-    },
-    "required": [
-      "brokenId",
-      "checked",
-      "ok",
-      "reason"
-    ],
-    "type": "object"
-  },
-  "AwgSignaturePacketResponse": {
-    "description": "AwgSignaturePacketResponse is an AmneziaWG I1 spec built from a preset.",
-    "properties": {
-      "i1": {
-        "example": "\u003cr 2\u003e\u003cb 0x010000010000000000000377777706676f6f676c6503636f6d0000010001\u003e",
-        "type": "string"
-      }
-    },
-    "required": [
-      "i1"
-    ],
-    "type": "object"
-  },
   "Blocker": {
     "description": "Blocker is one unmet requirement.",
     "properties": {
@@ -2704,6 +2104,10 @@ export const SCHEMAS: Record<string, unknown> = {
           "$ref": "#/components/schemas/BulkAdjustReport"
         },
         "type": "array"
+      },
+      "skippedCount": {
+        "example": 0,
+        "type": "integer"
       }
     },
     "required": [
@@ -2829,6 +2233,10 @@ export const SCHEMAS: Record<string, unknown> = {
           "$ref": "#/components/schemas/BulkDeleteReport"
         },
         "type": "array"
+      },
+      "skippedCount": {
+        "example": 0,
+        "type": "integer"
       }
     },
     "required": [
@@ -3998,144 +3406,121 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
-  "ConnFilter": {
-    "description": "ConnFilter narrows a query; an empty field does not filter. Client and Inbound match\nexactly, Host and Source match any part of the stored text, ignoring ASCII case.",
+  "DetachCandidate": {
     "properties": {
-      "before": {
-        "description": "Before is the Next of the previous page; empty starts at the newest row.",
-        "example": "20250101:4096",
+      "comment": {
         "type": "string"
       },
-      "client": {
-        "example": "alice@example.com",
+      "email": {
         "type": "string"
       },
-      "from": {
-        "description": "From and To are unix milliseconds, both inclusive; 0 leaves that side open.",
-        "example": 1735689600000,
-        "format": "int64",
+      "enable": {
+        "type": "boolean"
+      },
+      "id": {
         "type": "integer"
       },
-      "host": {
-        "example": "example.com",
-        "type": "string"
-      },
-      "inbound": {
-        "example": "inbound-443",
-        "type": "string"
-      },
-      "limit": {
-        "example": 50,
-        "type": "integer"
-      },
-      "source": {
-        "example": "203.0.113.",
-        "type": "string"
-      },
-      "to": {
-        "example": 1735775999999,
-        "format": "int64",
-        "type": "integer"
+      "inScope": {
+        "type": "boolean"
       }
     },
     "required": [
-      "before",
-      "client",
-      "from",
-      "host",
-      "inbound",
-      "limit",
-      "source",
-      "to"
+      "comment",
+      "email",
+      "enable",
+      "id",
+      "inScope"
     ],
     "type": "object"
   },
-  "ConnPage": {
-    "description": "ConnPage is one page of connections, newest first.",
+  "DetachCandidatePage": {
     "properties": {
-      "enabled": {
-        "description": "Enabled tells whether connections are being recorded now; SizeBytes is the log on disk.",
-        "example": true,
-        "type": "boolean"
+      "attached": {
+        "format": "int64",
+        "type": "integer"
       },
-      "next": {
-        "description": "Next goes into ConnFilter.Before to read the following page; empty on the last one.",
-        "example": "20250101:4046",
-        "type": "string"
-      },
-      "rows": {
+      "items": {
         "items": {
-          "$ref": "#/components/schemas/ConnRecord"
+          "$ref": "#/components/schemas/DetachCandidate"
         },
         "type": "array"
       },
-      "sizeBytes": {
-        "example": 36700160,
+      "total": {
         "format": "int64",
         "type": "integer"
       }
     },
     "required": [
-      "enabled",
-      "next",
-      "rows",
-      "sizeBytes"
+      "attached",
+      "items",
+      "total"
     ],
     "type": "object"
   },
-  "ConnRecord": {
-    "description": "ConnRecord is one accepted connection.",
+  "DetachJobStatus": {
     "properties": {
-      "client": {
-        "example": "alice@example.com",
+      "error": {
         "type": "string"
       },
-      "host": {
-        "example": "example.com",
-        "type": "string"
-      },
-      "inbound": {
-        "example": "inbound-443",
-        "type": "string"
-      },
-      "network": {
-        "example": "tcp",
-        "type": "string"
-      },
-      "outbound": {
-        "example": "direct",
-        "type": "string"
-      },
-      "port": {
-        "example": 443,
+      "processed": {
         "type": "integer"
       },
-      "source": {
-        "description": "Source is the client's address, or its /24 (IPv4) or /48 (IPv6) network when masked.",
-        "example": "203.0.113.9",
-        "type": "string"
+      "result": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DetachSelectionResult"
+          }
+        ],
+        "nullable": true
       },
-      "sourcePort": {
-        "example": 54321,
-        "type": "integer"
+      "running": {
+        "type": "boolean"
       },
-      "time": {
-        "description": "Time is unix milliseconds.",
-        "example": 1735732800000,
-        "format": "int64",
+      "total": {
         "type": "integer"
       }
     },
     "required": [
-      "client",
-      "host",
-      "inbound",
-      "network",
-      "outbound",
-      "port",
-      "source",
-      "sourcePort",
-      "time"
+      "processed",
+      "running",
+      "total"
+    ],
+    "type": "object"
+  },
+  "DetachScopeSummary": {
+    "properties": {
+      "scopeToken": {
+        "type": "string"
+      },
+      "total": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "scopeToken",
+      "total"
+    ],
+    "type": "object"
+  },
+  "DetachSelectionResult": {
+    "properties": {
+      "detached": {
+        "type": "integer"
+      },
+      "errors": {
+        "type": "integer"
+      },
+      "nodePending": {
+        "type": "boolean"
+      },
+      "skipped": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "detached",
+      "errors",
+      "skipped"
     ],
     "type": "object"
   },
@@ -4336,6 +3721,104 @@ export const SCHEMAS: Record<string, unknown> = {
     "required": [
       "reason",
       "token"
+    ],
+    "type": "object"
+  },
+  "GroupClientPage": {
+    "properties": {
+      "items": {
+        "items": {
+          "$ref": "#/components/schemas/GroupClientRow"
+        },
+        "type": "array"
+      },
+      "maxId": {
+        "type": "integer"
+      },
+      "scopeToken": {
+        "type": "string"
+      },
+      "total": {
+        "example": 120,
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "items",
+      "total"
+    ],
+    "type": "object"
+  },
+  "GroupClientRow": {
+    "properties": {
+      "comment": {
+        "example": "Example client",
+        "type": "string"
+      },
+      "email": {
+        "example": "alice",
+        "type": "string"
+      },
+      "enable": {
+        "example": true,
+        "type": "boolean"
+      },
+      "group": {
+        "example": "staff",
+        "type": "string"
+      },
+      "id": {
+        "example": 1,
+        "type": "integer"
+      },
+      "inScope": {
+        "example": true,
+        "type": "boolean"
+      },
+      "subId": {
+        "example": "example-sub-id",
+        "type": "string"
+      }
+    },
+    "required": [
+      "comment",
+      "email",
+      "enable",
+      "group",
+      "id",
+      "inScope",
+      "subId"
+    ],
+    "type": "object"
+  },
+  "GroupClientSelection": {
+    "properties": {
+      "clientIds": {
+        "items": {
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "excludedClientIds": {
+        "items": {
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "mode": {
+        "example": "allMatching",
+        "type": "string"
+      },
+      "scopeToken": {
+        "type": "string"
+      },
+      "search": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "mode"
     ],
     "type": "object"
   },
@@ -5058,10 +4541,6 @@ export const SCHEMAS: Record<string, unknown> = {
   },
   "InboundOption": {
     "properties": {
-      "awgAllowedIPs": {
-        "description": "AwgAllowedIPs is the \"local sites direct\" peer AllowedIPs; empty means the full tunnel.",
-        "type": "string"
-      },
       "awgServer": {
         "allOf": [
           {
@@ -5534,41 +5013,6 @@ export const SCHEMAS: Record<string, unknown> = {
         ],
         "type": "string"
       },
-      "trafficLimitAction": {
-        "example": "notify",
-        "type": "string"
-      },
-      "trafficLimitBytes": {
-        "description": "Per-node traffic quota (master-local billing policy, never pushed to the node).\nTrafficUsed is raw bytes through the node's own inbounds since TrafficPeriodStart.",
-        "example": 0,
-        "format": "int64",
-        "type": "integer"
-      },
-      "trafficLimited": {
-        "type": "boolean"
-      },
-      "trafficMultiplier": {
-        "example": 1,
-        "type": "number"
-      },
-      "trafficPeriodStart": {
-        "example": 0,
-        "format": "int64",
-        "type": "integer"
-      },
-      "trafficResetDay": {
-        "example": 1,
-        "type": "integer"
-      },
-      "trafficUsed": {
-        "example": 0,
-        "format": "int64",
-        "type": "integer"
-      },
-      "trafficWarnPercent": {
-        "example": 80,
-        "type": "integer"
-      },
       "transitive": {
         "type": "boolean"
       },
@@ -5583,11 +5027,6 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": 1700000000,
         "format": "int64",
         "type": "integer"
-      },
-      "upstreamVersion": {
-        "description": "UpstreamVersion is the 3x-ui release a still-ui node is based on; empty for\n3x-ui nodes and still-ui builds before 1.0.0.",
-        "example": "3.11.0",
-        "type": "string"
       },
       "uptimeSecs": {
         "example": 86400,
@@ -5641,14 +5080,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "scheme",
       "status",
       "tlsVerifyMode",
-      "trafficLimitAction",
-      "trafficLimitBytes",
-      "trafficLimited",
-      "trafficMultiplier",
-      "trafficPeriodStart",
-      "trafficResetDay",
-      "trafficUsed",
-      "trafficWarnPercent",
       "updatedAt",
       "uptimeSecs",
       "xrayError",
@@ -5790,146 +5221,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "down",
       "id",
       "up"
-    ],
-    "type": "object"
-  },
-  "NodeInviteCreated": {
-    "description": "NodeInviteCreated carries the invitation string, shown once.",
-    "properties": {
-      "invite": {
-        "$ref": "#/components/schemas/NodeInviteView"
-      },
-      "secret": {
-        "example": "still-node1.\u003ctoken\u003e.\u003cpin\u003e.\u003curl\u003e",
-        "type": "string"
-      }
-    },
-    "required": [
-      "invite",
-      "secret"
-    ],
-    "type": "object"
-  },
-  "NodeInviteInput": {
-    "description": "NodeInviteInput is what the admin sets when making an invitation.",
-    "properties": {
-      "address": {
-        "type": "string"
-      },
-      "allowPrivateAddress": {
-        "example": false,
-        "type": "boolean"
-      },
-      "masterUrl": {
-        "description": "MasterUrl is the panel URL nodes reach this master at, as the admin\nopens it in a browser.",
-        "example": "https://panel.example.com:2053/path/",
-        "type": "string"
-      },
-      "name": {
-        "example": "de-fra-1",
-        "type": "string"
-      },
-      "nodeAdmin": {
-        "example": false,
-        "type": "boolean"
-      },
-      "validMinutes": {
-        "example": 30,
-        "type": "integer"
-      }
-    },
-    "required": [
-      "address",
-      "allowPrivateAddress",
-      "masterUrl",
-      "name",
-      "nodeAdmin",
-      "validMinutes"
-    ],
-    "type": "object"
-  },
-  "NodeInviteView": {
-    "description": "NodeInviteView is one invitation as the Nodes page lists it. The token is\nnever part of it.",
-    "properties": {
-      "address": {
-        "type": "string"
-      },
-      "allowPrivateAddress": {
-        "example": false,
-        "type": "boolean"
-      },
-      "attempts": {
-        "example": 0,
-        "type": "integer"
-      },
-      "createdAt": {
-        "example": 1736000000,
-        "format": "int64",
-        "type": "integer"
-      },
-      "expiresAt": {
-        "example": 1736001800,
-        "format": "int64",
-        "type": "integer"
-      },
-      "id": {
-        "example": 3,
-        "type": "integer"
-      },
-      "lastError": {
-        "type": "string"
-      },
-      "masterUrl": {
-        "example": "https://panel.example.com:2053/path/",
-        "type": "string"
-      },
-      "name": {
-        "example": "de-fra-1",
-        "type": "string"
-      },
-      "nodeAdmin": {
-        "example": false,
-        "type": "boolean"
-      },
-      "nodeId": {
-        "example": 0,
-        "type": "integer"
-      },
-      "revokedAt": {
-        "example": 0,
-        "format": "int64",
-        "type": "integer"
-      },
-      "status": {
-        "description": "pending|used|expired|revoked",
-        "example": "pending",
-        "type": "string"
-      },
-      "usedAt": {
-        "example": 0,
-        "format": "int64",
-        "type": "integer"
-      },
-      "usedFromIp": {
-        "type": "string"
-      }
-    },
-    "required": [
-      "address",
-      "allowPrivateAddress",
-      "attempts",
-      "createdAt",
-      "expiresAt",
-      "id",
-      "lastError",
-      "masterUrl",
-      "name",
-      "nodeAdmin",
-      "nodeId",
-      "revokedAt",
-      "status",
-      "usedAt",
-      "usedFromIp"
     ],
     "type": "object"
   },
@@ -6470,42 +5761,6 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": "verify",
         "type": "string"
       },
-      "trafficLimitAction": {
-        "example": "notify",
-        "type": "string"
-      },
-      "trafficLimitBytes": {
-        "description": "Traffic quota: TrafficUsed is raw bytes this period; TrafficNextReset is unix ms.",
-        "example": 1099511627776,
-        "format": "int64",
-        "type": "integer"
-      },
-      "trafficLimited": {
-        "example": false,
-        "type": "boolean"
-      },
-      "trafficMultiplier": {
-        "example": 1,
-        "type": "number"
-      },
-      "trafficNextReset": {
-        "example": 1700000000000,
-        "format": "int64",
-        "type": "integer"
-      },
-      "trafficResetDay": {
-        "example": 1,
-        "type": "integer"
-      },
-      "trafficUsed": {
-        "example": 53687091200,
-        "format": "int64",
-        "type": "integer"
-      },
-      "trafficWarnPercent": {
-        "example": 80,
-        "type": "integer"
-      },
       "transitive": {
         "example": false,
         "type": "boolean"
@@ -6574,14 +5829,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "scheme",
       "status",
       "tlsVerifyMode",
-      "trafficLimitAction",
-      "trafficLimitBytes",
-      "trafficLimited",
-      "trafficMultiplier",
-      "trafficNextReset",
-      "trafficResetDay",
-      "trafficUsed",
-      "trafficWarnPercent",
       "updatedAt",
       "uptimeSecs",
       "xrayError",
@@ -6618,110 +5865,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "tag",
       "total",
       "up"
-    ],
-    "type": "object"
-  },
-  "PanelImportInbound": {
-    "description": "PanelImportInbound is one source inbound and what the import does with it.",
-    "properties": {
-      "clients": {
-        "example": 12,
-        "type": "integer"
-      },
-      "hosts": {
-        "example": 1,
-        "type": "integer"
-      },
-      "port": {
-        "example": 443,
-        "type": "integer"
-      },
-      "protocol": {
-        "example": "vless",
-        "type": "string"
-      },
-      "skipped": {
-        "description": "Skipped is why the inbound is left out; empty when it is imported.",
-        "type": "string"
-      },
-      "tag": {
-        "example": "VLESS TCP REALITY",
-        "type": "string"
-      }
-    },
-    "required": [
-      "clients",
-      "hosts",
-      "port",
-      "protocol",
-      "skipped",
-      "tag"
-    ],
-    "type": "object"
-  },
-  "PanelImportReport": {
-    "description": "PanelImportReport is the dry-run answer and, with Applied, the record of a real import.",
-    "properties": {
-      "admins": {
-        "example": [
-          "admin"
-        ],
-        "items": {
-          "type": "string"
-        },
-        "type": "array"
-      },
-      "applied": {
-        "example": false,
-        "type": "boolean"
-      },
-      "backup": {
-        "example": "/etc/still-ui/backups/still-ui-host-20261111T101500Z.db",
-        "type": "string"
-      },
-      "clients": {
-        "example": 12,
-        "type": "integer"
-      },
-      "inbounds": {
-        "items": {
-          "$ref": "#/components/schemas/PanelImportInbound"
-        },
-        "type": "array"
-      },
-      "legacySubLinks": {
-        "description": "LegacySubLinks counts the users whose subscription links from the source keep working.",
-        "example": 12,
-        "type": "integer"
-      },
-      "notEmpty": {
-        "example": false,
-        "type": "boolean"
-      },
-      "notes": {
-        "example": [
-          "user bob: the yearly traffic reset has no equivalent, set to never"
-        ],
-        "items": {
-          "type": "string"
-        },
-        "type": "array"
-      },
-      "source": {
-        "example": "marzban",
-        "type": "string"
-      }
-    },
-    "required": [
-      "admins",
-      "applied",
-      "backup",
-      "clients",
-      "inbounds",
-      "legacySubLinks",
-      "notEmpty",
-      "notes",
-      "source"
     ],
     "type": "object"
   },
@@ -6844,80 +5987,6 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
-  "PortHopRule": {
-    "description": "PortHopRule is the redirect one inbound asks for.",
-    "properties": {
-      "inboundId": {
-        "example": 7,
-        "type": "integer"
-      },
-      "ports": {
-        "example": "20000-50000",
-        "type": "string"
-      },
-      "remark": {
-        "example": "hy2",
-        "type": "string"
-      },
-      "toPort": {
-        "example": 443,
-        "type": "integer"
-      }
-    },
-    "required": [
-      "inboundId",
-      "ports",
-      "remark",
-      "toPort"
-    ],
-    "type": "object"
-  },
-  "PortHopStatus": {
-    "description": "PortHopStatus is what this host does for Hysteria2 port hopping.",
-    "properties": {
-      "active": {
-        "example": true,
-        "type": "boolean"
-      },
-      "error": {
-        "type": "string"
-      },
-      "nftInstalled": {
-        "example": true,
-        "type": "boolean"
-      },
-      "packets": {
-        "example": 1204,
-        "format": "int64",
-        "type": "integer"
-      },
-      "permitted": {
-        "description": "Permitted is false when nft runs but may not change rules (no NET_ADMIN).",
-        "example": true,
-        "type": "boolean"
-      },
-      "rules": {
-        "items": {
-          "$ref": "#/components/schemas/PortHopRule"
-        },
-        "type": "array"
-      },
-      "supported": {
-        "example": true,
-        "type": "boolean"
-      }
-    },
-    "required": [
-      "active",
-      "error",
-      "nftInstalled",
-      "packets",
-      "permitted",
-      "rules",
-      "supported"
-    ],
-    "type": "object"
-  },
   "ProbeResultUI": {
     "properties": {
       "cpuPct": {
@@ -6980,281 +6049,6 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
-  "ReachHistoryPoint": {
-    "properties": {
-      "at": {
-        "example": 1736000000000,
-        "format": "int64",
-        "type": "integer"
-      },
-      "key": {
-        "example": "1@vpn.example.com:443",
-        "type": "string"
-      },
-      "ok": {
-        "example": true,
-        "type": "boolean"
-      },
-      "totalMs": {
-        "example": 950,
-        "type": "integer"
-      },
-      "ttfbMs": {
-        "example": 180,
-        "type": "integer"
-      }
-    },
-    "required": [
-      "at",
-      "key",
-      "ok",
-      "totalMs",
-      "ttfbMs"
-    ],
-    "type": "object"
-  },
-  "ReachProbeCreated": {
-    "description": "ReachProbeCreated carries the plaintext token, which is never shown again.",
-    "properties": {
-      "probe": {
-        "$ref": "#/components/schemas/ReachProbeView"
-      },
-      "token": {
-        "example": "8fJ2kQ...",
-        "type": "string"
-      }
-    },
-    "required": [
-      "probe",
-      "token"
-    ],
-    "type": "object"
-  },
-  "ReachProbeInput": {
-    "properties": {
-      "directUrl": {
-        "example": "https://example.com/",
-        "type": "string"
-      },
-      "enabled": {
-        "description": "Enabled is read by Update only; omitted keeps the probe's current state.",
-        "example": true,
-        "nullable": true,
-        "type": "boolean"
-      },
-      "inboundIds": {
-        "example": [
-          1,
-          2
-        ],
-        "items": {
-          "type": "integer"
-        },
-        "type": "array"
-      },
-      "intervalSec": {
-        "example": 600,
-        "type": "integer"
-      },
-      "name": {
-        "example": "home-mobile",
-        "type": "string"
-      },
-      "testUrl": {
-        "example": "https://speed.cloudflare.com/__down?bytes=262144",
-        "type": "string"
-      }
-    },
-    "required": [
-      "directUrl",
-      "inboundIds",
-      "intervalSec",
-      "name",
-      "testUrl"
-    ],
-    "type": "object"
-  },
-  "ReachProbeView": {
-    "properties": {
-      "agentVersion": {
-        "example": "1.4.0",
-        "type": "string"
-      },
-      "clientEmail": {
-        "example": "still-probe-k3m9x2qa",
-        "type": "string"
-      },
-      "createdAt": {
-        "example": 1736000000000,
-        "format": "int64",
-        "type": "integer"
-      },
-      "directUrl": {
-        "type": "string"
-      },
-      "enabled": {
-        "example": true,
-        "type": "boolean"
-      },
-      "id": {
-        "example": 1,
-        "type": "integer"
-      },
-      "inboundIds": {
-        "example": [
-          1,
-          2
-        ],
-        "items": {
-          "type": "integer"
-        },
-        "type": "array"
-      },
-      "intervalSec": {
-        "example": 600,
-        "type": "integer"
-      },
-      "lastSeenAt": {
-        "example": 1736000000000,
-        "format": "int64",
-        "type": "integer"
-      },
-      "name": {
-        "example": "home-mobile",
-        "type": "string"
-      },
-      "stale": {
-        "example": false,
-        "type": "boolean"
-      },
-      "subIgnored": {
-        "description": "SubIgnored says why subscriptions do not use this probe now: silent, allFailing or \"\".",
-        "type": "string"
-      },
-      "targets": {
-        "items": {
-          "$ref": "#/components/schemas/ReachTargetView"
-        },
-        "type": "array"
-      },
-      "testUrl": {
-        "example": "https://speed.cloudflare.com/__down?bytes=262144",
-        "type": "string"
-      }
-    },
-    "required": [
-      "agentVersion",
-      "clientEmail",
-      "createdAt",
-      "directUrl",
-      "enabled",
-      "id",
-      "inboundIds",
-      "intervalSec",
-      "lastSeenAt",
-      "name",
-      "stale",
-      "subIgnored",
-      "targets",
-      "testUrl"
-    ],
-    "type": "object"
-  },
-  "ReachTargetView": {
-    "properties": {
-      "changedAt": {
-        "example": 1736000000000,
-        "format": "int64",
-        "type": "integer"
-      },
-      "checks7d": {
-        "example": 1008,
-        "type": "integer"
-      },
-      "consecutiveFails": {
-        "example": 0,
-        "type": "integer"
-      },
-      "inboundId": {
-        "example": 1,
-        "type": "integer"
-      },
-      "key": {
-        "example": "1@vpn.example.com:443",
-        "type": "string"
-      },
-      "label": {
-        "example": "VLESS-443",
-        "type": "string"
-      },
-      "lastAt": {
-        "example": 1736000000000,
-        "format": "int64",
-        "type": "integer"
-      },
-      "lastBytes": {
-        "example": 262144,
-        "format": "int64",
-        "type": "integer"
-      },
-      "lastError": {
-        "type": "string"
-      },
-      "lastOk": {
-        "example": true,
-        "type": "boolean"
-      },
-      "lastTotalMs": {
-        "example": 950,
-        "type": "integer"
-      },
-      "lastTtfbMs": {
-        "example": 180,
-        "type": "integer"
-      },
-      "status": {
-        "example": "ok",
-        "type": "string"
-      },
-      "subFailAgents": {
-        "example": 2,
-        "type": "integer"
-      },
-      "subNeedAgents": {
-        "example": 2,
-        "type": "integer"
-      },
-      "subState": {
-        "description": "SubState is what subscriptions do with this endpoint: demoted, hidden, unconfirmed or \"\".",
-        "example": "demoted",
-        "type": "string"
-      },
-      "uptime7d": {
-        "example": 99.4,
-        "type": "number"
-      }
-    },
-    "required": [
-      "changedAt",
-      "checks7d",
-      "consecutiveFails",
-      "inboundId",
-      "key",
-      "label",
-      "lastAt",
-      "lastBytes",
-      "lastError",
-      "lastOk",
-      "lastTotalMs",
-      "lastTtfbMs",
-      "status",
-      "subFailAgents",
-      "subNeedAgents",
-      "subState",
-      "uptime7d"
-    ],
-    "type": "object"
-  },
   "Readiness": {
     "description": "Readiness is the host's ability to run any kernel-mode inbound at all.",
     "properties": {
@@ -7271,7 +6065,7 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "array"
       },
       "installCommand": {
-        "example": "sudo /usr/local/still-ui/x-ui install-awg-kernel",
+        "example": "sudo /usr/local/x-ui/x-ui install-awg-kernel",
         "type": "string"
       },
       "ready": {
@@ -7300,15 +6094,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "certChainValid": {
         "description": "CertChainValid ignores the name: a trusted chain presented for other names\nstill has serverNames the panel can offer instead of the failing SNI.",
         "example": true,
-        "type": "boolean"
-      },
-      "certDaysLeft": {
-        "example": 61,
-        "type": "integer"
-      },
-      "certExpiresSoon": {
-        "description": "CertExpiresSoon marks a certificate with under 14 days left; it does not change Feasible.",
-        "example": false,
         "type": "boolean"
       },
       "certIssuer": {
@@ -7347,11 +6132,6 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": 180,
         "type": "integer"
       },
-      "mlkem768": {
-        "description": "MLKEM768 reports that a second handshake offering only X25519MLKEM768 succeeded.",
-        "example": true,
-        "type": "boolean"
-      },
       "notAfter": {
         "example": "2026-08-01T00:00:00Z",
         "type": "string"
@@ -7363,11 +6143,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "privateTarget": {
         "description": "PrivateTarget marks a target that resolves to a loopback/private/link-local\naddress: blocked before the probe unless the caller opted in, then flagged.",
         "example": false,
-        "type": "boolean"
-      },
-      "reachable": {
-        "description": "Reachable is false when the name did not resolve or TCP did not connect.",
-        "example": true,
         "type": "boolean"
       },
       "reason": {
@@ -7400,8 +6175,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "alpn",
       "certChainBytes",
       "certChainValid",
-      "certDaysLeft",
-      "certExpiresSoon",
       "certIssuer",
       "certSubject",
       "certValid",
@@ -7411,11 +6184,9 @@ export const SCHEMAS: Record<string, unknown> = {
       "host",
       "ip",
       "latencyMs",
-      "mlkem768",
       "notAfter",
       "port",
       "privateTarget",
-      "reachable",
       "reason",
       "serverNames",
       "target",
@@ -7756,6 +6527,90 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
+  "Sponsor": {
+    "description": "Sponsor is one paid placement published in the repo's sponsors.json.",
+    "properties": {
+      "enable": {
+        "example": true,
+        "nullable": true,
+        "type": "boolean"
+      },
+      "from": {
+        "example": "2026-10-01T00:00:00Z",
+        "format": "date-time",
+        "nullable": true,
+        "type": "string"
+      },
+      "id": {
+        "example": "acme-2026-10",
+        "type": "string"
+      },
+      "link": {
+        "example": "https://acme.example/?utm_source=3x-ui",
+        "type": "string"
+      },
+      "logo": {
+        "example": "/sponsors/logo/acme.png",
+        "type": "string"
+      },
+      "name": {
+        "example": "Acme VPS",
+        "type": "string"
+      },
+      "slots": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "text": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "type": "object"
+      },
+      "title": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "type": "object"
+      },
+      "until": {
+        "example": "2026-11-01T00:00:00Z",
+        "format": "date-time",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "link",
+      "name",
+      "slots",
+      "text",
+      "title",
+      "until"
+    ],
+    "type": "object"
+  },
+  "SponsorList": {
+    "description": "SponsorList is the active sponsor set plus the contact link for new sponsors.",
+    "properties": {
+      "contact": {
+        "example": "https://t.me/example",
+        "type": "string"
+      },
+      "sponsors": {
+        "items": {
+          "$ref": "#/components/schemas/Sponsor"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "sponsors"
+    ],
+    "type": "object"
+  },
   "Status": {
     "description": "Status represents comprehensive system and application status information.\nIt includes CPU, memory, disk, network statistics, and Xray process status.",
     "properties": {
@@ -7824,10 +6679,6 @@ export const SCHEMAS: Record<string, unknown> = {
         },
         "type": "array"
       },
-      "upstreamVersion": {
-        "description": "UpstreamVersion is the 3x-ui release this still-ui build is based on; a\nstill-ui master gates node protocols by it.",
-        "type": "string"
-      },
       "uptime": {
         "format": "int64",
         "type": "integer"
@@ -7854,7 +6705,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "swap",
       "tcpCount",
       "udpCount",
-      "upstreamVersion",
       "uptime",
       "xray"
     ],
@@ -8035,52 +6885,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "sortOrder",
       "strategy",
       "updatedAt"
-    ],
-    "type": "object"
-  },
-  "SubRotationReport": {
-    "properties": {
-      "client": {
-        "example": "still-ui-rotation-check-1767225600000",
-        "type": "string"
-      },
-      "passed": {
-        "example": true,
-        "type": "boolean"
-      },
-      "steps": {
-        "items": {
-          "$ref": "#/components/schemas/SubRotationStep"
-        },
-        "type": "array"
-      }
-    },
-    "required": [
-      "client",
-      "passed",
-      "steps"
-    ],
-    "type": "object"
-  },
-  "SubRotationStep": {
-    "properties": {
-      "detail": {
-        "example": "HTTP 404",
-        "type": "string"
-      },
-      "name": {
-        "example": "old link answers 404",
-        "type": "string"
-      },
-      "ok": {
-        "example": true,
-        "type": "boolean"
-      }
-    },
-    "required": [
-      "detail",
-      "name",
-      "ok"
     ],
     "type": "object"
   },
