@@ -196,8 +196,8 @@ for arch in "${ARCHES[@]}"; do
     done <<'GEO'
 geoip.dat Loyalsoldier/v2ray-rules-dat geoip.dat
 geosite.dat Loyalsoldier/v2ray-rules-dat geosite.dat
-geoip_IR.dat chocolate4u/Iran-v2ray-rules geoip.dat
-geosite_IR.dat chocolate4u/Iran-v2ray-rules geosite.dat
+geoip_IR.dat FDeghy/Iran-v2ray-rules geoip.dat
+geosite_IR.dat FDeghy/Iran-v2ray-rules geosite.dat
 geoip_RU.dat runetfreedom/russia-v2ray-rules-dat geoip.dat
 geosite_RU.dat runetfreedom/russia-v2ray-rules-dat geosite.dat
 GEO
