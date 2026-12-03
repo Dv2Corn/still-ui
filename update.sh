@@ -317,7 +317,6 @@ config_after_update() {
 
     echo -e "${yellow}still-ui settings:${plain}"
     ${xui_folder}/x-ui setting -show true
-    ${xui_folder}/x-ui migrate
 
     # Properly detect empty cert by checking if cert: line exists and has content after it
     local existing_cert=$(${xui_folder}/x-ui setting -getCert true 2> /dev/null | grep 'cert:' | awk -F': ' '{print $2}' | tr -d '[:space:]')
@@ -705,10 +704,13 @@ update_x-ui() {
         echo -e "${green}Removing old still-ui version...${plain}"
         update_rollback_files=1
         rm ${xui_folder} -f > /dev/null 2>&1
-        rm ${xui_folder}/still-ui.service -f > /dev/null 2>&1
-        rm ${xui_folder}/x-ui.service.debian -f > /dev/null 2>&1
-        rm ${xui_folder}/x-ui.service.arch -f > /dev/null 2>&1
-        rm ${xui_folder}/x-ui.service.rhel -f > /dev/null 2>&1
+        # A template the installed unit links to stays (upstream #7321).
+        local template
+        for template in still-ui.service x-ui.service.debian x-ui.service.arch x-ui.service.rhel; do
+            if [[ ! "${xui_folder}/${template}" -ef "${xui_service}/still-ui.service" ]]; then
+                rm -f "${xui_folder}/${template}" > /dev/null 2>&1
+            fi
+        done
         rm ${xui_folder}/x-ui -f > /dev/null 2>&1
         rm ${xui_folder}/x-ui.sh -f > /dev/null 2>&1
         echo -e "${green}Removing old mtg version...${plain}"
@@ -803,13 +805,17 @@ update_x-ui() {
         chmod 640 ${xui_folder}/bin/config.json > /dev/null 2>&1
     fi
 
-    # Finish the schema/data migrations before the service starts, so the service and
-    # config_after_update's CLI calls never run them on the same database at once (#6728).
+    # Finish the schema/data migrations before the service starts.
     echo -e "${green}Migrating database...${plain}"
     # The old binary may not read a migrated database: from here on a failure
     # only restarts the panel (with the new files) instead of rolling back.
     update_rollback_files=0
-    "${xui_folder}/x-ui" migrate
+    if ! "${xui_folder}/x-ui" migrate; then
+        # Neither version is safe on a half-migrated database: the panel stays stopped
+        # (upstream #7321); the old unit is still installed, so the update can be rerun.
+        update_stopped=0
+        _fail "ERROR: Database migration failed; still-ui was not started. Fix the migration error and rerun the update."
+    fi
     setup_fail2ban
 
     if [[ $release == "alpine" ]]; then

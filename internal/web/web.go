@@ -208,6 +208,7 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 		return nil, err
 	}
 	assetsBasePath := basePath + "assets/"
+	engine.Use(controller.CaptureInboundPeerExportWriter(basePath))
 	// The bundles are served below from a gzip copy made once per file: compressing them
 	// per request lets every stalled download pin its own compressor until WriteTimeout.
 	engine.Use(gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPaths([]string{assetsBasePath})))
@@ -403,7 +404,8 @@ func (s *Server) startTask(restartXray, forceXrayRestart bool, loc *time.Locatio
 	// check client ips from log file every 10 sec
 	_, _ = s.cron.AddJob(cadenceClientIPScan, job.NewCheckClientIpJob())
 
-	_, _ = s.cron.AddJob(cadenceNodeHeartbeat, job.NewNodeHeartbeatJob())
+	nodeHeartbeat := job.NewNodeHeartbeatJob()
+	_, _ = s.cron.AddJob(cadenceNodeHeartbeat, nodeHeartbeat)
 
 	s.nodeTrafficJob = job.NewNodeTrafficSyncJob()
 	_, _ = s.cron.AddJob(cadenceNodeTraffic, s.nodeTrafficJob)

@@ -3211,6 +3211,24 @@
         ],
         "type": "object"
       },
+      "ClientEmailSuggestions": {
+        "properties": {
+          "emails": {
+            "example": [
+              "alice@example.com",
+              "bob@example.com"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "emails"
+        ],
+        "type": "object"
+      },
       "ClientInbound": {
         "properties": {
           "clientId": {
@@ -5039,6 +5057,31 @@
         ],
         "type": "object"
       },
+      "InboundInfoPage": {
+        "properties": {
+          "inbound": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Inbound"
+              }
+            ],
+            "nullable": true
+          },
+          "peerOffset": {
+            "example": 50,
+            "type": "integer"
+          },
+          "totalPeers": {
+            "example": 120,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "peerOffset",
+          "totalPeers"
+        ],
+        "type": "object"
+      },
       "InboundOption": {
         "properties": {
           "awgAllowedIPs": {
@@ -5500,6 +5543,14 @@
             "example": "online",
             "type": "string"
           },
+          "telemetry": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NodeTelemetry"
+              }
+            ],
+            "nullable": true
+          },
           "tlsVerifyMode": {
             "enum": [
               "verify",
@@ -5709,6 +5760,43 @@
         ],
         "type": "object"
       },
+      "NodeFleetCounts": {
+        "properties": {
+          "activeCount": {
+            "example": 90,
+            "type": "integer"
+          },
+          "clientCount": {
+            "example": 100,
+            "type": "integer"
+          },
+          "depletedCount": {
+            "example": 2,
+            "type": "integer"
+          },
+          "disabledCount": {
+            "example": 8,
+            "type": "integer"
+          },
+          "inboundCount": {
+            "example": 8,
+            "type": "integer"
+          },
+          "onlineCount": {
+            "example": 20,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "activeCount",
+          "clientCount",
+          "depletedCount",
+          "disabledCount",
+          "inboundCount",
+          "onlineCount"
+        ],
+        "type": "object"
+      },
       "NodeInboundTraffic": {
         "properties": {
           "down": {
@@ -5871,6 +5959,40 @@
         ],
         "type": "object"
       },
+      "NodeMasterView": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/NodeFleetCounts"
+          },
+          "panelVersion": {
+            "example": "v3.12.0",
+            "type": "string"
+          },
+          "telemetry": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NodeTelemetry"
+              }
+            ],
+            "nullable": true
+          },
+          "xrayError": {
+            "type": "string"
+          },
+          "xrayState": {
+            "example": "running",
+            "type": "string"
+          },
+          "xrayVersion": {
+            "example": "26.1.1",
+            "type": "string"
+          }
+        },
+        "required": [
+          "counts"
+        ],
+        "type": "object"
+      },
       "NodeMutationRequest": {
         "description": "NodeMutationRequest is the node write/probe contract. ApiToken is accepted\nonly as input. On update, nil means keep the stored token; replacement and\nclearing are explicit and mutually exclusive.",
         "properties": {
@@ -5961,6 +6083,33 @@
         ],
         "type": "object"
       },
+      "NodeOverview": {
+        "properties": {
+          "fleet": {
+            "$ref": "#/components/schemas/NodeFleetCounts"
+          },
+          "master": {
+            "$ref": "#/components/schemas/NodeMasterView"
+          },
+          "nodes": {
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/NodeView"
+                }
+              ],
+              "nullable": true
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "fleet",
+          "master",
+          "nodes"
+        ],
+        "type": "object"
+      },
       "NodeSnapshotAttachment": {
         "properties": {
           "email": {
@@ -6001,6 +6150,106 @@
         "required": [
           "attachments",
           "inbounds"
+        ],
+        "type": "object"
+      },
+      "NodeTelemetry": {
+        "description": "NodeTelemetry describes one host sample. Nil metrics were not measured.",
+        "properties": {
+          "cpuPct": {
+            "example": 12.5,
+            "nullable": true,
+            "type": "number"
+          },
+          "load1": {
+            "example": 0.25,
+            "nullable": true,
+            "type": "number"
+          },
+          "load15": {
+            "example": 0.12,
+            "nullable": true,
+            "type": "number"
+          },
+          "load5": {
+            "example": 0.18,
+            "nullable": true,
+            "type": "number"
+          },
+          "logicalCores": {
+            "example": 8,
+            "nullable": true,
+            "type": "integer"
+          },
+          "memAvailableBytes": {
+            "example": 1073741824,
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "memTotalBytes": {
+            "example": 4294967296,
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "memUsedBytes": {
+            "example": 2147483648,
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "netDown": {
+            "example": 2048,
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "netUp": {
+            "example": 1024,
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "physicalCores": {
+            "example": 4,
+            "nullable": true,
+            "type": "integer"
+          },
+          "resourceScope": {
+            "example": "container",
+            "type": "string"
+          },
+          "sampleAgeMillis": {
+            "example": 125,
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "sampledAt": {
+            "example": 1700000000000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "tcpCount": {
+            "example": 75,
+            "nullable": true,
+            "type": "integer"
+          },
+          "udpCount": {
+            "example": 12,
+            "nullable": true,
+            "type": "integer"
+          },
+          "uptimeSecs": {
+            "example": 3600,
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sampledAt"
         ],
         "type": "object"
       },
@@ -6234,6 +6483,14 @@
           "status": {
             "example": "online",
             "type": "string"
+          },
+          "telemetry": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NodeTelemetry"
+              }
+            ],
+            "nullable": true
           },
           "tlsVerifyMode": {
             "example": "verify",
@@ -7574,6 +7831,12 @@
           "resourceScope": {
             "type": "string"
           },
+          "sampleAgeMillis": {
+            "example": 125,
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
           "swap": {},
           "tcpCount": {
             "type": "integer"
@@ -8810,6 +9073,104 @@
         }
       }
     },
+    "/panel/api/inbounds/{id}/info": {
+      "get": {
+        "tags": [
+          "Inbounds"
+        ],
+        "summary": "Load inbound information and the first compatible client or a page of up to 50 tunnel peers.",
+        "operationId": "get_panel_api_inbounds_id_info",
+        "description": "Uses the authenticated panel user’s inbound. WireGuard reads the current clients array or the legacy peers array. AmneziaWG reads clients. Peer pages preserve stored order and return the total peer count and absolute offset.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Inbound ID.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "",
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/InboundInfoPage"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "inbound": null,
+                    "peerOffset": 50,
+                    "totalPeers": 120
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/inbounds/{id}/peerExport": {
+      "get": {
+        "tags": [
+          "Inbounds"
+        ],
+        "summary": "Stream the source pages for a WireGuard or AmneziaWG peer export.",
+        "operationId": "get_panel_api_inbounds_id_peerExport",
+        "description": "Returns newline-delimited InboundInfoPage objects from one stored snapshot. Each contains at most 50 peers. Export consumers must check offsets and the total before publishing a completed download.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Inbound ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ordered peer pages from one inbound snapshot.",
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid inbound or no tunnel peers available for export."
+          }
+        }
+      }
+    },
     "/panel/api/inbounds/add": {
       "post": {
         "tags": [
@@ -9654,6 +10015,7 @@
                     "panelVersion": "",
                     "publicIP": null,
                     "resourceScope": "",
+                    "sampleAgeMillis": 125,
                     "swap": null,
                     "tcpCount": 0,
                     "udpCount": 0,
@@ -12421,6 +12783,58 @@
                     "maxId": 0,
                     "scopeToken": "",
                     "total": 120
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/clients/userSuggestions": {
+      "get": {
+        "tags": [
+          "Clients"
+        ],
+        "summary": "Return up to 50 client emails for the routing rule user picker.",
+        "operationId": "get_panel_api_clients_userSuggestions",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Optional case-insensitive substring. Percent and underscore are literal.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/ClientEmailSuggestions"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "emails": [
+                      "alice@example.com",
+                      "bob@example.com"
+                    ]
                   }
                 }
               }
@@ -16543,6 +16957,7 @@
                       "remark": "Primary edge",
                       "scheme": "https",
                       "status": "online",
+                      "telemetry": null,
                       "tlsVerifyMode": "verify",
                       "trafficLimitAction": "notify",
                       "trafficLimitBytes": 1099511627776,
@@ -16563,6 +16978,69 @@
                       "xrayVersion": "25.10.31"
                     }
                   ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/nodes/overview": {
+      "get": {
+        "tags": [
+          "Nodes"
+        ],
+        "summary": "Read the local panel, unique fleet client counts and sampled remote host telemetry.",
+        "operationId": "get_panel_api_nodes_overview",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/NodeOverview"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "fleet": {
+                      "activeCount": 90,
+                      "clientCount": 100,
+                      "depletedCount": 2,
+                      "disabledCount": 8,
+                      "inboundCount": 8,
+                      "onlineCount": 20
+                    },
+                    "master": {
+                      "counts": {
+                        "activeCount": 90,
+                        "clientCount": 100,
+                        "depletedCount": 2,
+                        "disabledCount": 8,
+                        "inboundCount": 8,
+                        "onlineCount": 20
+                      },
+                      "panelVersion": "v3.12.0",
+                      "telemetry": null,
+                      "xrayError": "",
+                      "xrayState": "running",
+                      "xrayVersion": "26.1.1"
+                    },
+                    "nodes": [
+                      null
+                    ]
+                  }
                 }
               }
             }
@@ -16928,6 +17406,7 @@
                     "remark": "Primary edge",
                     "scheme": "https",
                     "status": "online",
+                    "telemetry": null,
                     "tlsVerifyMode": "verify",
                     "trafficLimitAction": "notify",
                     "trafficLimitBytes": 1099511627776,
@@ -17091,6 +17570,7 @@
                     "remark": "Primary edge",
                     "scheme": "https",
                     "status": "online",
+                    "telemetry": null,
                     "tlsVerifyMode": "verify",
                     "trafficLimitAction": "notify",
                     "trafficLimitBytes": 1099511627776,
@@ -23707,6 +24187,7 @@
                   "remark": "Primary edge",
                   "scheme": "https",
                   "status": "online",
+                  "telemetry": null,
                   "tlsVerifyMode": "verify",
                   "trafficLimitAction": "notify",
                   "trafficLimitBytes": 1099511627776,

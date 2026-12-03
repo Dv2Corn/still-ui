@@ -419,9 +419,9 @@ func TestSQLiteFileHelpers(t *testing.T) {
 }
 
 func TestDialectWithoutADatabase(t *testing.T) {
-	saved := db
-	db = nil
-	t.Cleanup(func() { db = saved })
+	saved := publishedDB.Load()
+	publishedDB.Store(nil)
+	t.Cleanup(func() { publishedDB.Store(saved) })
 	if Dialect() != "" {
 		t.Fatal("no database must give no dialect")
 	}

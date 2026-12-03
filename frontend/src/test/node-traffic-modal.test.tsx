@@ -31,7 +31,6 @@ describe('node traffic limit UI', () => {
     renderWithProviders(
       <NodeList
         nodes={[node, { ...node, id: 8, name: 'free', trafficLimitBytes: 0, trafficUsed: 0 }]}
-        isMobile={false}
         selectedIds={[]}
         onSelectionChange={noop}
         onAdd={noop}
