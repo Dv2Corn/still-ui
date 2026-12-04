@@ -151,7 +151,9 @@ jobs:
 
           Verify a downloaded archive: \`gh attestation verify still-ui-linux-amd64.tar.gz -R ${REPO}\` and \`sha256sum -c SHA256SUMS --ignore-missing\`. See "Verify a release": ${GITHUB_SERVER_URL}/${REPO}/blob/main/guide/README.md#verify-a-release
           EOF
-            gh release create "$TAG" -R "$REPO" --verify-tag --title "still-ui ${TAG#v}" --notes-file "$notes" "${files[@]}"
+            # A tag with a suffix (v1.12.0-beta.1) is a beta: never "latest" for update.sh and x-ui.sh.
+            pre=(); [[ $TAG == *-* ]] && pre=(--prerelease)
+            gh release create "$TAG" -R "$REPO" --verify-tag "${pre[@]}" --title "still-ui ${TAG#v}" --notes-file "$notes" "${files[@]}"
           fi
 
   # Packs the build job's checked archives into an image (deploy/docker/Dockerfile.release);
@@ -189,6 +191,7 @@ jobs:
         run: |
           echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          if [[ $TAG == *-* ]]; then echo "latest=" >> "$GITHUB_OUTPUT"; else echo "latest=true" >> "$GITHUB_OUTPUT"; fi
 
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 
@@ -210,7 +213,7 @@ jobs:
           push: true
           tags: |
             ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
-            ${{ steps.meta.outputs.image }}:latest
+            ${{ steps.meta.outputs.latest && format('{0}:latest', steps.meta.outputs.image) || '' }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ steps.meta.outputs.version }}
