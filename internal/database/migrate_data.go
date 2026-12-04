@@ -83,11 +83,43 @@ func migrationModels() []any {
 // so a failed migration leaves the destination data unchanged. Source data is
 // left untouched.
 func MigrateData(srcPath, dstDSN string) error {
+	// Bad arguments fail before a maintenance connection is attempted.
+	if err := checkMigrateArgs(srcPath, dstDSN); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), MaintenanceWait)
+	defer cancel()
+	lease, err := AcquirePostgresMaintenance(ctx, dstDSN, true)
+	if err != nil {
+		return err
+	}
+	defer lease.Close()
+	return lease.MigrateData(srcPath, dstDSN)
+}
+
+// MigrateData copies into PostgreSQL while the destination connection holds an execution fence.
+func (l *MaintenanceLease) MigrateData(srcPath, dstDSN string) error {
+	return l.migrateData(srcPath, dstDSN, false)
+}
+
+// RestoreSQLiteData copies into a target already marked for restore recovery.
+func (l *MaintenanceLease) RestoreSQLiteData(srcPath, dstDSN string) error {
+	return l.migrateData(srcPath, dstDSN, true)
+}
+
+func checkMigrateArgs(srcPath, dstDSN string) error {
 	if _, err := os.Stat(srcPath); err != nil {
 		return fmt.Errorf("source sqlite not found at %s: %w", srcPath, err)
 	}
 	if dstDSN == "" {
 		return errors.New("destination DSN is required")
+	}
+	return nil
+}
+
+func (l *MaintenanceLease) migrateData(srcPath, dstDSN string, restoring bool) error {
+	if err := checkMigrateArgs(srcPath, dstDSN); err != nil {
+		return err
 	}
 
 	srcDSN := srcPath + "?_journal_mode=WAL&_busy_timeout=10000"
@@ -112,6 +144,22 @@ func MigrateData(srcPath, dstDSN string) error {
 	defer dstSQL.Close()
 	dstSQL.SetConnMaxLifetime(time.Hour)
 
+	return l.WithPostgresWork(dst, func(conn *gorm.DB) error {
+		pending, err := PendingPostgresRestoreForSchema(conn)
+		if err != nil {
+			return err
+		}
+		if pending && !restoring {
+			return ErrPostgresRestorePending
+		}
+		if restoring && !pending {
+			return errors.New("PostgreSQL restore must be marked pending before copying data")
+		}
+		return copyMigrationData(src, conn)
+	})
+}
+
+func copyMigrationData(src, dst *gorm.DB) error {
 	log.Println("Creating destination schema...")
 	for _, m := range migrationModels() {
 		if err := dst.AutoMigrate(m); err != nil {

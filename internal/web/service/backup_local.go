@@ -237,7 +237,7 @@ func pgDumpToFile(dst string) error {
 	}
 	_ = os.Chmod(dst, 0o600)
 	if restore, err := exec.LookPath("pg_restore"); err == nil {
-		if err := checkPgRestoreCanRead(restore, dst); err != nil {
+		if err := checkPgRestoreCanRead(ctx, restore, dst); err != nil {
 			return fmt.Errorf("the dump does not read back: %w", err)
 		}
 	}
@@ -337,7 +337,7 @@ func restorePostgresFile(dump, stamp string) (*RestoreResult, error) {
 	if err != nil {
 		return nil, errors.New("pg_restore not found: install the PostgreSQL client tools (still-ui pgclient)")
 	}
-	if err := checkPgRestoreCanRead(bin, dump); err != nil {
+	if err := checkPgRestoreCanRead(context.Background(), bin, dump); err != nil {
 		return nil, err
 	}
 	env, dbname, err := pgConnEnv(config.GetDBDSN())

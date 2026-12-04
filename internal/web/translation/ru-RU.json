@@ -401,6 +401,8 @@
       "detachClientsResult": "Отвязано {detached}, пропущено {skipped}.",
       "detachClientsResultMixed": "Отвязано {detached}, пропущено {skipped}, ошибок {errors}.",
       "detachClientsSelectLabel": "Клиенты для отвязки",
+      "detachSelectAll": "Выбрать всех привязанных клиентов",
+      "detachNodePending": "Узел синхронизирует эти изменения.",
       "exportLinksTitle": "Экспортировать ссылки подключения",
       "exportSubsTitle": "Экспортировать ссылки подписки",
       "exportAllLinksTitle": "Экспортировать все ссылки подключений",
@@ -1257,6 +1259,8 @@
       "addToGroupEmpty": "Нет других клиентов для добавления.",
       "addToGroupResult": "Добавлено {count} клиент(ов) в {name}.",
       "removeFromGroup": "Удалить клиентов…",
+      "selectAllMatching": "Выбрать всех подходящих клиентов",
+      "selectionLimit": "Ограничьте число выбранных или исключённых клиентов до {count}.",
       "removeFromGroupTitle": "Удалить клиентов из группы «{name}»",
       "removeFromGroupDesc": "Выберите участников для удаления из этой группы. Сами клиенты сохраняются (используйте «Удалить клиентов группы» для полного удаления).",
       "removeFromGroupResult": "Удалено {count} клиент(ов) из {name}.",
@@ -1351,7 +1355,6 @@
       "deleteConfirmTitle": "Удалить узел \"{name}\"?",
       "deleteConfirmContent": "Это остановит мониторинг узла. Сама удалённая панель не будет затронута.",
       "fleet": {
-        "subtitle": "Следите за главным и всеми подключёнными узлами на одной странице.",
         "allNodes": "Все узлы",
         "master": "Главный",
         "thisPanel": "Эта панель",
@@ -2883,6 +2886,12 @@
       }
     },
     "hosts": {
+      "addressActions": {
+        "edit": "Редактировать {address}",
+        "copy": "Скопировать {address}",
+        "single": "Введите один адрес.",
+        "duplicate": "Этот адрес уже есть в списке."
+      },
       "addHost": "Добавить хост",
       "editHost": "Изменить хост",
       "selectInbound": "Выберите входящее",

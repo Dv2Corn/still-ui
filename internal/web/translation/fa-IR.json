@@ -401,6 +401,8 @@
       "detachClientsResult": "جدا شد {detached}، نادیده {skipped}.",
       "detachClientsResultMixed": "جدا شد {detached}، نادیده {skipped}، خطا {errors}.",
       "detachClientsSelectLabel": "کاربران برای جداسازی",
+      "detachSelectAll": "انتخاب همهٔ کلاینت‌های متصل",
+      "detachNodePending": "نود این تغییرات را همگام‌سازی می‌کند.",
       "exportLinksTitle": "خروجی لینک‌های اینباند",
       "exportSubsTitle": "خروجی لینک‌های ساب",
       "exportAllLinksTitle": "خروجی لینک‌های همه اینباندها",
@@ -1257,6 +1259,8 @@
       "addToGroupEmpty": "کاربر دیگری برای افزودن در دسترس نیست.",
       "addToGroupResult": "{count} کاربر به {name} اضافه شد.",
       "removeFromGroup": "حذف کاربران…",
+      "selectAllMatching": "انتخاب همهٔ کاربران مطابق جستجو",
+      "selectionLimit": "تعداد انتخاب‌ها یا استثناها را به {count} محدود کنید.",
       "removeFromGroupTitle": "حذف کاربران از گروه «{name}»",
       "removeFromGroupDesc": "اعضایی را برای حذف از این گروه انتخاب کنید. خود کاربران حفظ می‌شوند (برای حذف کامل از «حذف کاربران گروه» استفاده کنید).",
       "removeFromGroupResult": "{count} کاربر از {name} حذف شد.",
@@ -1351,7 +1355,6 @@
       "deleteConfirmTitle": "نود «{name}» حذف شود؟",
       "deleteConfirmContent": "نظارت روی این نود متوقف می‌شود. خود پنل ریموت تغییری نمی‌کند.",
       "fleet": {
-        "subtitle": "مستر و همهٔ نودهای متصل را در یک نما پایش کنید.",
         "allNodes": "همهٔ نودها",
         "master": "مستر",
         "thisPanel": "این پنل",
@@ -2883,6 +2886,12 @@
       }
     },
     "hosts": {
+      "addressActions": {
+        "edit": "ویرایش {address}",
+        "copy": "کپی {address}",
+        "single": "فقط یک نشانی وارد کنید.",
+        "duplicate": "این نشانی از قبل در فهرست است."
+      },
       "addHost": "افزودن میزبان",
       "editHost": "ویرایش میزبان",
       "selectInbound": "یک اینباند انتخاب کنید",

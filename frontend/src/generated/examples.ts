@@ -636,7 +636,8 @@ export const EXAMPLES: Record<string, unknown> = {
         "status": "pending"
       }
     ],
-    "skipped": []
+    "skipped": [],
+    "skippedCount": 0
   },
   "BulkAttachResult": {
     "attached": [
@@ -697,7 +698,8 @@ export const EXAMPLES: Record<string, unknown> = {
         "email": "",
         "reason": ""
       }
-    ]
+    ],
+    "skippedCount": 0
   },
   "BulkDetachResult": {
     "detached": [
@@ -1105,6 +1107,43 @@ export const EXAMPLES: Record<string, unknown> = {
     "sourcePort": 54321,
     "time": 1735732800000
   },
+  "DetachCandidate": {
+    "comment": "",
+    "email": "",
+    "enable": false,
+    "id": 0,
+    "inScope": false
+  },
+  "DetachCandidatePage": {
+    "attached": 0,
+    "items": [
+      {
+        "comment": "",
+        "email": "",
+        "enable": false,
+        "id": 0,
+        "inScope": false
+      }
+    ],
+    "total": 0
+  },
+  "DetachJobStatus": {
+    "error": "",
+    "processed": 0,
+    "result": null,
+    "running": false,
+    "total": 0
+  },
+  "DetachScopeSummary": {
+    "scopeToken": "",
+    "total": 0
+  },
+  "DetachSelectionResult": {
+    "detached": 0,
+    "errors": 0,
+    "nodePending": false,
+    "skipped": 0
+  },
   "ExternalLinkInput": {
     "enable": true,
     "expiryTime": 0,
@@ -1164,6 +1203,42 @@ export const EXAMPLES: Record<string, unknown> = {
     "file": "geosite.dat",
     "reason": "categoryMissing",
     "token": "geosite:blabla"
+  },
+  "GroupClientPage": {
+    "items": [
+      {
+        "comment": "Example client",
+        "email": "alice",
+        "enable": true,
+        "group": "staff",
+        "id": 1,
+        "inScope": true,
+        "subId": "example-sub-id"
+      }
+    ],
+    "maxId": 0,
+    "scopeToken": "",
+    "total": 120
+  },
+  "GroupClientRow": {
+    "comment": "Example client",
+    "email": "alice",
+    "enable": true,
+    "group": "staff",
+    "id": 1,
+    "inScope": true,
+    "subId": "example-sub-id"
+  },
+  "GroupClientSelection": {
+    "clientIds": [
+      0
+    ],
+    "excludedClientIds": [
+      0
+    ],
+    "mode": "allMatching",
+    "scopeToken": "",
+    "search": ""
   },
   "HappLinkResult": {
     "encryptedLink": "happ://crypt5/example"

@@ -166,6 +166,17 @@ func NewServer(subLinkProvider service.SubLinkProvider) *Server {
 
 // initRouter initializes Gin, registers middleware, templates, static
 // assets, controllers and returns the configured engine.
+func gateDatabaseJob(next cron.Job) cron.Job {
+	return cron.FuncJob(func() {
+		end, ok := service.BeginDatabaseWork()
+		if !ok {
+			return
+		}
+		defer end()
+		next.Run()
+	})
+}
+
 func (s *Server) initRouter() (*gin.Engine, error) {
 	if config.IsDebug() {
 		gin.SetMode(gin.DebugMode)
@@ -179,6 +190,7 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	directHTTPS := s.settingService.DirectHTTPSConfigured()
 	sendHSTS := directHTTPS && !config.IsSkipHSTS()
 	engine.Use(middleware.SecurityHeadersMiddleware(sendHSTS))
+	engine.Use(middleware.DatabaseWork(service.BeginDatabaseWork))
 
 	// Cap request bodies on state-changing requests so a stolen session/API
 	// token or a buggy client can't force large allocations or long DB
@@ -390,16 +402,16 @@ func (s *Server) startTask(restartXray, forceXrayRestart bool, loc *time.Locatio
 	// Reconcile mtproto (mtg) sidecars and scrape their traffic
 	mtJob := job.NewMtprotoJob()
 	_, _ = s.cron.AddJob(cadenceMtproto, mtJob)
-	go mtJob.Run()
+	go gateDatabaseJob(mtJob).Run()
 
 	// Reconcile embedded AmneziaWG interfaces; traffic rides Xray's own stats
 	awgJob := job.NewAmneziaWGJob()
 	_, _ = s.cron.AddJob(cadenceAmneziaWG, awgJob)
-	go awgJob.Run()
+	go gateDatabaseJob(awgJob).Run()
 
 	tuicJob := job.NewTuicJob()
 	_, _ = s.cron.AddJob(cadenceTuic, tuicJob)
-	go tuicJob.Run()
+	go gateDatabaseJob(tuicJob).Run()
 
 	// check client ips from log file every 10 sec
 	_, _ = s.cron.AddJob(cadenceClientIPScan, job.NewCheckClientIpJob())
@@ -421,7 +433,7 @@ func (s *Server) startTask(restartXray, forceXrayRestart bool, loc *time.Locatio
 	// latency-sensitive subscription request path.
 	remoteRoutingJob := job.NewRemoteRoutingJob()
 	_, _ = s.cron.AddJob(cadenceRemoteRouting, remoteRoutingJob)
-	common.GoRecover("remote-routing-warm", remoteRoutingJob.Run)
+	common.GoRecover("remote-routing-warm", gateDatabaseJob(remoteRoutingJob).Run)
 
 	// check client ips from log file every day
 	_, _ = s.cron.AddJob("@daily", job.NewClearLogsJob())
@@ -631,6 +643,7 @@ func (s *Server) start(restartXray bool, startTgBot bool) (err error) {
 		cron.WithChain(
 			cron.SkipIfStillRunning(cron.DiscardLogger),
 			cron.Recover(cron.PrintfLogger(cronPanicLogger{})),
+			gateDatabaseJob,
 		),
 	)
 	s.cron.Start()

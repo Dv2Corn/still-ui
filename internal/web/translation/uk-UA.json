@@ -401,6 +401,8 @@
       "detachClientsResult": "Від'єднано {detached}, пропущено {skipped}.",
       "detachClientsResultMixed": "Від'єднано {detached}, пропущено {skipped}, помилок {errors}.",
       "detachClientsSelectLabel": "Клієнти для від'єднання",
+      "detachSelectAll": "Вибрати всіх прив’язаних клієнтів",
+      "detachNodePending": "Вузол синхронізує ці зміни.",
       "exportLinksTitle": "Експортувати посилання вхідних",
       "exportSubsTitle": "Експортувати посилання підписок",
       "exportAllLinksTitle": "Експортувати всі посилання вхідних",
@@ -1257,6 +1259,8 @@
       "addToGroupEmpty": "Немає інших клієнтів для додавання.",
       "addToGroupResult": "Додано {count} клієнт(ів) до {name}.",
       "removeFromGroup": "Видалити клієнтів…",
+      "selectAllMatching": "Вибрати всіх відповідних клієнтів",
+      "selectionLimit": "Обмежте кількість вибраних або виключених клієнтів до {count}.",
       "removeFromGroupTitle": "Видалити клієнтів з групи «{name}»",
       "removeFromGroupDesc": "Виберіть учасників для видалення з цієї групи. Самі клієнти зберігаються (використовуйте «Видалити клієнтів групи» для повного видалення).",
       "removeFromGroupResult": "Видалено {count} клієнт(ів) з {name}.",
@@ -1351,7 +1355,6 @@
       "deleteConfirmTitle": "Видалити вузол \"{name}\"?",
       "deleteConfirmContent": "Це зупинить моніторинг вузла. Сама віддалена панель не зазнає змін.",
       "fleet": {
-        "subtitle": "Стежте за головним і всіма підключеними вузлами на одній сторінці.",
         "allNodes": "Усі вузли",
         "master": "Головний",
         "thisPanel": "Ця панель",
@@ -2883,6 +2886,12 @@
       }
     },
     "hosts": {
+      "addressActions": {
+        "edit": "Редагувати {address}",
+        "copy": "Копіювати {address}",
+        "single": "Введіть одну адресу.",
+        "duplicate": "Ця адреса вже є у списку."
+      },
       "addHost": "Додати хост",
       "editHost": "Редагувати хост",
       "selectInbound": "Виберіть вхідний",

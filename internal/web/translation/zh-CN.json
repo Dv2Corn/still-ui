@@ -134,7 +134,7 @@
     "openMenu": "打开菜单",
     "pinSidebar": "固定侧边栏",
     "unpinSidebar": "取消固定侧边栏",
-    "subFormats": "Sub Formats",
+    "subFormats": "订阅格式",
     "themeLight": "浅色",
     "themeDark": "深色",
     "themeUltraDark": "极致深色",
@@ -401,6 +401,8 @@
       "detachClientsResult": "已分离 {detached},已跳过 {skipped}。",
       "detachClientsResultMixed": "已分离 {detached},已跳过 {skipped},错误 {errors}。",
       "detachClientsSelectLabel": "要分离的客户端",
+      "detachSelectAll": "选择所有已关联的客户端",
+      "detachNodePending": "节点将同步这些更改。",
       "exportLinksTitle": "导出入站链接",
       "exportSubsTitle": "导出订阅链接",
       "exportAllLinksTitle": "导出所有入站链接",
@@ -1257,6 +1259,8 @@
       "addToGroupEmpty": "没有其他可添加的客户端。",
       "addToGroupResult": "已将 {count} 个客户端添加到 {name}。",
       "removeFromGroup": "移除客户端…",
+      "selectAllMatching": "选择所有匹配的客户端",
+      "selectionLimit": "选择或排除的项目最多为 {count} 个。",
       "removeFromGroupTitle": "从分组 “{name}” 移除客户端",
       "removeFromGroupDesc": "选择要从此分组中移除的成员。客户端本身保留(使用 “删除分组中的客户端” 完全移除)。",
       "removeFromGroupResult": "已从 {name} 移除 {count} 个客户端。",
@@ -1351,7 +1355,6 @@
       "deleteConfirmTitle": "删除节点 \"{name}\"？",
       "deleteConfirmContent": "这将停止监控该节点。远程面板本身不受影响。",
       "fleet": {
-        "subtitle": "集中监控主节点与所有已连接的节点。",
         "allNodes": "所有节点",
         "master": "主节点",
         "thisPanel": "本面板",
@@ -1623,8 +1626,8 @@
       "subClashEnableRoutingDesc": "在生成的 YAML 订阅中包含 Clash/Mihomo 全局路由规则。",
       "subClashRoutingRules": "全局路由规则",
       "subClashRoutingRulesDesc": "粘贴规则/YAML 或一个固定 HTTPS URL。面板会在后台更新，仅导入代理组、规则提供者和规则，并保留面板生成的 VPN 节点及最后一个有效值。",
-      "subClashRemoteDNS": "Use DNS from remote rules",
-      "subClashRemoteDNSDesc": "When the global routing rules field is a URL, also take its dns and sniffer sections. Enable only for a template you trust.",
+      "subClashRemoteDNS": "使用远程规则中的 DNS",
+      "subClashRemoteDNSDesc": "当「全局路由规则」填写的是 URL 时，也会一并采用其中的 dns 与 sniffer 段。请仅在你信任该模板时才启用。",
       "subClashAutoGroup": "Auto group",
       "subClashAutoGroupDesc": "Adds an Auto group: the app tests every server through the tunnel and moves to a working one by itself. It becomes the default choice in PROXY; picking a server by hand still works. Shown only when a subscription has two or more servers. Custom rules can route to Auto even when this is off.",
       "subClashAutoGroupType": "Auto group mode",
@@ -2883,6 +2886,12 @@
       }
     },
     "hosts": {
+      "addressActions": {
+        "edit": "编辑 {address}",
+        "copy": "复制 {address}",
+        "single": "请输入一个地址。",
+        "duplicate": "此地址已在列表中。"
+      },
       "addHost": "添加主机",
       "editHost": "编辑主机",
       "selectInbound": "选择一个入站",
