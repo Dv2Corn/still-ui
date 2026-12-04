@@ -325,6 +325,29 @@ func TestRestartKeepsTheCoreWhenAnotherProcessHoldsANewInboundsPort(t *testing.T
 	}
 }
 
+// listenUDPBesideFreeTCP holds a UDP port whose TCP twin is free: a random UDP port's TCP
+// twin may belong to another test's listener, which "a tcp inbound on a port held only for
+// udp" would then report. shortcut: TCP is checked once, so a listener that takes it later
+// still trips the test; hold the TCP twin with SO_REUSEPORT if that ever shows up.
+func listenUDPBesideFreeTCP(t *testing.T) net.PacketConn {
+	t.Helper()
+	for range 20 {
+		udp, err := net.ListenPacket("udp", "0.0.0.0:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		probe, err := net.Listen("tcp", net.JoinHostPort("0.0.0.0", strconv.Itoa(udp.LocalAddr().(*net.UDPAddr).Port)))
+		if err == nil {
+			_ = probe.Close()
+			t.Cleanup(func() { _ = udp.Close() })
+			return udp
+		}
+		_ = udp.Close()
+	}
+	t.Fatal("no UDP port with a free TCP twin in 20 tries")
+	return nil
+}
+
 func TestUnbindableSockets(t *testing.T) {
 	// Held the way the core listens on a 0.0.0.0 listen, so every OS refuses a second bind.
 	tcp, err := net.Listen("tcp", "0.0.0.0:0")
@@ -332,11 +355,7 @@ func TestUnbindableSockets(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tcp.Close() })
-	udp, err := net.ListenPacket("udp", "0.0.0.0:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = udp.Close() })
+	udp := listenUDPBesideFreeTCP(t)
 	tcp4, err := net.Listen("tcp4", "0.0.0.0:0")
 	if err != nil {
 		t.Fatal(err)
