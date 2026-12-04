@@ -300,16 +300,24 @@ CI runs this for you nightly (and on demand) via `.github/workflows/mutation.yml
 
 `.github/workflows/ci.yml` runs per PR: `go-test` (with `-shuffle -count=1`), a `race` job (`-race -shuffle -count=1`), a `fuzz-smoke` job on the critical parsers, and the frontend `typecheck`/`lint`/`format:check`/`test`/`build`/`build-storybook`. Snapshots are regression guards — regenerate them (`npx vitest run -u`) only for intentional output changes, never to make a red test green.
 
+## Branches
+
+- `dev` — day-to-day work; every pull request (and Dependabot) targets it.
+- `beta` — `dev` once it has settled; beta releases (`v1.12.0-beta.1`) are tagged here and published as pre-releases, so `update.sh`, `x-ui.sh` and the `latest` image skip them.
+- `main` — stable releases only; it receives `beta` after the beta has been in use.
+
+Changes move `dev` → `beta` → `main` by pull request; nothing is pushed to these branches directly.
+
 ## Sending a pull request
 
-1. Branch off `main` (e.g. `feat/short-description`).
+1. Branch off `dev` (e.g. `feat/short-description`).
 2. Keep the diff focused — separate refactors from feature work.
 3. Run the relevant checks before pushing:
    - `go build ./...`
    - `go test ./...` (when Go code changed)
    - `cd frontend && npm run typecheck && npm run lint && npm run format:check && npm run test && npm run build && npm run build-storybook` (when the frontend changed; CI runs this same set on every PR via `.github/workflows/ci.yml`)
 4. Commit messages follow the existing pattern in `git log` — `<area>: short imperative summary`, then a body explaining the *why*. Conventional-commit prefixes (`feat`, `fix`, `refactor`, `chore`, `style`, `docs`) are encouraged.
-5. Open the PR against `main` with a brief description of what changed and how to test it.
+5. Open the PR against `dev` with a brief description of what changed and how to test it.
 
 ## Useful environment variables
 
