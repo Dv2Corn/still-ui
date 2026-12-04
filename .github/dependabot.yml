@@ -10,13 +10,30 @@ updates:
     target-branch: "dev"
     schedule:
       interval: "weekly"
+    # Minor and patch bumps arrive as one weekly PR; a major bump keeps its own.
+    groups:
+      github-actions-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
   - package-ecosystem: "gomod"
     directory: "/"
     target-branch: "dev"
     schedule:
       interval: "weekly"
+    # Minor and patch bumps arrive as one weekly PR; a major bump keeps its own.
+    groups:
+      gomod-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
   - package-ecosystem: "npm"
     directory: "/frontend"
     target-branch: "dev"
     schedule:
       interval: "weekly"
+    # Minor and patch bumps arrive as one weekly PR; a major bump keeps its own.
+    groups:
+      npm-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
