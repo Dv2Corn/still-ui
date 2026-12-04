@@ -83,6 +83,10 @@ func migrationModels() []any {
 // so a failed migration leaves the destination data unchanged. Source data is
 // left untouched.
 func MigrateData(srcPath, dstDSN string) error {
+	// Bad arguments fail before a maintenance connection is attempted.
+	if err := checkMigrateArgs(srcPath, dstDSN); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), MaintenanceWait)
 	defer cancel()
 	lease, err := AcquirePostgresMaintenance(ctx, dstDSN, true)
@@ -103,12 +107,19 @@ func (l *MaintenanceLease) RestoreSQLiteData(srcPath, dstDSN string) error {
 	return l.migrateData(srcPath, dstDSN, true)
 }
 
-func (l *MaintenanceLease) migrateData(srcPath, dstDSN string, restoring bool) error {
+func checkMigrateArgs(srcPath, dstDSN string) error {
 	if _, err := os.Stat(srcPath); err != nil {
 		return fmt.Errorf("source sqlite not found at %s: %w", srcPath, err)
 	}
 	if dstDSN == "" {
 		return errors.New("destination DSN is required")
+	}
+	return nil
+}
+
+func (l *MaintenanceLease) migrateData(srcPath, dstDSN string, restoring bool) error {
+	if err := checkMigrateArgs(srcPath, dstDSN); err != nil {
+		return err
 	}
 
 	srcDSN := srcPath + "?_journal_mode=WAL&_busy_timeout=10000"
