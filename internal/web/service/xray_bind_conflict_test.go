@@ -325,10 +325,8 @@ func TestRestartKeepsTheCoreWhenAnotherProcessHoldsANewInboundsPort(t *testing.T
 	}
 }
 
-// listenUDPBesideFreeTCP holds a UDP port whose TCP twin is free: a random UDP port's TCP
-// twin may belong to another test's listener, which "a tcp inbound on a port held only for
-// udp" would then report. shortcut: TCP is checked once, so a listener that takes it later
-// still trips the test; hold the TCP twin with SO_REUSEPORT if that ever shows up.
+// listenUDPBesideFreeTCP holds a UDP port whose TCP twin another test's listener does not hold.
+// shortcut: TCP is checked once, not held; hold it with SO_REUSEPORT if the flake comes back.
 func listenUDPBesideFreeTCP(t *testing.T) net.PacketConn {
 	t.Helper()
 	for range 20 {
