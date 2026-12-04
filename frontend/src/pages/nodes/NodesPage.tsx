@@ -4,21 +4,25 @@ import { useQuery } from '@tanstack/react-query';
 import {
   Alert,
   Button,
+  Col,
   ConfigProvider,
   Input,
   Layout,
   Modal,
   Result,
+  Row,
   Spin,
   Typography,
   message,
 } from 'antd';
 import { useTheme } from '@/hooks/useTheme';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNodeOverviewQuery } from '@/api/queries/useNodesQuery';
 import type { NodeRecord } from '@/api/queries/useNodesQuery';
 import { useNodeMutations } from '@/api/queries/useNodeMutations';
 import AppSidebar from '@/layouts/AppSidebar';
 import NodeList from './NodeList';
+import NodeSummary from './NodeSummary';
 import NodeFormModal from './NodeFormModal';
 import NodeTrafficModal from './NodeTrafficModal';
 import NodeInviteModal from './NodeInviteModal';
@@ -29,23 +33,15 @@ import type { PanelUpdateInfo } from '../index/PanelUpdateModal';
 export default function NodesPage() {
   const { t } = useTranslation();
   const { isDark, isUltra, antdThemeConfig } = useTheme();
+  const { isMobile } = useMediaQuery();
   const [modal, modalContextHolder] = Modal.useModal();
   const [messageApi, messageContextHolder] = message.useMessage();
   useEffect(() => {
     setMessageInstance(messageApi);
   }, [messageApi]);
 
-  const {
-    nodes,
-    master,
-    fleet,
-    nodesUpdatedAt,
-    loading,
-    fetched,
-    fetchError,
-    refreshError,
-    refetch,
-  } = useNodeOverviewQuery();
+  const { nodes, fleet, nodesUpdatedAt, loading, fetched, fetchError, refreshError, refetch } =
+    useNodeOverviewQuery();
   const {
     create,
     update,
@@ -319,28 +315,33 @@ export default function NodesPage() {
               ) : (
                 <>
                   {refreshError && <Alert type="warning" showIcon title={refreshError} />}
-                  <NodeList
-                    nodes={nodes}
-                    master={master}
-                    fleet={fleet}
-                    nodesUpdatedAt={nodesUpdatedAt}
-                    loading={loading}
-                    latestVersion={latestVersion}
-                    selectedIds={selectedIds}
-                    onSelectionChange={setSelectedIds}
-                    onAdd={onAdd}
-                    onInvite={() => setInviteOpen(true)}
-                    onMtls={() => setMtlsOpen(true)}
-                    onEdit={onEdit}
-                    onDelete={onDelete}
-                    onProbe={onProbe}
-                    onToggleEnable={onToggleEnable}
-                    onTrafficLimit={setTrafficNode}
-                    onUpdateNode={onUpdateNode}
-                    onUpdateSelected={onUpdateSelected}
-                    onRestart={onRestart}
-                    restartingIds={restartingIds}
-                  />
+                  <Row gutter={[isMobile ? 8 : 16, isMobile ? 8 : 12]}>
+                    <Col span={24}>
+                      <NodeSummary nodes={nodes} fleet={fleet} nodesUpdatedAt={nodesUpdatedAt} />
+                    </Col>
+                    <Col span={24}>
+                      <NodeList
+                        nodes={nodes}
+                        nodesUpdatedAt={nodesUpdatedAt}
+                        loading={loading}
+                        latestVersion={latestVersion}
+                        selectedIds={selectedIds}
+                        onSelectionChange={setSelectedIds}
+                        onAdd={onAdd}
+                        onInvite={() => setInviteOpen(true)}
+                        onMtls={() => setMtlsOpen(true)}
+                        onEdit={onEdit}
+                        onDelete={onDelete}
+                        onProbe={onProbe}
+                        onToggleEnable={onToggleEnable}
+                        onTrafficLimit={setTrafficNode}
+                        onUpdateNode={onUpdateNode}
+                        onUpdateSelected={onUpdateSelected}
+                        onRestart={onRestart}
+                        restartingIds={restartingIds}
+                      />
+                    </Col>
+                  </Row>
                 </>
               )}
             </Spin>
