@@ -8,6 +8,9 @@ import { HttpUtil, Msg, ClipboardManager } from '@/utils';
 
 import { renderWithProviders } from './test-utils';
 
+// Has its own test; the blanket [] replies below are not an egress filter status.
+vi.mock('@/pages/xray/routing/EgressFilterSetting', () => ({ default: () => null }));
+
 function RoutingHarness() {
   const xs = useXraySetting();
   if (!xs.fetched || !xs.templateSettings) return <div>loading</div>;
