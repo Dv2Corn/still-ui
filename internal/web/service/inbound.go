@@ -1508,6 +1508,8 @@ func (s *InboundService) prepareInboundAdd(inbound *model.Inbound) ([]model.Clie
 			settings["clients"] = updatedClients
 			if bs, err3 := json.MarshalIndent(settings, "", "  "); err3 == nil {
 				inbound.Settings = string(bs)
+				// Client rows must carry the settings' createdAt, or the node's echo of it fails the fenced match.
+				clients = updatedClients
 			} else {
 				logger.Debug("Unable to marshal inbound settings with timestamps:", err3)
 			}

@@ -1518,6 +1518,9 @@ func (s *InboundService) setRemoteTrafficObserved(ctx context.Context, nodeID in
 	// ownInbound is set per inbound below; stageBaseline is the one place a node counter is
 	// consumed, so the node's own usage grows exactly by what the stored baseline moves past.
 	var ownInbound bool
+	// Emails the node reports on an inbound the master has not linked them to, and those it has.
+	unlinkedCounters := make(map[string]nodeTrafficCounter)
+	linkedEmails := make(map[string]struct{})
 	stageBaseline := func(email string, counter nodeTrafficCounter, dipped bool) {
 		if base, seen := nodeBaselines[email]; seen && ownInbound {
 			// A counter reset moves it back; that never subtracts.
@@ -1566,8 +1569,13 @@ func (s *InboundService) setRemoteTrafficObserved(ctx context.Context, nodeID in
 		for _, cs := range snapIb.ClientStats {
 			// A node detach keeps the stat row, so its quota and verdict are stale (#6724).
 			if _, attached := attachedOnNode[strings.ToLower(cs.Email)]; !attached {
+				_, movingEmail := fencedEmails[strings.ToLower(cs.Email)]
+				if _, known := statByEmail[cs.Email]; known && !protected && !movingEmail {
+					unlinkedCounters[cs.Email] = nodeEmailTotals[cs.Email]
+				}
 				continue
 			}
+			linkedEmails[cs.Email] = struct{}{}
 			snapEmails[cs.Email] = struct{}{}
 
 			// Node-wide total, not this inbound's possibly-stale copy (#5274).
@@ -1769,6 +1777,18 @@ func (s *InboundService) setRemoteTrafficObserved(ctx context.Context, nodeID in
 				}
 			}
 			structuralChange = true
+		}
+	}
+
+	// An unlinked client's baseline follows the node uncredited, so a later link bills only
+	// what comes after it; an email linked on another inbound here was staged above.
+	for email, counter := range unlinkedCounters {
+		if _, linked := linkedEmails[email]; linked {
+			continue
+		}
+		if base, seen := nodeBaselines[email]; !seen || base != counter {
+			baselineChanges[email] = model.NodeClientTraffic{NodeId: nodeID, Email: email, Up: counter.Up, Down: counter.Down}
+			nodeBaselines[email] = counter
 		}
 	}
 
