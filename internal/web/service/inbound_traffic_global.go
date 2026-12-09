@@ -18,10 +18,15 @@ const globalTrafficHeartbeatInterval = time.Hour
 // hasFreshGlobalTraffic stops at the first fresh row; COUNT with LIMIT still counted them all.
 // It probes on every call so a new push or a stale master takes effect at once.
 func hasFreshGlobalTraffic(db *gorm.DB, freshSince int64) bool {
+	fresh, _ := queryFreshGlobalTraffic(db, freshSince)
+	return fresh
+}
+
+func queryFreshGlobalTraffic(db *gorm.DB, freshSince int64) (bool, error) {
 	var fresh bool
 	err := db.Raw("SELECT EXISTS (SELECT 1 FROM client_global_traffics WHERE updated_at >= ?)", freshSince).
 		Scan(&fresh).Error
-	return err == nil && fresh
+	return fresh && err == nil, err
 }
 
 // AcceptGlobalTraffic overwrites hosted clients' per-master usage, including lower resets.
@@ -134,14 +139,23 @@ func overlayGlobalTraffic(db *gorm.DB, rows []*xray.ClientTraffic) {
 	if !hasFreshGlobalTraffic(db, freshSince) {
 		return
 	}
+	if err := applyFreshGlobalTraffic(db, rows, freshSince); err != nil {
+		logger.Warning("overlayGlobalTraffic:", err)
+	}
+}
 
+func applyFreshGlobalTraffic(db *gorm.DB, rows []*xray.ClientTraffic, freshSince int64) error {
+	return applyFreshGlobalTrafficByIdentity(db, rows, freshSince, strings.ToLower)
+}
+
+func applyFreshGlobalTrafficByIdentity(db *gorm.DB, rows []*xray.ClientTraffic, freshSince int64, identity func(string) string) error {
 	emails := make([]string, 0, len(rows))
 	byEmail := make(map[string][]*xray.ClientTraffic, len(rows))
 	for _, r := range rows {
 		if r == nil || r.Email == "" {
 			continue
 		}
-		key := strings.ToLower(r.Email)
+		key := identity(r.Email)
 		if _, ok := byEmail[key]; !ok {
 			emails = append(emails, r.Email)
 		}
@@ -150,11 +164,10 @@ func overlayGlobalTraffic(db *gorm.DB, rows []*xray.ClientTraffic) {
 	for _, batch := range chunkStrings(emails, sqlInChunk) {
 		var globals []model.ClientGlobalTraffic
 		if err := db.Where("email IN ? AND updated_at >= ?", batch, freshSince).Find(&globals).Error; err != nil {
-			logger.Warning("overlayGlobalTraffic:", err)
-			return
+			return err
 		}
 		for i := range globals {
-			for _, r := range byEmail[strings.ToLower(globals[i].Email)] {
+			for _, r := range byEmail[identity(globals[i].Email)] {
 				if globals[i].Up > r.Up {
 					r.Up = globals[i].Up
 				}
@@ -164,6 +177,7 @@ func overlayGlobalTraffic(db *gorm.DB, rows []*xray.ClientTraffic) {
 			}
 		}
 	}
+	return nil
 }
 
 // overlayGlobalTrafficValues is overlayGlobalTraffic for value slices.
@@ -210,13 +224,17 @@ func (s *InboundService) GetNodeClientTraffics(nodeID int) ([]*xray.ClientTraffi
 // snapshot masters poll: overlaying that would leak pushed globals back into
 // the masters' delta accounting.
 func (s *InboundService) overlayInboundsClientStats(db *gorm.DB, inbounds []*model.Inbound) {
+	overlayGlobalTraffic(db, inboundClientStatsPointers(inbounds))
+}
+
+func inboundClientStatsPointers(inbounds []*model.Inbound) []*xray.ClientTraffic {
 	rows := make([]*xray.ClientTraffic, 0)
 	for _, ib := range inbounds {
 		for j := range ib.ClientStats {
 			rows = append(rows, &ib.ClientStats[j])
 		}
 	}
-	overlayGlobalTraffic(db, rows)
+	return rows
 }
 
 // clearGlobalTraffic drops every master's pushed rows for the given emails.

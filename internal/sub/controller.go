@@ -60,6 +60,7 @@ type cachedSubTemplate struct {
 
 // SUBController handles HTTP requests for subscription links and JSON configurations.
 type SUBController struct {
+	fetchCursors        subscriptionFetchCursors
 	subTitle            string
 	subSupportUrl       string
 	subProfileMode      string
@@ -599,12 +600,10 @@ func (a *SUBController) subs(c *gin.Context) {
 		return
 	}
 	if format == hwidClash && a.serveClashBody(c, false, false) {
-		a.recordSubscriptionFetch(c)
 		logSubscriptionRoute(userAgent, "clash")
 		return
 	}
 	if !loon && shouldAutoServeJson(a.jsonAutoDetect, a.jsonEnabled, false, userAgent, a.jsonUserAgent) && a.serveJsonBody(c, true, "application/json; charset=utf-8", false) {
-		a.recordSubscriptionFetch(c)
 		logSubscriptionRoute(userAgent, "json")
 		return
 	}
@@ -616,6 +615,7 @@ func (a *SUBController) subs(c *gin.Context) {
 	subId := c.Param("subid")
 	scheme, host, hostWithPort, _ := a.subService.ResolveRequest(c)
 	subReq := a.subService.ForRequest(host)
+	subReq.fetchObservation = a.fetchCursors.observe(subId)
 	subReq.wireguardDevice = c.Query("wgDevice")
 	subReq.subscriptionBody = true
 	subReq.deviceNotice = c.GetString(deviceNoticeKey)
@@ -657,20 +657,21 @@ func (a *SUBController) subs(c *gin.Context) {
 		} else {
 			c.String(200, result.String())
 		}
-		a.recordSubscriptionFetch(c)
+		a.recordSubscriptionFetch(c, subReq.fetchObservation)
 	}
 }
 
-func (a *SUBController) recordSubscriptionFetch(c *gin.Context) {
-	if !countFetchNetwork(c) {
+func (a *SUBController) recordSubscriptionFetch(c *gin.Context, observation *subscriptionFetchObservation) {
+	if !countFetchNetwork(c) || observation == nil {
 		return
 	}
 	// A refused device got the notice, not the subscription.
 	if c.GetString(deviceNoticeKey) != "" {
 		return
 	}
-	if err := a.subService.RecordSubscriptionFetch(c.Param("subid")); err != nil {
-		logger.Warning("Failed to record subscription fetch:", err)
+	last := service.QueueSubscriptionFetch(c.Request.Context(), observation.generation, observation.identities, time.Now().UnixMilli(), observation.omitted)
+	if observation.omitted > 0 && last > 0 {
+		a.fetchCursors.advance(observation, last)
 	}
 }
 
@@ -994,7 +995,6 @@ func (a *SUBController) subJsons(c *gin.Context) {
 		if !a.serveJsonBody(c, a.jsonAlwaysArray, "application/json; charset=utf-8", true) {
 			writeSubError(c, nil)
 		}
-		a.recordSubscriptionFetch(c)
 		return
 	}
 	if a.maybeServeSubPage(c, subPageFormatJSON) {
@@ -1010,13 +1010,13 @@ func (a *SUBController) serveJson(c *gin.Context, alwaysReturnArray bool, conten
 	if !a.serveJsonBody(c, alwaysReturnArray, contentType, false) {
 		writeSubError(c, nil)
 	}
-	a.recordSubscriptionFetch(c)
 }
 
 func (a *SUBController) serveJsonBody(c *gin.Context, alwaysReturnArray bool, contentType string, rawDownload bool) bool {
 	subId := c.Param("subid")
 	scheme, host, hostWithPort, _ := a.subService.ResolveRequest(c)
-	jsonSub, header, err := a.subJsonService.getJson(subId, host, alwaysReturnArray, c.GetString(deviceNoticeKey), c.Query("wgDevice"))
+	observation := a.fetchCursors.observe(subId)
+	jsonSub, header, err := a.subJsonService.getJSON(subId, host, alwaysReturnArray, c.GetString(deviceNoticeKey), observation, c.Query("wgDevice"))
 	if err != nil {
 		writeSubError(c, err)
 		return true
@@ -1037,6 +1037,7 @@ func (a *SUBController) serveJsonBody(c *gin.Context, alwaysReturnArray bool, co
 	}
 
 	c.Data(200, contentType, []byte(jsonSub))
+	a.recordSubscriptionFetch(c, observation)
 	return true
 }
 
@@ -1056,7 +1057,6 @@ func (a *SUBController) subClash(c *gin.Context, legacy bool) {
 		if !a.serveClashBody(c, true, legacy) {
 			writeSubError(c, nil)
 		}
-		a.recordSubscriptionFetch(c)
 		return
 	}
 	if a.maybeServeSubPage(c, subPageFormatClash) {
@@ -1068,15 +1068,15 @@ func (a *SUBController) subClash(c *gin.Context, legacy bool) {
 	if !a.serveClashBody(c, false, legacy) {
 		writeSubError(c, nil)
 	}
-	a.recordSubscriptionFetch(c)
 }
 
 func (a *SUBController) serveClashBody(c *gin.Context, rawDownload bool, legacy bool) bool {
 	subId := c.Param("subid")
 	scheme, host, hostWithPort, _ := a.subService.ResolveRequest(c)
+	observation := a.fetchCursors.observe(subId)
 	clashService := *a.subClashService
 	clashService.SubService = a.subClashService.SubService.ForWireguardDevice(c.Query("wgDevice"))
-	clashSub, header, err := clashService.getClash(subId, host, legacy, c.GetString(deviceNoticeKey))
+	clashSub, header, err := clashService.getClash(subId, host, legacy, c.GetString(deviceNoticeKey), observation)
 	if err != nil {
 		if errors.Is(err, errNoLegacyClashProxies) {
 			c.String(http.StatusUnprocessableEntity, err.Error())
@@ -1103,6 +1103,7 @@ func (a *SUBController) serveClashBody(c *gin.Context, rawDownload bool, legacy 
 		c.Writer.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename*=UTF-8''%s`, url.PathEscape(metadata.Title)))
 	}
 	c.Data(200, "application/yaml; charset=utf-8", []byte(clashSub))
+	a.recordSubscriptionFetch(c, observation)
 	return true
 }
 

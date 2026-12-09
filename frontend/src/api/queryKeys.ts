@@ -44,11 +44,18 @@ export const keys = {
   inbounds: {
     root: () => ['inbounds'] as const,
     slim: () => ['inbounds', 'slim'] as const,
+    summary: () => ['inbounds', 'summary'] as const,
+    badges: () => ['inbounds', 'badge'] as const,
+    badgeCategory: (id: number, category: string) => ['inbounds', 'badge', id, category] as const,
+    badge: (id: number, category: string, page: number, revision: string) =>
+      ['inbounds', 'badge', id, category, page, revision] as const,
     options: () => ['inbounds', 'options'] as const,
     amneziawgKernelReadiness: () => ['inbounds', 'amneziawgKernelReadiness'] as const,
   },
   clients: {
     root: () => ['clients'] as const,
+    subLinks: (selection: { email: string; id: number }[]) =>
+      ['clients', 'subLinks', selection] as const,
     list: (params: unknown) => ['clients', 'list', params] as const,
     all: () => ['clients', 'all'] as const,
     userSuggestions: (search: string | null) => ['clients', 'userSuggestions', search] as const,

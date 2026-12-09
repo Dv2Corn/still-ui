@@ -18,6 +18,7 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/amneziawg"
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
+	"github.com/mhsanaei/3x-ui/v3/internal/database/inboundmove"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/mtproto"
@@ -26,6 +27,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/maskcompat"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/wirecodec"
 	wgutil "github.com/mhsanaei/3x-ui/v3/internal/util/wireguard"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
@@ -57,6 +59,37 @@ func normalizeInboundShareAddrStrategy(strategy string) string {
 		return strategy
 	default:
 		return "node"
+	}
+}
+
+// listOrder returns the configured inbound list order, falling back to id
+// order when the setting is unreadable so listing can never fail on it.
+func (s *InboundService) listOrder() string {
+	mode, err := (&SettingService{}).GetInboundListOrder()
+	if err != nil {
+		return "id"
+	}
+	return mode
+}
+
+// inboundListOrderSQL maps an order mode to a whitelisted ORDER BY clause;
+// table prefixes columns for the joined options query.
+func inboundListOrderSQL(mode, table string) string {
+	prefix := ""
+	if table != "" {
+		prefix = table + "."
+	}
+	switch mode {
+	case "remark":
+		return prefix + "remark ASC, " + prefix + "id ASC"
+	case "port":
+		return prefix + "port ASC, " + prefix + "id ASC"
+	case "protocol":
+		return prefix + "protocol ASC, " + prefix + "id ASC"
+	case "subSortIndex":
+		return "COALESCE(" + prefix + "sub_sort_index, 1) ASC, " + prefix + "id ASC"
+	default:
+		return prefix + "id ASC"
 	}
 }
 
@@ -228,7 +261,8 @@ func (s *InboundService) InboundClientStatsOverLimit(userID, limit int) (bool, e
 
 func (s *InboundService) getInboundsFromDB(db *gorm.DB, userId int) ([]*model.Inbound, error) {
 	var inbounds []*model.Inbound
-	err := db.Model(model.Inbound{}).Where("user_id = ?", userId).Order("id ASC").Find(&inbounds).Error
+	err := db.Model(model.Inbound{}).Where("user_id = ?", userId).
+		Order(inboundListOrderSQL(s.listOrder(), "")).Find(&inbounds).Error
 	if err == nil {
 		err = attachClientStats(db, inbounds)
 	}
@@ -272,7 +306,7 @@ func (s *InboundService) annotateLocalOriginGuid(inbounds []*model.Inbound) {
 // for the edit/info/qr/export/clone flows that need it.
 func (s *InboundService) GetInboundsSlim(userId int) ([]*model.Inbound, error) {
 	db := database.GetDB()
-	inbounds, err := loadSlimInboundRows(db, userId)
+	inbounds, err := loadSlimInboundRows(context.Background(), db, userId, inboundListOrderSQL(s.listOrder(), ""))
 	if err == nil {
 		err = attachClientStats(db, inbounds)
 	}
@@ -380,7 +414,9 @@ type InboundOption struct {
 	WgPublicKey    string `json:"wgPublicKey,omitempty"`
 	WgMtu          int    `json:"wgMtu,omitempty"`
 	WgDns          string `json:"wgDns,omitempty"`
-	MtprotoDomain  string `json:"mtprotoDomain,omitempty"`
+	// WgClientAllowedIPs is the exported .conf's [Peer] AllowedIPs (#7343).
+	WgClientAllowedIPs string `json:"wgClientAllowedIPs,omitempty"`
+	MtprotoDomain      string `json:"mtprotoDomain,omitempty"`
 	// AwgServer carries the full AmneziaWG server block (keys, subnet,
 	// obfuscation params) so the clients page can render a downloadable
 	// per-client .conf without a second round trip.
@@ -436,7 +472,7 @@ func (s *InboundService) GetInboundOptions(userId int) ([]InboundOption, error) 
 		Select("inbounds.id, inbounds.remark, inbounds.tag, inbounds.protocol, inbounds.port, inbounds.enable, inbounds.stream_settings, inbounds.settings, inbounds.listen, inbounds.share_addr, inbounds.share_addr_strategy, inbounds.node_id, COALESCE(nodes.address, '') AS node_address, inbounds.disable_flow").
 		Joins("LEFT JOIN nodes ON nodes.id = inbounds.node_id").
 		Where("inbounds.user_id = ?", userId).
-		Order("inbounds.id ASC").
+		Order(inboundListOrderSQL(s.listOrder(), "inbounds")).
 		Scan(&rows).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
@@ -444,7 +480,7 @@ func (s *InboundService) GetInboundOptions(userId int) ([]InboundOption, error) 
 	awgTunnel := (&SettingService{}).AmneziaWGLocalDirectTunnel()
 	out := make([]InboundOption, 0, len(rows))
 	for _, r := range rows {
-		wgPublicKey, wgMtu, wgDns := inboundWireguardHints(r.Protocol, r.Settings)
+		wg := inboundWireguardHints(r.Protocol, r.Settings)
 		awgServer := inboundAmneziaWGServer(r.Protocol, r.Settings)
 		awgAllowedIPs := ""
 		if awgServer != nil && awgTunnel != nil {
@@ -456,28 +492,29 @@ func (s *InboundService) GetInboundOptions(userId int) ([]InboundOption, error) 
 			shareAddrStrategy = ""
 		}
 		out = append(out, InboundOption{
-			Id:                r.Id,
-			Remark:            r.Remark,
-			Tag:               r.Tag,
-			Protocol:          r.Protocol,
-			Port:              r.Port,
-			Enable:            r.Enable,
-			Network:           netHint,
-			Security:          secHint,
-			TlsFlowCapable:    !r.DisableFlow && inboundCanEnableTlsFlow(r.Protocol, r.StreamSettings, r.Settings),
-			SsMethod:          inboundShadowsocksMethod(r.Protocol, r.Settings),
-			WgPublicKey:       wgPublicKey,
-			WgMtu:             wgMtu,
-			WgDns:             wgDns,
-			MtprotoDomain:     inboundMtprotoDomain(r.Protocol, r.Settings),
-			AwgServer:         awgServer,
-			AwgAllowedIPs:     awgAllowedIPs,
-			TuicServer:        inboundTuicServer(r.Protocol, r.Settings),
-			NodeId:            r.NodeId,
-			NodeAddress:       r.NodeAddress,
-			Listen:            r.Listen,
-			ShareAddr:         r.ShareAddr,
-			ShareAddrStrategy: shareAddrStrategy,
+			Id:                 r.Id,
+			Remark:             r.Remark,
+			Tag:                r.Tag,
+			Protocol:           r.Protocol,
+			Port:               r.Port,
+			Enable:             r.Enable,
+			Network:            netHint,
+			Security:           secHint,
+			TlsFlowCapable:     !r.DisableFlow && inboundCanEnableTlsFlow(r.Protocol, r.StreamSettings, r.Settings),
+			SsMethod:           inboundShadowsocksMethod(r.Protocol, r.Settings),
+			WgPublicKey:        wg.PublicKey,
+			WgMtu:              wg.MTU,
+			WgDns:              wg.DNS,
+			WgClientAllowedIPs: wg.ClientAllowedIPs,
+			MtprotoDomain:      inboundMtprotoDomain(r.Protocol, r.Settings),
+			AwgServer:          awgServer,
+			AwgAllowedIPs:      awgAllowedIPs,
+			TuicServer:         inboundTuicServer(r.Protocol, r.Settings),
+			NodeId:             r.NodeId,
+			NodeAddress:        r.NodeAddress,
+			Listen:             r.Listen,
+			ShareAddr:          r.ShareAddr,
+			ShareAddrStrategy:  shareAddrStrategy,
 		})
 	}
 	return out, nil
@@ -521,19 +558,27 @@ func inboundStreamHints(protocol string, streamSettings string, settings string)
 	return netHint, secHint
 }
 
-func inboundWireguardHints(protocol string, settings string) (string, int, string) {
+type wireguardHints struct {
+	PublicKey        string
+	MTU              int
+	DNS              string
+	ClientAllowedIPs string
+}
+
+func inboundWireguardHints(protocol string, settings string) wireguardHints {
 	if protocol != string(model.WireGuard) || strings.TrimSpace(settings) == "" {
-		return "", 0, ""
+		return wireguardHints{}
 	}
 	var parsed struct {
-		PublicKey string `json:"publicKey"`
-		PubKey    string `json:"pubKey"`
-		SecretKey string `json:"secretKey"`
-		MTU       int    `json:"mtu"`
-		DNS       string `json:"dns"`
+		PublicKey        string `json:"publicKey"`
+		PubKey           string `json:"pubKey"`
+		SecretKey        string `json:"secretKey"`
+		MTU              int    `json:"mtu"`
+		DNS              string `json:"dns"`
+		ClientAllowedIPs string `json:"clientAllowedIPs"`
 	}
 	if err := json.Unmarshal([]byte(settings), &parsed); err != nil {
-		return "", 0, ""
+		return wireguardHints{}
 	}
 	publicKey := parsed.PublicKey
 	if publicKey == "" {
@@ -544,7 +589,7 @@ func inboundWireguardHints(protocol string, settings string) (string, int, strin
 			publicKey = derived
 		}
 	}
-	return publicKey, parsed.MTU, parsed.DNS
+	return wireguardHints{PublicKey: publicKey, MTU: parsed.MTU, DNS: parsed.DNS, ClientAllowedIPs: parsed.ClientAllowedIPs}
 }
 
 // inboundAmneziaWGServer returns the AmneziaWG server block for the clients
@@ -637,8 +682,8 @@ func (s *InboundService) GetClients(inbound *model.Inbound) ([]model.Client, err
 // GetClientsBySubId returns the inbound's clients with the given subscription
 // id, resolved from the normalized clients tables (the same source the running
 // Xray users are built from) instead of parsing the settings JSON blob.
-func (s *InboundService) GetClientsBySubId(inboundId int, subId string) ([]model.Client, error) {
-	return s.clientService.ListForInboundBySubId(nil, inboundId, subId)
+func (s *InboundService) GetClientsBySubId(inboundId int, subId string, observe func(model.Client, SubscriptionFetchIdentity)) ([]model.Client, error) {
+	return s.clientService.ListForInboundBySubId(nil, inboundId, subId, observe)
 }
 
 // ListClientsForInbound returns every client attached to the inbound from the
@@ -769,71 +814,16 @@ func canonicalizeStreamNetworkKey(streamSettings string) string {
 // bound; certificate paths are checked only where this host is the one opening them.
 func validateInboundBuildInput(inbound *model.Inbound) error {
 	if err := validateXhttpDownload(inbound.StreamSettings); err != nil {
-		return err
+		return wirecodec.WithInboundConfigRejection(err, wirecodec.InboundValidationFailed)
 	}
 	if err := xray.CheckStreamBuildCost([]byte(inbound.StreamSettings)); err != nil {
-		return err
+		return wirecodec.WithInboundConfigRejection(err, wirecodec.InboundValidationFailed)
 	}
 	if inbound.NodeID != nil {
 		return nil
 	}
-	return xray.CheckConfigCertFiles([]byte(inbound.StreamSettings))
-}
-
-// validateInboundTLSCertificates rejects incomplete TLS credentials before a save
-// can restart Xray. File paths belong to the node, so only presence is checked.
-func validateInboundTLSCertificates(streamSettings string) error {
-	if strings.TrimSpace(streamSettings) == "" {
-		return nil
-	}
-	var stream struct {
-		Security    string          `json:"security"`
-		TLSSettings json.RawMessage `json:"tlsSettings"`
-	}
-	if err := json.Unmarshal([]byte(streamSettings), &stream); err != nil {
-		return common.NewError("Invalid inbound stream settings: ", err)
-	}
-	if !strings.EqualFold(stream.Security, "tls") {
-		return nil
-	}
-	var settings struct {
-		Certificates []struct {
-			CertificateFile string   `json:"certificateFile"`
-			KeyFile         string   `json:"keyFile"`
-			Certificate     []string `json:"certificate"`
-			Key             []string `json:"key"`
-			Usage           string   `json:"usage"`
-		} `json:"certificates"`
-	}
-	if len(stream.TLSSettings) > 0 {
-		if err := json.Unmarshal(stream.TLSSettings, &settings); err != nil {
-			return common.NewError("Invalid inbound TLS settings: ", err)
-		}
-	}
-	hasServerCertificate := false
-	for i, cert := range settings.Certificates {
-		// Match Xray's file-over-inline precedence for each credential.
-		certificate := cert.CertificateFile
-		if certificate == "" {
-			certificate = strings.Join(cert.Certificate, "\n")
-		}
-		if strings.TrimSpace(certificate) == "" {
-			return common.NewErrorf("TLS certificate %d is missing. Configure a certificate file path or certificate content before saving the inbound.", i+1)
-		}
-		if strings.EqualFold(cert.Usage, "verify") {
-			continue
-		}
-		key := cert.KeyFile
-		if key == "" {
-			key = strings.Join(cert.Key, "\n")
-		}
-		if strings.TrimSpace(key) == "" {
-			return common.NewErrorf("TLS certificate %d is missing its private key. Configure a private key file path or private key content before saving the inbound.", i+1)
-		}
-		hasServerCertificate = true
-	}
-	if !hasServerCertificate {
-		return common.NewError("TLS requires a server certificate and private key. Configure an encipherment or issue certificate before saving the inbound.")
+	if err := xray.CheckInboundCertFiles([]byte(inbound.StreamSettings)); err != nil {
+		return wirecodec.WithInboundConfigRejection(err, wirecodec.InboundTLSInvalid)
 	}
 	return nil
 }
@@ -1390,21 +1380,22 @@ type inboundAddOutcome struct {
 // prepareInboundAdd normalizes and validates a new inbound before any write.
 func (s *InboundService) prepareInboundAdd(inbound *model.Inbound) ([]model.Client, string, error) {
 	if err := normalizeTuicSettings(inbound); err != nil {
-		return nil, "", err
+		return nil, "", wirecodec.WithInboundConfigRejection(err, wirecodec.InboundValidationFailed)
 	}
 	legacyShareAddr := legacyMtprotoShareAddr(inbound)
 	inbound.TrafficResetDay = normalizeTrafficResetDay(inbound.TrafficResetDay)
 	// Normalize streamSettings based on protocol
 	s.normalizeStreamSettings(inbound)
-	if !s.FromNodeSync {
-		if err := validateInboundTLSCertificates(inbound.StreamSettings); err != nil {
+	if s.FromNodeSync {
+		if err := validatePushedInbound(inbound, nil); err != nil {
 			return nil, "", err
 		}
-	} else if err := validatePushedInbound(inbound, nil); err != nil {
+	}
+	if err := validateEnabledInboundTLS(inbound); err != nil {
 		return nil, "", err
 	}
 	if err := validateInboundEnvRefs(inbound); err != nil {
-		return nil, "", err
+		return nil, "", wirecodec.WithInboundConfigRejection(err, wirecodec.InboundValidationFailed)
 	}
 	if err := validateInboundBuildInput(inbound); err != nil {
 		return nil, "", err
@@ -1431,6 +1422,9 @@ func (s *InboundService) prepareInboundAdd(inbound *model.Inbound) ([]model.Clie
 		return nil, "", err
 	}
 	if err := validateTunWfpBlockLeak(string(inbound.Protocol), inbound.Settings); err != nil {
+		return nil, "", err
+	}
+	if err := validateClientConfigAllowedIPs(inbound.Protocol, inbound.Settings); err != nil {
 		return nil, "", err
 	}
 	s.normalizeMtprotoSecret(inbound)
@@ -1530,52 +1524,18 @@ func (s *InboundService) prepareInboundAdd(inbound *model.Inbound) ([]model.Clie
 
 	// Secure client ID
 	for _, client := range clients {
-		switch inbound.Protocol {
-		case "trojan", "masque":
-			if client.Password == "" {
-				return nil, "", common.NewError("empty client ID")
-			}
-		case "shadowsocks":
-			if client.Email == "" {
-				return nil, "", common.NewError("empty client ID")
-			}
-		case "hysteria":
-			if client.Auth == "" {
-				return nil, "", common.NewError("empty client ID")
-			}
-		case "wireguard", "amneziawg":
-			if client.PublicKey == "" {
-				return nil, "", common.NewError("wireguard client requires a key")
-			}
+		if err := validateClientProtocolCredentials(inbound.Protocol, client); err != nil {
+			return nil, "", err
+		}
+		if inbound.Protocol == model.WireGuard || inbound.Protocol == model.AmneziaWG {
 			if _, err := normalizeWireguardAllowedIPs(client.AllowedIPs); err != nil {
 				return nil, "", err
-			}
-		case "mtproto":
-			if client.Secret == "" {
-				return nil, "", common.NewError("mtproto client requires a secret")
-			}
-			if client.AdTag != "" && !model.ValidMtprotoAdTag(client.AdTag) {
-				return nil, "", common.NewError("mtproto client ad tag must be 32 hex characters")
-			}
-		case "tuic":
-			if client.ID == "" {
-				return nil, "", common.NewError("empty client ID")
-			}
-			if client.Password == "" {
-				return nil, "", common.NewError("tuic client requires a password")
-			}
-			if client.Email == "" {
-				return nil, "", common.NewError("empty client email")
-			}
-		default:
-			if client.ID == "" {
-				return nil, "", common.NewError("empty client ID")
 			}
 		}
 	}
 
 	if err := validateTuicClientEmails(inbound.Protocol, clients); err != nil {
-		return nil, "", err
+		return nil, "", wirecodec.WithInboundConfigRejection(err, wirecodec.InboundValidationFailed)
 	}
 	return clients, legacyShareAddr, nil
 }
@@ -1587,7 +1547,7 @@ func (s *InboundService) addInboundTx(tx *gorm.DB, inbound *model.Inbound, clien
 		return cErr
 	}
 	if conflict != nil {
-		return common.NewError(conflict.String())
+		return wirecodec.WithInboundConfigRejection(common.NewError(conflict.String()), wirecodec.InboundPortConflict)
 	}
 	markDirty := false
 	if err := tx.Omit("ClientStats").Save(inbound).Error; err != nil {
@@ -1603,7 +1563,7 @@ func (s *InboundService) addInboundTx(tx *gorm.DB, inbound *model.Inbound, clien
 			return cErr
 		}
 		if conflict != nil {
-			return common.NewError(conflict.String())
+			return wirecodec.WithInboundConfigRejection(common.NewError(conflict.String()), wirecodec.InboundPortConflict)
 		}
 		conflict, cErr = checkAmneziawgnetSocksReverseConflict(tx, inbound.Id)
 		if cErr != nil {
@@ -1720,6 +1680,13 @@ func (s *InboundService) addInboundTx(tx *gorm.DB, inbound *model.Inbound, clien
 	return nil
 }
 
+func differentInboundHosts(a, b *int) bool {
+	if a == nil || b == nil {
+		return a != b
+	}
+	return *a != *b
+}
+
 func (s *InboundService) DelInbound(id int) (bool, error) {
 	defer InvalidateSubData()
 	needRestart, nodePush, err := s.delInbound(id)
@@ -1779,6 +1746,17 @@ func (s *InboundService) delInbound(id int) (bool, func(), error) {
 	}
 
 	if err := runSerializedTx(func(tx *gorm.DB) error {
+		var stored model.Inbound
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "node_id", "tag").
+			Where("id = ?", id).Find(&stored).Error; err != nil {
+			return err
+		}
+		if err := inboundmove.CheckInboundFence(tx.Statement.Context, tx, id); err != nil {
+			return err
+		}
+		if loadErr == nil && stored.Id != 0 && (differentInboundHosts(ib.NodeID, stored.NodeID) || ib.Tag != stored.Tag) {
+			return inboundmove.ErrIdentityMismatch
+		}
 		if err := s.deleteInboundRow(tx, id); err != nil {
 			return err
 		}
@@ -1904,6 +1882,25 @@ func (s *InboundService) GetInbound(id int) (*model.Inbound, error) {
 	return inbound, nil
 }
 
+// GetInboundsByIDs loads the requested inbound rows in chunked IN queries.
+func (s *InboundService) GetInboundsByIDs(ids []int) (map[int]*model.Inbound, error) {
+	out := make(map[int]*model.Inbound, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	db := database.GetDB()
+	for _, batch := range chunkInts(uniqueInts(ids), sqlInChunk) {
+		var rows []*model.Inbound
+		if err := db.Model(&model.Inbound{}).Where("id IN ?", batch).Find(&rows).Error; err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			out[r.Id] = r
+		}
+	}
+	return out, nil
+}
+
 // GetInboundRemarks returns the remarks of the given inbounds keyed by id
 // without loading their settings; ids that do not exist are absent.
 func (s *InboundService) GetInboundRemarks(ids []int) (map[int]string, error) {
@@ -1992,32 +1989,55 @@ func (s *InboundService) SetInboundEnable(id int, enable bool) (bool, error) {
 	if inbound.Enable == enable {
 		return false, nil
 	}
-
-	db := database.GetDB()
-	// Enabling puts this row's ports into the running config, and the guards ran
-	// only if it was saved: a restored or hand-edited row reaches it unchecked.
-	if enable && inbound.NodeID == nil {
-		conflict, err := checkPortConflictTx(db, inbound, inbound.Id)
-		if err != nil {
+	stream := inbound.StreamSettings
+	if enable {
+		if err := validateInboundTLSCertificates(stream, inbound.NodeID == nil); err != nil {
 			return false, err
 		}
-		if conflict != nil {
-			return false, common.NewError(conflict.String())
-		}
 	}
-	// Serialized with the node merge, which samples config_dirty before writing
-	// the node's enable state back onto this row.
+
+	db := database.GetDB()
+	changed := false
 	if err := runSerializedTx(func(tx *gorm.DB) error {
+		var stored model.Inbound
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Take(&stored, id).Error; err != nil {
+			return err
+		}
+		if err := inboundmove.CheckInboundFence(tx.Statement.Context, tx, id); err != nil {
+			return err
+		}
+		if differentInboundHosts(inbound.NodeID, stored.NodeID) || inbound.Tag != stored.Tag ||
+			(enable && stored.StreamSettings != stream) {
+			return inboundmove.ErrIdentityMismatch
+		}
+		inbound = &stored
+		if inbound.Enable == enable {
+			return nil
+		}
+		// A restored or hand-edited row may reach activation with unchecked ports.
+		if enable && inbound.NodeID == nil {
+			conflict, err := checkPortConflictTx(tx, inbound, id)
+			if err != nil {
+				return err
+			}
+			if conflict != nil {
+				return common.NewError(conflict.String())
+			}
+		}
 		if err := tx.Model(model.Inbound{}).Where("id = ?", id).
 			Update("enable", enable).Error; err != nil {
 			return err
 		}
+		changed = true
 		if inbound.NodeID != nil {
 			return (&NodeService{}).MarkNodeDirtyTx(tx, *inbound.NodeID)
 		}
 		return nil
 	}); err != nil {
 		return false, err
+	}
+	if !changed {
+		return false, nil
 	}
 	inbound.Enable = enable
 
@@ -2088,27 +2108,13 @@ func validateUpdatedInboundClients(protocol model.Protocol, clients, existing []
 	}
 	for _, client := range clients {
 		switch protocol {
-		case model.Hysteria:
-			if client.Auth == "" {
-				return common.NewError("empty client ID")
-			}
-		case model.MASQUE:
-			if client.Password == "" {
-				return common.NewError("empty client ID")
+		case model.Hysteria, model.MASQUE, model.TUIC:
+			if err := validateClientProtocolCredentials(protocol, client); err != nil {
+				return err
 			}
 		case model.WireGuard, model.AmneziaWG:
 			if _, err := normalizeWireguardAllowedIPs(client.AllowedIPs); err != nil {
 				return err
-			}
-		case model.TUIC:
-			if client.ID == "" {
-				return common.NewError("empty client ID")
-			}
-			if client.Password == "" {
-				return common.NewError("tuic client requires a password")
-			}
-			if client.Email == "" {
-				return common.NewError("empty client email")
 			}
 		}
 	}
@@ -2142,6 +2148,9 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 	if err := validateTunWfpBlockLeak(string(inbound.Protocol), inbound.Settings); err != nil {
 		return inbound, false, err
 	}
+	if err := validateClientConfigAllowedIPs(inbound.Protocol, inbound.Settings); err != nil {
+		return inbound, false, err
+	}
 	s.normalizeMtprotoSecret(inbound)
 
 	oldInbound, err := s.GetInbound(inbound.Id)
@@ -2154,6 +2163,10 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 	if err := validatePortHop(inbound); err != nil {
 		return inbound, false, err
 	}
+	// Operator edits keep the persisted enable flag. Node pushes carry the desired flag.
+	if !s.FromNodeSync {
+		inbound.Enable = oldInbound.Enable
+	}
 	if err := s.validateNodeTrafficReset(inbound, oldInbound); err != nil {
 		return inbound, false, err
 	}
@@ -2161,32 +2174,26 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 		return nil, false, err
 	}
 	if err := normalizeTuicSettings(inbound); err != nil {
-		return inbound, false, err
+		return inbound, false, wirecodec.WithInboundConfigRejection(err, wirecodec.InboundValidationFailed)
 	}
 	if err := s.normalizeAmneziaWGSettings(inbound, oldInbound); err != nil {
 		return inbound, false, err
 	}
 	inbound.SubSortIndex = normalizeSubSortIndex(inbound.SubSortIndex)
 
-	if err := validateInboundBuildInput(inbound); err != nil {
-		return inbound, false, err
-	}
 	if err := validateInboundEnvRefs(inbound); err != nil {
-		return inbound, false, err
+		return inbound, false, wirecodec.WithInboundConfigRejection(err, wirecodec.InboundValidationFailed)
 	}
 	if s.FromNodeSync {
 		if err := validatePushedInbound(inbound, oldInbound); err != nil {
 			return inbound, false, err
 		}
 	}
-	// Grandfather a row that was already stored incomplete so it stays editable;
-	// only a save that breaks a previously valid TLS block is refused.
-	if !s.FromNodeSync {
-		if err := validateInboundTLSCertificates(inbound.StreamSettings); err != nil {
-			if validateInboundTLSCertificates(oldInbound.StreamSettings) == nil {
-				return inbound, false, err
-			}
-		}
+	if err := validateEnabledInboundTLS(inbound); err != nil {
+		return inbound, false, err
+	}
+	if err := validateInboundBuildInput(inbound); err != nil {
+		return inbound, false, err
 	}
 	// The node assignment is the stored one, so only a protocol change can
 	// introduce one; a row adopted from a node keeps the protocol it arrived with.
@@ -2216,8 +2223,17 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 		// Re-read inside the writer: a traffic tick since the read above moved the
 		// counters and may have renewed or disabled clients.
 		stored := &model.Inbound{}
-		if err := tx.First(stored, inbound.Id).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(stored, inbound.Id).Error; err != nil {
 			return err
+		}
+		if err := inboundmove.CheckInboundFence(tx.Statement.Context, tx, stored.Id); err != nil {
+			return err
+		}
+		if differentInboundHosts(oldInbound.NodeID, stored.NodeID) {
+			return inboundmove.ErrIdentityMismatch
+		}
+		if !s.FromNodeSync && stored.Enable != oldInbound.Enable {
+			return common.NewError("Inbound enable state changed during the edit. Reload the inbound and try again.")
 		}
 		running := *stored
 		oldInbound = stored
@@ -2236,7 +2252,6 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 				}
 				inbound.Settings, encoded = kept, true
 			}
-			inbound.Enable = stored.Enable
 		}
 		newClients, err := ParseInboundSettingsClients(inbound.Settings)
 		if err != nil {
@@ -2252,7 +2267,7 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 			sameProtocolClients = storedClients
 		}
 		if err := validateUpdatedInboundClients(inbound.Protocol, newClients, sameProtocolClients); err != nil {
-			return err
+			return wirecodec.WithInboundConfigRejection(err, wirecodec.InboundValidationFailed)
 		}
 		if err := validateVlessManagedFallbacks(tx, inbound); err != nil {
 			return err
@@ -2262,7 +2277,7 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 			return cErr
 		}
 		if conflict != nil {
-			return common.NewError(conflict.String())
+			return wirecodec.WithInboundConfigRejection(common.NewError(conflict.String()), wirecodec.InboundPortConflict)
 		}
 		if err := s.updateClientTraffics(tx, inbound.Id, storedClients, newClients); err != nil {
 			return err
@@ -2411,11 +2426,15 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 							logger.Debug("Inbound clients updated in place on", rt.Name(), ":", oldInbound.Tag)
 							return
 						}
-						// Removed first, a handler whose replacement the core's API cannot
-						// take would leave the inbound down until the restart.
-						if checker, ok := rt.(interface{ CheckAddInbound(*model.Inbound) error }); ok && runtimeInbound != nil {
-							if err2 := checker.CheckAddInbound(runtimeInbound); err2 != nil {
-								logger.Warning("Inbound", oldInbound.Tag, "cannot be replaced on", rt.Name(), "without a restart:", err2)
+						if inbound.Enable && runtimeInbound == nil {
+							return
+						}
+						add := func() error { return rt.AddInbound(context.Background(), runtimeInbound) }
+						if local, ok := rt.(*runtime.Local); ok && runtimeInbound != nil {
+							var err error
+							add, err = local.PrepareAddInbound(runtimeInbound)
+							if err != nil {
+								logger.Warning("Inbound", oldInbound.Tag, "cannot be replaced on", rt.Name(), "without a restart:", err)
 								needRestart = true
 								return
 							}
@@ -2426,7 +2445,7 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 						if runtimeInbound == nil {
 							return
 						}
-						if err2 := rt.AddInbound(context.Background(), runtimeInbound); err2 == nil {
+						if err2 := add(); err2 == nil {
 							logger.Debug("Updated inbound added on", rt.Name(), ":", oldInbound.Tag)
 						} else {
 							logger.Debug("Unable to update inbound on", rt.Name(), ":", err2)
@@ -2475,6 +2494,7 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 	if txErr != nil {
 		return inbound, false, txErr
 	}
+	InvalidateInboundSettingsCache(oldInbound.Id)
 	if postCommitApply != nil {
 		postCommitApply()
 	}

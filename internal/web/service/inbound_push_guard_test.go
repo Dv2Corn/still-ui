@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -175,28 +173,31 @@ func TestPushedUnixListenMustBeTheStoredOne(t *testing.T) {
 // copies it for the core), so a push may name only this node's own certificates.
 func TestPushedCertificatePathMustBeTheNodesOwn(t *testing.T) {
 	push := pushGuardTestService(t)
-	own := filepath.Join(t.TempDir(), "panel.pem")
-	if err := os.WriteFile(own, []byte("cert"), 0o600); err != nil {
+	ownCert, ownKey := writeTestCertificate(t)
+	if err := (&SettingService{}).SetCertFile(ownCert); err != nil {
 		t.Fatal(err)
 	}
-	if err := (&SettingService{}).SetCertFile(own); err != nil {
+	if err := (&SettingService{}).SetKeyFile(ownKey); err != nil {
 		t.Fatal(err)
 	}
-	tls := func(port int, file string) *model.Inbound {
+	tls := func(port int, cert, key string) *model.Inbound {
 		return &model.Inbound{
 			Enable: true, Port: port, Protocol: model.VLESS, Settings: vlessSettings,
-			StreamSettings: `{"network":"tcp","security":"tls","tlsSettings":{"certificates":[{"certificateFile":"` + file + `","keyFile":"` + file + `"}]}}`,
+			StreamSettings: `{"network":"tcp","security":"tls","tlsSettings":{"certificates":[{"certificateFile":"` + cert + `","keyFile":"` + key + `"}]}}`,
 		}
 	}
 	for i, file := range []string{"/etc/shadow", "/root/cert/../.ssh/id_ed25519", "cert/../../etc/shadow"} {
 		want := fmt.Sprintf("may not set certificate file to %q", file)
-		if _, _, err := push.AddInbound(tls(44460+i, file)); err == nil || !strings.Contains(err.Error(), want) {
+		if _, _, err := push.AddInbound(tls(44460+i, file, file)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("pushed %q = %v, want %q", file, err, want)
 		}
 	}
-	for i, file := range []string{own, "/root/cert/vpn.example.com/fullchain.pem"} {
-		if _, _, err := push.AddInbound(tls(44470+i, file)); err != nil {
-			t.Errorf("pushed node certificate %q refused: %v", file, err)
-		}
+	if _, _, err := push.AddInbound(tls(44470, ownCert, ownKey)); err != nil {
+		t.Errorf("pushed node certificate %q refused: %v", ownCert, err)
+	}
+	// The guard admits the node's cert root; only the missing-file check refuses this path.
+	certRoot := "/root/cert/vpn.example.com/fullchain.pem"
+	if _, _, err := push.AddInbound(tls(44471, certRoot, certRoot)); err == nil || !strings.Contains(err.Error(), "file is missing on this host") {
+		t.Errorf("pushed %q = %v, want only the missing-file error", certRoot, err)
 	}
 }
