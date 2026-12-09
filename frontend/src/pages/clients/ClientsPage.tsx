@@ -1111,7 +1111,7 @@ export default function ClientsPage() {
       {
         title: t('pages.clients.actions'),
         key: 'actions',
-        width: 232,
+        width: 180,
         render: (_v, record) => (
           <ClientRowActions
             email={record.email}

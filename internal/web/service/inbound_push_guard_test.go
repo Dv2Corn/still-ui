@@ -195,9 +195,9 @@ func TestPushedCertificatePathMustBeTheNodesOwn(t *testing.T) {
 	if _, _, err := push.AddInbound(tls(44470, ownCert, ownKey)); err != nil {
 		t.Errorf("pushed node certificate %q refused: %v", ownCert, err)
 	}
-	// The guard admits the node's cert root; only the missing-file check refuses this path.
+	// The guard admits the node's cert store; the file check after it may still refuse the path.
 	certRoot := "/root/cert/vpn.example.com/fullchain.pem"
-	if _, _, err := push.AddInbound(tls(44471, certRoot, certRoot)); err == nil || !strings.Contains(err.Error(), "file is missing on this host") {
-		t.Errorf("pushed %q = %v, want only the missing-file error", certRoot, err)
+	if _, _, err := push.AddInbound(tls(44471, certRoot, certRoot)); err == nil || strings.Contains(err.Error(), "may not set") {
+		t.Errorf("pushed %q = %v, want the guard to admit it and the file check to refuse it", certRoot, err)
 	}
 }

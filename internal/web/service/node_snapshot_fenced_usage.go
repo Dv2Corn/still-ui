@@ -205,7 +205,10 @@ func mergeFencedNodeUsage(ctx context.Context, db *gorm.DB, node *model.Node, sc
 				}
 				speedEmails[email] = struct{}{}
 				if seen {
-					up, down = max(0, sample.all.Up-base.Up), max(0, sample.all.Down-base.Down)
+					// Baselines stay raw; only the billed share reaches client totals, as on a clean tick.
+					billing := effectiveTrafficMultiplier(scope.TrafficMultiplier)
+					up = scaleNodeTraffic(max(0, sample.all.Up-base.Up), billing)
+					down = scaleNodeTraffic(max(0, sample.all.Down-base.Down), billing)
 				}
 				if !seen || sample.all.Up != base.Up || sample.all.Down != base.Down {
 					changes[email] = model.NodeClientTraffic{

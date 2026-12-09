@@ -231,7 +231,8 @@ export const HostsDesktop769: Story = {
     expect(getComputedStyle(contentArea!).paddingTop).toBe('24px');
     expect(getComputedStyle(contentArea!).paddingLeft).toBe('24px');
     expect(drawerHandle).not.toBeNull();
-    expect(getComputedStyle(drawerHandle!).display).toBe('none');
+    // Hidden by its own rule or by the mobile top bar around it: either way it renders no box.
+    expect(drawerHandle!.getClientRects()).toHaveLength(0);
   },
 };
 

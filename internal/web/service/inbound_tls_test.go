@@ -468,10 +468,19 @@ func TestEnabledTLSInboundRejectsMissingHostFilesBeforeStorage(t *testing.T) {
 			fake := &fakeNodeRuntime{}
 			useTestRuntimeManager(t).SetLocalRuntimeOverride(fake)
 			svc := &InboundService{FromNodeSync: push}
+			// A push may name only this node's own cert files, so the missing pair is the panel's.
+			certFile := filepath.Join(t.TempDir(), "nonexistent-private-marker.pem")
+			keyFile := filepath.Join(t.TempDir(), "nonexistent-key.pem")
+			if err := (&SettingService{}).SetCertFile(certFile); err != nil {
+				t.Fatal(err)
+			}
+			if err := (&SettingService{}).SetKeyFile(keyFile); err != nil {
+				t.Fatal(err)
+			}
 			inbound := &model.Inbound{
 				Enable: true, Port: 44315, Protocol: model.VLESS,
 				Settings:       `{"clients":[]}`,
-				StreamSettings: `{"network":"tcp","security":"tls","tlsSettings":{"certificates":[{"certificateFile":"/root/cert/nonexistent-private-marker.pem","keyFile":"/root/cert/nonexistent-key.pem"}]}}`,
+				StreamSettings: fmt.Sprintf(`{"network":"tcp","security":"tls","tlsSettings":{"certificates":[{"certificateFile":%q,"keyFile":%q}]}}`, certFile, keyFile),
 			}
 			_, restart, err := svc.AddInbound(inbound)
 			if restart || err == nil || !strings.Contains(err.Error(), "file is missing on this host") || strings.Contains(err.Error(), "private-marker") {
