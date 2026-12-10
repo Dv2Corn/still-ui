@@ -319,7 +319,7 @@ func TestBuildReportShowsUnavailableUptime(t *testing.T) {
 func TestBuildReport_BackupIsEncryptedWhenKeysAreSet(t *testing.T) {
 	settingService := setupTestDB(t)
 	_ = settingService.SetDiscordBotBackup(true)
-	id, err := age.GenerateX25519Identity()
+	id, err := age.GenerateHybridIdentity()
 	if err != nil {
 		t.Fatal(err)
 	}
