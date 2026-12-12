@@ -28,9 +28,6 @@ type nodeClientClaims struct {
 	// storedSubID keeps an own record's subId when the node reports one held by a
 	// client it does not host.
 	storedSubID map[string]string
-	// usageOnly records live only outside this node but share the email: the node's usage
-	// still adds to them (cross-panel totals), its lifecycle and record values do not.
-	usageOnly map[string]struct{}
 }
 
 // nodeKeptSharedKeys stay as the node reported them: per-link values, and the lifecycle
@@ -87,7 +84,6 @@ func loadNodeClientClaims(tx *gorm.DB, nodeID int, inputs nodeClaimInputs) (*nod
 		refused:     inputs.refused,
 		shared:      map[string]*model.ClientRecord{},
 		storedSubID: map[string]string{},
-		usageOnly:   map[string]struct{}{},
 	}
 	if len(inputs.subIDByEmail) == 0 {
 		logRefusedClaims(nodeID, claims.refused)
@@ -169,7 +165,6 @@ func loadNodeClientClaims(tx *gorm.DB, nodeID int, inputs nodeClaimInputs) (*nod
 			claims.shared[email] = rec
 		case scope.elsewhere:
 			claims.refused[email] = "it is attached only to inbounds this node does not host"
-			claims.usageOnly[email] = struct{}{}
 		// A mark from before sync_orphaned_by existed names no node, so any node may take it back.
 		case !scope.here && (rec.SyncOrphanedAt == 0 || (rec.SyncOrphanedBy != 0 && rec.SyncOrphanedBy != nodeID)):
 			claims.refused[email] = "it is detached from every inbound on the master"
@@ -410,24 +405,4 @@ func logOversizeNodeInbounds(nodeID int, tags map[string]string) {
 		}
 	}
 	reportedOversizeInbounds.Store(nodeID, tags)
-}
-// usageOnlyInCached lists, lowercased as the stats merge keys them, the usage-only emails
-// a snapshot inbound's own settings carry.
-func (c *nodeClientClaims) usageOnlyInCached(settings string, cache *nodeSettingsCache) map[string]struct{} {
-	out := map[string]struct{}{}
-	if len(c.usageOnly) == 0 {
-		return out
-	}
-	raw := cache.rawMeta(settings)
-	if !raw.ok {
-		return out
-	}
-	for _, m := range raw.meta {
-		if m.ok {
-			if _, only := c.usageOnly[m.email]; only {
-				out[strings.ToLower(m.email)] = struct{}{}
-			}
-		}
-	}
-	return out
 }

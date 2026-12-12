@@ -1254,7 +1254,6 @@ func (s *InboundService) setRemoteTrafficObserved(ctx context.Context, nodeID in
 	}
 
 	claims := &nodeClientClaims{}
-	rawSettings := make(map[*model.Inbound]string, len(snap.Inbounds))
 	if !skipStructure {
 		oversizeTags = make(map[string]string)
 		claims, err = loadNodeClientClaims(tx, nodeID, claimInputs)
@@ -1263,7 +1262,6 @@ func (s *InboundService) setRemoteTrafficObserved(ctx context.Context, nodeID in
 		}
 		for _, snapIb := range snap.Inbounds {
 			if snapIb != nil {
-				rawSettings[snapIb] = snapIb.Settings
 				applied := claims.applyCached(snapIb.Settings, &settingsCache)
 				if applied != snapIb.Settings {
 					snapIb.Settings = applied
@@ -1672,17 +1670,13 @@ func (s *InboundService) setRemoteTrafficObserved(ctx context.Context, nodeID in
 		if skipStructure {
 			attachedOnNode, membershipKnown = cached.attached[snapIb.Id]
 		} else {
-			attachedOnNode, membershipKnown = snapshotAttachedEmailsCached(snapIb.Settings, &settingsCache)
+			attachedOnNode, unreadable, membershipKnown = snapshotAttachedEmails(snapIb.Settings)
 		}
 		// Fail closed: without the node's client list no email in its stats is known to be on
 		// this inbound, so none of them is credited (and nothing is swept) this round.
 		if !membershipKnown {
 			logger.Warningf("setRemoteTraffic: node %d inbound %q: settings do not parse, its client traffic is not counted", nodeID, snapIb.Tag)
 			continue
-		}
-		usageOnly := claims.usageOnlyInCached(rawSettings[snapIb], &settingsCache)
-		if membershipKnown && !skipStructure {
-			maps.Copy(attachedOnNode, usageOnly)
 		}
 		if unreadable > 0 {
 			logger.Warningf("setRemoteTraffic: node %d inbound %q: %d client entries have no readable email, their traffic is not counted", nodeID, snapIb.Tag, unreadable)
