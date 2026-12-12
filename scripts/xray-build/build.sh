@@ -22,8 +22,8 @@ set -euo pipefail
 XRAY_TAG=v26.10.31
 XRAY_COMMIT=a4a3dff5b20c2faae567b742c172c7b95e75c083
 REALITY_COMMIT=83f621788ca88b83179810b12baa7ae518aacb83
-GO_VERSION=go1.27.4
-GO_IMAGE=golang:1.27.4@sha256:08bcb99a38f85a265f9a93d1d3323e2440eec333380f3ea26ee0dec9264bb41c
+GO_VERSION=go1.27.5
+GO_IMAGE=golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
 # The version string `xray version` prints after the codename. It is part of the
 # binary, so changing it changes the sums below.
 XRAY_BUILD_NAME=sp-ios
@@ -31,9 +31,9 @@ LDFLAGS="-s -w -buildid= -X github.com/xtls/xray-core/core.build=${XRAY_BUILD_NA
 
 # Pinned sums of xray-linux-<arch>, read below through ${!want_var}.
 # shellcheck disable=SC2034
-SHA256_amd64=5f6a61e29c54e744c896eba4d9dabe36d86a64ca96fde1f3a5994d9525da6690
+SHA256_amd64=4b8453fda1cd497e89fe17de7b05661bb52aa23821adff9c4e311e626beb2ecb
 # shellcheck disable=SC2034
-SHA256_arm64=897d58df8382027670352ba8afea21a36da0243a5537c60e52f839843cd8490a
+SHA256_arm64=18ba3c2370d01826bb27291838739a5a2634ebf28476249544f74cdb6b2948fd
 
 die() { echo "xray-build: $*" >&2; exit 1; }
 

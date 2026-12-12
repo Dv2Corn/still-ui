@@ -44,7 +44,7 @@ XRAY_VERSION="v26.10.31 (still-ui build, scripts/xray-build)"
 
 # Build images. The tags must match .nvmrc and go.mod (checked below).
 NODE_IMAGE=node:26-bookworm-slim@sha256:bc0a2afd3b74ce12222fc8bab99271e66257f021078f5f4a5d687a77d280c1d9
-GO_IMAGE=golang:1.27.4-bookworm@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea
+GO_IMAGE=golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
 
 # Bootlin musl cross toolchains: file name and sha256 (Bootlin publishes the
 # sum next to each tarball as <name>.sha256).
