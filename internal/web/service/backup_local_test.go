@@ -62,7 +62,7 @@ func inboundRemarks(t *testing.T) []string {
 
 func TestLocalBackupEncryptRotateRestore(t *testing.T) {
 	backupTestPanel(t)
-	owner, _ := age.GenerateX25519Identity()
+	owner, _ := age.GenerateHybridIdentity()
 	setSetting(t, "backupAgeRecipients", owner.Recipient().String())
 	setSetting(t, "backupKeep", "2")
 	addMarkerInbound(t, "before-backup", 20001)
@@ -121,7 +121,7 @@ func TestLocalBackupEncryptRotateRestore(t *testing.T) {
 	if _, err := RestoreLocalBackup(newest, nil); err == nil || !strings.Contains(err.Error(), "encrypted") {
 		t.Fatalf("restore without a key: %v", err)
 	}
-	stranger, _ := age.GenerateX25519Identity()
+	stranger, _ := age.GenerateHybridIdentity()
 	if _, err := RestoreLocalBackup(newest, []age.Identity{stranger}); err == nil {
 		t.Fatal("restore with the wrong key succeeded")
 	}
@@ -218,7 +218,7 @@ func TestLocalBackupTelegram(t *testing.T) {
 		t.Fatalf("unencrypted: res=%+v err=%v sent=%v; want skipped, nothing sent", res, err, sent)
 	}
 
-	owner, _ := age.GenerateX25519Identity()
+	owner, _ := age.GenerateHybridIdentity()
 	setSetting(t, "backupAgeRecipients", owner.Recipient().String())
 	res, err = (&LocalBackupService{}).Run()
 	if err != nil || res.Telegram != "sent" || len(sent) != 1 || sent[0] != res.File {
