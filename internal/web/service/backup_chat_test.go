@@ -53,7 +53,7 @@ func decryptAge(t *testing.T, data []byte, id age.Identity) []byte {
 // decrypts to exactly the database and config the panel holds.
 func TestPrepareChatBackupEncryptsEveryFileWhenKeysAreSet(t *testing.T) {
 	config := chatBackupFixture(t)
-	id, err := age.GenerateX25519Identity()
+	id, err := age.GenerateHybridIdentity()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestPrepareChatBackupNeverFallsBackToPlain(t *testing.T) {
 // The last check refuses a plain file while keys are set, whoever built it.
 func TestCheckChatBackupRefusesPlainWhileKeysAreSet(t *testing.T) {
 	chatBackupFixture(t)
-	id, _ := age.GenerateX25519Identity()
+	id, _ := age.GenerateHybridIdentity()
 	setSetting(t, "backupAgeRecipients", id.Recipient().String())
 	plain := &ChatBackup{Files: []ChatBackupFile{{Name: "x-ui.db", Data: []byte("SQLite format 3\x00")}}}
 	if _, err := CheckChatBackup(plain); !errors.Is(err, ErrChatBackupPlain) {

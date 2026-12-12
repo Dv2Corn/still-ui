@@ -59,14 +59,14 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@storybook/addon-a11y": "^11.0.3",
-    "@storybook/addon-docs": "^11.0.3",
-    "@storybook/addon-vitest": "^11.0.3",
-    "@storybook/react-vite": "^11.0.3",
+    "@storybook/addon-a11y": "^11.0.5",
+    "@storybook/addon-docs": "^11.0.5",
+    "@storybook/addon-vitest": "^11.0.5",
+    "@storybook/react-vite": "^11.0.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
-    "@testing-library/user-event": "^14.6.14",
+    "@testing-library/user-event": "^14.6.15",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/swagger-ui-react": "^5.18.0",
@@ -82,7 +82,7 @@
     "oxlint-tsgolint": "^7.0.2009",
     "playwright": "^1.65.2",
     "react-docgen": "^8.0.4",
-    "storybook": "^11.0.3",
+    "storybook": "^11.0.5",
     "typescript": "7.0.2",
     "vite": "8.4.2",
     "vitest": "^5.1.2"
