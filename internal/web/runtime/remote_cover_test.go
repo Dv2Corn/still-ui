@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -128,12 +129,13 @@ func TestRemoteDeleteAndResetClient(t *testing.T) {
 	if _, err := r.DeleteClient(ctx, ""); err != nil || f.lastPath != "" {
 		t.Fatalf("empty email: err=%v path=%q, want no request", err, f.lastPath)
 	}
-	if _, err := r.DeleteClient(ctx, "a b"); err != nil || f.lastPath != "/panel/api/clients/del/a%20b" {
+	if _, err := r.DeleteClient(ctx, "a b"); err != nil || f.lastPath != "/panel/api/clients/del/a%20b?deleteOutcome=1" {
 		t.Fatalf("DeleteClient: err=%v path=%q", err, f.lastPath)
 	}
 	f.msgFail = map[string]string{"/panel/api/clients/del/gone": `client \"gone\" not found in any inbound or client record`}
-	if _, err := r.DeleteClient(ctx, "gone"); err != nil {
-		t.Fatalf("a client already gone is not an error: %v", err)
+	// A legacy node cannot prove the runtime copy is gone too, so "not found" asks for an upgrade.
+	if _, err := r.DeleteClient(ctx, "gone"); !errors.Is(err, errLegacyDeleteNeedsUpgrade) {
+		t.Fatalf("legacy node reporting the client gone = %v, want errLegacyDeleteNeedsUpgrade", err)
 	}
 	f.msgFail = map[string]string{"/panel/api/clients/del/x": "database is locked"}
 	if _, err := r.DeleteClient(ctx, "x"); err == nil {

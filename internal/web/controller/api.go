@@ -5,8 +5,10 @@ import (
 	"strings"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/wirecodec"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/mcp"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/panel"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/tgbot"
@@ -66,6 +68,9 @@ func (a *APIController) checkAPIAuth(c *gin.Context) {
 		if row, matched := a.apiTokenService.MatchToken(after); matched {
 			matchedScope = row.Scope
 			c.Set("api_token_name", row.Name)
+			if isMovePeerScope(row.Scope) && strings.Contains(c.FullPath(), runtime.InboundMovePeerPath+"/") {
+				c.Set(inboundMoveCredentialKey, moveBearerFingerprint(after))
+			}
 		}
 	}
 	// Verified mTLS keeps its historical node-sync identity. Only an explicit
@@ -125,13 +130,15 @@ var nodeSyncScopeAllow = map[string]map[string]struct{}{
 	"/inbounds/add":                {http.MethodPost: {}},
 	"/inbounds/del/:id":            {http.MethodPost: {}},
 	"/inbounds/update/:id":         {http.MethodPost: {}},
+	"/inbounds/:id/guardedRemark":  {http.MethodPost: {}},
 	"/inbounds/:id/subSortIndex":   {http.MethodPost: {}},
 	"/clients/add":                 {http.MethodPost: {}},
 	"/clients/del/:email":          {http.MethodPost: {}},
-	"/clients/del":                 {http.MethodPost: {}},
+	"/clients/del":                 {http.MethodPost: {}, http.MethodDelete: {}},
 	"/clients/:email/detach":       {http.MethodPost: {}},
 	"/clients/update/:email":       {http.MethodPost: {}},
 	"/clients/update":              {http.MethodPost: {}},
+	"/server/dropDepletedSessions": {http.MethodPost: {}},
 	"/server/restartXrayService":   {http.MethodPost: {}},
 	"/server/getWebCertFiles":      {http.MethodGet: {}},
 	"/server/descendants":          {http.MethodGet: {}},
@@ -153,6 +160,7 @@ var nodeSyncScopeAllow = map[string]map[string]struct{}{
 }
 
 var nodeAdminScopeAllow = map[string]map[string]struct{}{
+	"/inbounds/summary":     {http.MethodGet: {}},
 	"/server/updatePanel":   {http.MethodPost: {}},
 	"/setting/restartPanel": {http.MethodPost: {}},
 }
@@ -186,6 +194,8 @@ func (a *APIController) enforceTokenScope(c *gin.Context) {
 		})
 	}
 	rel := relAPIPath(c.FullPath())
+	bindingProbe := rel == "/clients/get" && c.Request.Method == http.MethodGet &&
+		c.Request.URL.Query().Has("deleteBinding") && c.GetHeader(wirecodec.MasterPushHeader) == "1"
 	switch scope {
 	case model.ApiScopeMonitor:
 		if _, allowed := monitorScopeAllow[rel]; allowed && (c.Request.Method == http.MethodGet || c.Request.Method == http.MethodHead) {
@@ -193,12 +203,12 @@ func (a *APIController) enforceTokenScope(c *gin.Context) {
 			return
 		}
 	case model.ApiScopeNodeSync:
-		if scopeAllows(nodeSyncScopeAllow, rel, c.Request.Method) {
+		if bindingProbe || scopeAllows(nodeSyncScopeAllow, rel, c.Request.Method) {
 			c.Next()
 			return
 		}
 	case model.ApiScopeNodeAdmin:
-		if scopeAllows(nodeSyncScopeAllow, rel, c.Request.Method) || scopeAllows(nodeAdminScopeAllow, rel, c.Request.Method) {
+		if bindingProbe || scopeAllows(nodeSyncScopeAllow, rel, c.Request.Method) || scopeAllows(nodeAdminScopeAllow, rel, c.Request.Method) {
 			c.Next()
 			return
 		}
@@ -220,6 +230,7 @@ func relAPIPath(fullPath string) string {
 
 // initRouter sets up the API routes for inbounds, server, and other endpoints.
 func (a *APIController) initRouter(g *gin.RouterGroup, router http.Handler) {
+	a.registerInboundMovePeerRoutes(g)
 	// Main API group
 	api := g.Group("/panel/api")
 	api.Use(a.checkAPIAuth)
@@ -276,7 +287,10 @@ func (a *APIController) initRouter(g *gin.RouterGroup, router http.Handler) {
 
 	// Extra routes
 	api.POST("/backuptotgbot", a.BackuptoTgbot)
-	api.POST(mcp.Path, a.requireMCPEnabled, gin.WrapH(mcp.NewHandler(router)))
+	mcpHandler := gin.WrapH(mcp.NewHandler(router))
+	api.POST(mcp.Path, a.requireMCPEnabled, mcpHandler)
+	// Clients probe GET for an event stream; the handler's 405 is the spec's "none here".
+	api.GET(mcp.Path, a.requireMCPEnabled, mcpHandler)
 }
 
 // BackuptoTgbot sends a backup of the panel data to Telegram bot admins.

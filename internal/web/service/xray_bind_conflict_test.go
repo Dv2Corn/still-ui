@@ -325,25 +325,52 @@ func TestRestartKeepsTheCoreWhenAnotherProcessHoldsANewInboundsPort(t *testing.T
 	}
 }
 
-// listenUDPBesideFreeTCP holds a UDP port whose TCP twin another test's listener does not hold.
-// shortcut: TCP is checked once, not held; hold it with SO_REUSEPORT if the flake comes back.
-func listenUDPBesideFreeTCP(t *testing.T) net.PacketConn {
+// openSocket binds network on address and returns its port with the call that releases it.
+func openSocket(t *testing.T, cfg net.ListenConfig, network, address string) (func(), int, error) {
 	t.Helper()
-	for range 20 {
-		udp, err := net.ListenPacket("udp", "0.0.0.0:0")
+	if strings.HasPrefix(network, "udp") {
+		conn, err := cfg.ListenPacket(t.Context(), network, address)
+		if err != nil {
+			return nil, 0, err
+		}
+		return func() { _ = conn.Close() }, conn.LocalAddr().(*net.UDPAddr).Port, nil
+	}
+	listener, err := cfg.Listen(t.Context(), network, address)
+	if err != nil {
+		return nil, 0, err
+	}
+	return func() { _ = listener.Close() }, listener.Addr().(*net.TCPAddr).Port, nil
+}
+
+// heldBeside holds heldNetwork on a kernel-chosen port and owns sharedNetwork on that number too,
+// bound the way the core binds: each space is numbered apart, so another process may sit there.
+func heldBeside(t *testing.T, heldNetwork, sharedNetwork, sharedHost string) int {
+	t.Helper()
+	for range 100 {
+		releaseHeld, port, err := openSocket(t, net.ListenConfig{}, heldNetwork, "0.0.0.0:0")
 		if err != nil {
 			t.Fatal(err)
 		}
-		probe, err := net.Listen("tcp", net.JoinHostPort("0.0.0.0", strconv.Itoa(udp.LocalAddr().(*net.UDPAddr).Port)))
-		if err == nil {
-			_ = probe.Close()
-			t.Cleanup(func() { _ = udp.Close() })
-			return udp
+		releaseShared, _, err := openSocket(t, net.ListenConfig{Control: coreListenControl}, sharedNetwork,
+			net.JoinHostPort(sharedHost, strconv.Itoa(port)))
+		if errors.Is(err, syscall.EADDRINUSE) {
+			releaseHeld()
+			continue
 		}
-		_ = udp.Close()
+		t.Cleanup(releaseHeld)
+		if err != nil {
+			return port
+		}
+		// Windows has no SO_REUSEPORT: a holder left there would refuse the probe as well.
+		if goruntime.GOOS == "windows" {
+			releaseShared()
+		} else {
+			t.Cleanup(releaseShared)
+		}
+		return port
 	}
-	t.Fatal("no UDP port with a free TCP twin in 20 tries")
-	return nil
+	t.Fatalf("no %s port whose %s side is free", heldNetwork, sharedNetwork)
+	return 0
 }
 
 func TestUnbindableSockets(t *testing.T) {
@@ -353,20 +380,15 @@ func TestUnbindableSockets(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tcp.Close() })
-	udp := listenUDPBesideFreeTCP(t)
-	tcp4, err := net.Listen("tcp4", "0.0.0.0:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = tcp4.Close() })
+	udpPort := heldBeside(t, "udp", "tcp", "0.0.0.0")
+	tcp4Port := heldBeside(t, "tcp4", "tcp6", "::")
 	// A holder that sets what the core sets shares its port with the core, as the kernel allows.
 	shared, err := (&net.ListenConfig{Control: coreListenControl}).Listen(t.Context(), "tcp", "0.0.0.0:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = shared.Close() })
-	tcpPort, udpPort, tcp4Port := tcp.Addr().(*net.TCPAddr).Port, udp.LocalAddr().(*net.UDPAddr).Port, tcp4.Addr().(*net.TCPAddr).Port
-	sharedPort := shared.Addr().(*net.TCPAddr).Port
+	tcpPort, sharedPort := tcp.Addr().(*net.TCPAddr).Port, shared.Addr().(*net.TCPAddr).Port
 
 	inbound := func(tag, listen string, port int, protocol, stream string) string {
 		return `{"tag":"` + tag + `","listen":"` + listen + `","port":` + strconv.Itoa(port) + `,"protocol":"` + protocol +

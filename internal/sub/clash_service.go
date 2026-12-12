@@ -35,15 +35,16 @@ func NewSubClashService(enableRouting bool, clashRules string, clashRemoteDNS bo
 }
 
 func (s *SubClashService) GetClash(subId string, host string) (string, string, error) {
-	return s.getClash(subId, host, false, "")
+	return s.getClash(subId, host, false, "", nil)
 }
 
 func (s *SubClashService) GetClashLegacy(subId string, host string) (string, string, error) {
-	return s.getClash(subId, host, true, "")
+	return s.getClash(subId, host, true, "", nil)
 }
 
-func (s *SubClashService) getClash(subId string, host string, legacy bool, deviceNotice string) (string, string, error) {
+func (s *SubClashService) getClash(subId string, host string, legacy bool, deviceNotice string, observation *subscriptionFetchObservation) (string, string, error) {
 	subReq := s.SubService.ForRequest(host)
+	subReq.fetchObservation = observation
 	subReq.subscriptionBody = true
 	subReq.deviceNotice = deviceNotice
 	return s.renderClash(subReq, subId, host, legacy)

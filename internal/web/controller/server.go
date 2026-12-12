@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -8,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
@@ -19,10 +22,14 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/panel"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/session"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/snapshotdiag"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/websocket"
+	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 
 	"github.com/gin-gonic/gin"
 )
+
+var oversizedNodePresenceReports atomic.Uint64
 
 var filenameRegex = regexp.MustCompile(`^[a-zA-Z0-9_\-.]+$`)
 
@@ -83,6 +90,7 @@ func (a *ServerController) initRouter(g *gin.RouterGroup) {
 
 	g.POST("/stopXrayService", a.stopXrayService)
 	g.POST("/restartXrayService", a.restartXrayService)
+	g.POST("/dropDepletedSessions", a.dropDepletedSessions)
 	g.POST("/installXray/:version", a.installXray)
 	g.POST("/updatePanel", a.updatePanel)
 	g.POST("/setUpdateChannel", a.setUpdateChannel)
@@ -128,7 +136,32 @@ func (a *ServerController) startTask() {
 
 // status returns the current server status information.
 func (a *ServerController) status(c *gin.Context) {
-	jsonObj(c, service.StatusWithSampleAge(a.serverService.CurrentStatus()), nil)
+	status := service.StatusWithSampleAge(a.serverService.CurrentStatus())
+	c.Writer.Header().Add("Vary", xray.NodeOnlineHeader)
+	scope := c.GetString("api_token_scope")
+	if scope != model.ApiScopeAdmin && scope != model.ApiScopeNodeSync && scope != model.ApiScopeNodeAdmin {
+		jsonObj(c, status, nil)
+		return
+	}
+	c.Header(xray.NodeOnlineHeader, xray.NodeOnlineVersion)
+	if status == nil || c.GetHeader(xray.NodeOnlineHeader) != xray.NodeOnlineVersion {
+		jsonObj(c, status, nil)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	report, err := json.Marshal((&service.InboundService{}).HeartbeatOnlineReport(status.PanelGuid, time.Now()))
+	if len(report) > xray.NodeOnlineMaxReportBytes {
+		if n := oversizedNodePresenceReports.Add(1); snapshotdiag.Milestone(n) {
+			logger.Debugf("node presence source outcome=report_too_large report_bytes=%d limit_bytes=%d total=%d", len(report), xray.NodeOnlineMaxReportBytes, n)
+		}
+	}
+	if err != nil || len(report) > xray.NodeOnlineMaxReportBytes {
+		report = []byte("null")
+	}
+	c.JSON(http.StatusOK, struct {
+		entity.Msg
+		Online json.RawMessage `json:"nodeOnline"`
+	}{entity.Msg{Success: true, Obj: status}, report})
 }
 
 func (a *ServerController) getFail2banStatus(c *gin.Context) {
@@ -397,8 +430,75 @@ func (a *ServerController) stopXrayService(c *gin.Context) {
 	)
 }
 
-// restartXrayService restarts the Xray service.
+const maxDepletionPayloadBytes = 1 << 20 // 1 MiB
+
+// decodeDepletionEmails falls back to checking the full served roster when
+// the optional client-depletion payload is unusable (#7411).
+func decodeDepletionEmails(body io.Reader, limit int64) ([]string, bool, string) {
+	if body == nil {
+		return nil, false, ""
+	}
+	raw, err := io.ReadAll(io.LimitReader(body, limit+1))
+	if err != nil {
+		return nil, true, fmt.Sprintf("read body: %v", err)
+	}
+	if int64(len(raw)) > limit {
+		return nil, true, fmt.Sprintf("payload exceeds %d bytes", limit)
+	}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return nil, false, ""
+	}
+	var payload struct {
+		Emails []string `json:"emails"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return nil, true, fmt.Sprintf("invalid json: %v", err)
+	}
+	return payload.Emails, false, ""
+}
+
+func (a *ServerController) dropDepletedSessions(c *gin.Context) {
+	var payload struct {
+		Guid   string   `json:"guid"`
+		Emails []string `json:"emails"`
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxDepletionPayloadBytes)
+	raw, err := io.ReadAll(c.Request.Body)
+	if err != nil || json.Unmarshal(raw, &payload) != nil || len(payload.Emails) == 0 {
+		jsonMsg(c, "", errors.New("invalid depletion cutoff payload"))
+		return
+	}
+	guid, err := (&service.SettingService{}).GetPanelGuid()
+	if err != nil || payload.Guid == "" || payload.Guid != guid {
+		jsonMsg(c, "", errors.New("depletion cutoff receiver identity mismatch"))
+		return
+	}
+	jsonMsg(c, "", a.serverService.ConfirmDepletionCutoff(payload.Emails))
+}
+
+// restartXrayService restarts the Xray service, or coalesces a remote depletion drop.
 func (a *ServerController) restartXrayService(c *gin.Context) {
+	if c.Query("reason") == string(service.XrayOriginClientDepletion) {
+		var body io.Reader
+		if c.Request != nil {
+			body = c.Request.Body
+		}
+		emails, fallback, reason := decodeDepletionEmails(body, maxDepletionPayloadBytes)
+		if fallback {
+			logger.Warningf("drop depleted xray sessions: %s; checking the full served roster", reason)
+		}
+		err := a.serverService.DropDepletedSessions(emails)
+		if err != nil {
+			jsonMsg(c, I18nWeb(c, "pages.xray.restartError"), err)
+			websocket.BroadcastXrayState("error", err.Error())
+			return
+		}
+		jsonMsg(c, I18nWeb(c, "pages.xray.restartSuccess"), nil)
+		if (&service.XrayService{}).IsXrayRunning() {
+			websocket.BroadcastXrayState("running", "")
+		}
+		return
+	}
 	err := a.serverService.RestartXrayService()
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.xray.restartError"), err)

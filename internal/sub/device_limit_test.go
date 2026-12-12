@@ -294,8 +294,13 @@ func TestDeviceLimitNoticeIsNotRecordedAsFetch(t *testing.T) {
 	if err := db.Create(&xray.ClientTraffic{Email: "route@example.com"}).Error; err != nil {
 		t.Fatalf("seed traffic row: %v", err)
 	}
+	service.StartTrafficWriter()
+	t.Cleanup(service.StopTrafficWriter)
 	lastFetch := func() int64 {
 		t.Helper()
+		// Fetches are recorded by the traffic writer; stopping it drains the queue.
+		service.StopTrafficWriter()
+		defer service.StartTrafficWriter()
 		var traffic xray.ClientTraffic
 		if err := db.Where("email = ?", "route@example.com").First(&traffic).Error; err != nil {
 			t.Fatalf("read traffic row: %v", err)

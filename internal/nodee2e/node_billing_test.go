@@ -42,6 +42,23 @@ func nodeBilling(t *testing.T, p *panel) map[string]billingEntry {
 	return out
 }
 
+// masterBaselines counts the master's per-node baselines for email, read-only beside the live panel.
+func masterBaselines(t *testing.T, p *panel, email string) int64 {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open("file:"+filepath.Join(p.dir, "db", "x-ui.db")+"?mode=ro&_busy_timeout=5000"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sqlDB, err := db.DB(); err == nil {
+		defer func() { _ = sqlDB.Close() }()
+	}
+	var n int64
+	if err := db.Model(&model.NodeClientTraffic{}).Where("email = ? AND up = 0 AND down = 0", email).Count(&n).Error; err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
 func TestNodeBillingMultiplierReachesNode(t *testing.T) {
 	bin := panelBinary(t)
 	master := newPanel(t, bin, "billing-master")
@@ -72,6 +89,10 @@ func TestNodeBillingMultiplierReachesNode(t *testing.T) {
 		})
 	}
 	limit(0.5)
+	// The master's first sight of a client is its baseline, never billed: let it see zero first.
+	eventually(t, 90*time.Second, "master records the client's zero baseline", func() (bool, string) {
+		return masterBaselines(t, master, email) == 1, "no zero baseline yet"
+	})
 	node.call(http.MethodPost, "/panel/api/clients/updateTraffic/"+email, map[string]any{"upload": 1000, "download": 2000})
 	eventually(t, 90*time.Second, "master bills the node's raw usage at 0.5", func() (bool, string) {
 		up, down := panelTraffic(t, master, email)
