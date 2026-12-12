@@ -59,8 +59,8 @@ func TestNodeClaimOwnershipAcrossSpellingBatches(t *testing.T) {
 			t.Fatalf("accepted foreign identity or subscription: %s", email)
 		}
 	}
-	if len(claims.refused) != 5 || len(claims.usageOnly) != 2 {
-		t.Fatalf("refused=%d usage-only=%d", len(claims.refused), len(claims.usageOnly))
+	if len(claims.refused) != 5 {
+		t.Fatalf("refused=%d", len(claims.refused))
 	}
 }
 

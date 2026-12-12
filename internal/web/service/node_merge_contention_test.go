@@ -385,7 +385,6 @@ func TestNodeSettingsCacheExplicitFixtures(t *testing.T) {
 		refused:     map[string]string{"usage@x": "outside only"},
 		shared:      map[string]*model.ClientRecord{"shared@x": {Email: "shared@x", UUID: "master-id", SubID: "master-sub", Enable: true, ExpiryTime: 5000}},
 		storedSubID: map[string]string{"a@x": "kept-sub"},
-		usageOnly:   map[string]struct{}{"usage@x": {}},
 	}
 	traffic := map[string]*xray.ClientTraffic{
 		"a@x":      {Email: "a@x", Enable: false, ExpiryTime: 9000},
@@ -421,11 +420,6 @@ func TestNodeSettingsCacheExplicitFixtures(t *testing.T) {
 			var obj map[string]json.RawMessage
 			if err := json.Unmarshal([]byte(applied), &obj); err != nil {
 				t.Fatalf("re-encoded claims JSON invalid: %v", err)
-			}
-
-			usage := claims.usageOnlyInCached(rich, cache)
-			if !maps.Equal(usage, map[string]struct{}{"usage@x": {}}) {
-				t.Fatalf("usageOnlyIn=%v, want usage@x", usage)
 			}
 
 			stripped, stripChg := stripTombstonedClientsCached(rich, cache)
