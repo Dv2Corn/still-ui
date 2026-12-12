@@ -14,7 +14,7 @@ RUN npm run build
 # ========================================================
 # Cross-compiled on the build host with the pinned Go image; amd64 and arm64
 # must match the sha256 pinned in scripts/xray-build/build.sh.
-FROM --platform=$BUILDPLATFORM golang:1.27.4@sha256:08bcb99a38f85a265f9a93d1d3323e2440eec333380f3ea26ee0dec9264bb41c AS xray
+FROM --platform=$BUILDPLATFORM golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS xray
 ARG TARGETARCH
 ARG TARGETVARIANT
 WORKDIR /xray-build
