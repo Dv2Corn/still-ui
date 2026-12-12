@@ -153,7 +153,7 @@ func checkDecryptedDB(t *testing.T, plain []byte, marker string) {
 // local-backup upload all send only age files, and they decrypt to the panel's DB and config.
 func TestEveryBotBackupPathSendsOnlyEncryptedBytes(t *testing.T) {
 	tb, conf := backupBotFixture(t)
-	id, err := age.GenerateX25519Identity()
+	id, err := age.GenerateHybridIdentity()
 	if err != nil {
 		t.Fatal(err)
 	}
