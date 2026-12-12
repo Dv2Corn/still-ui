@@ -1269,9 +1269,7 @@ func (s *InboundService) setRemoteTrafficObserved(ctx context.Context, nodeID in
 				}
 			}
 		}
-		if len(claims.usageOnly) == 0 {
-			settingsCache.retainInbounds(snap.Inbounds)
-		}
+		settingsCache.retainInbounds(snap.Inbounds)
 	}
 
 	structuralChange := false
