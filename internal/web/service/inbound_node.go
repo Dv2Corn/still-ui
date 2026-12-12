@@ -824,6 +824,7 @@ func snapshotDropsEveryHubClient(tx *gorm.DB, inboundID int, wireSettings string
 func snapshotAttachedEmailsCached(settings string, settingsCache *nodeSettingsCache) (map[string]struct{}, bool) {
 	return settingsCache.attachedEmails(settings)
 }
+
 func (s *InboundService) setRemoteTrafficLocked(nodeID int, snap *runtime.TrafficSnapshot, dirty, justPushed bool) (bool, error) {
 	return s.setRemoteTrafficObserved(context.Background(), nodeID, snap, dirty, justPushed, nil, nil, time.Now(), nil)
 }

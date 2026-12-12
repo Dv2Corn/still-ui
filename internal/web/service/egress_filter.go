@@ -2,6 +2,7 @@ package service
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -911,4 +912,142 @@ func (s *EgressFilterService) xrayInputs() (egressfilter.Filter, egressOwnTarget
 		own = egressOwnTargets{Addrs: slices.Compact(addrs), Ports: s.ServerPorts()}
 	}
 	return f, own
+}
+
+// projectEgressFilterToPrior narrows injected egress-filter rules on retained to priorTags
+// so additive inbound recovery compares against what injectEgressFilter produced for prior.
+func projectEgressFilterToPrior(retained, prior *xray.Config, priorTags map[string]struct{}) {
+	if bytes.Equal(retained.RouterConfig, prior.RouterConfig) && bytes.Equal(retained.OutboundConfigs, prior.OutboundConfigs) {
+		return
+	}
+	var desiredRouting map[string]any
+	if len(retained.RouterConfig) == 0 || json.Unmarshal(retained.RouterConfig, &desiredRouting) != nil {
+		return
+	}
+	rules, ok := desiredRouting["rules"].([]any)
+	if !ok || len(rules) == 0 {
+		return
+	}
+	keptRules := make([]any, 0, len(rules))
+	foundEgress, keptCount, blackholeTag := false, -1, ""
+	for _, raw := range rules {
+		r, _ := raw.(map[string]any)
+		tag, _ := r["ruleTag"].(string)
+		if !strings.HasPrefix(tag, "egress-filter-") {
+			keptRules = append(keptRules, raw)
+			continue
+		}
+		origTags := stringList(r["inboundTag"])
+		keptTags := make([]any, 0, len(origTags))
+		for _, t := range origTags {
+			if _, ok := priorTags[t]; ok {
+				keptTags = append(keptTags, t)
+			}
+		}
+		if len(keptTags) == len(origTags) || (keptCount >= 0 && len(keptTags) != keptCount) {
+			return
+		}
+		foundEgress, keptCount = true, len(keptTags)
+		if out, _ := r["outboundTag"].(string); out != "" {
+			blackholeTag = out
+		}
+		if len(keptTags) > 0 {
+			r["inboundTag"] = keptTags
+			keptRules = append(keptRules, r)
+		}
+	}
+	if !foundEgress {
+		return
+	}
+	desiredRouting["rules"] = keptRules
+	if keptCount > 0 {
+		if raw, err := json.Marshal(desiredRouting); err == nil && bytes.Equal(raw, prior.RouterConfig) {
+			retained.RouterConfig = prior.RouterConfig
+		}
+		return
+	}
+	var priorRouting map[string]any
+	if len(prior.RouterConfig) > 0 && json.Unmarshal(prior.RouterConfig, &priorRouting) != nil {
+		return
+	}
+	if priorRouting == nil {
+		priorRouting = map[string]any{}
+	}
+	if priorRouting["rules"] == nil && len(keptRules) == 0 {
+		delete(desiredRouting, "rules")
+	}
+	rawDesired, err1 := json.Marshal(desiredRouting)
+	rawPrior, err2 := json.Marshal(priorRouting)
+	if err1 != nil || err2 != nil || !bytes.Equal(rawDesired, rawPrior) {
+		return
+	}
+	if !egressOutboundsMatchPrior(retained.OutboundConfigs, prior.OutboundConfigs, blackholeTag) {
+		return
+	}
+	retained.RouterConfig = prior.RouterConfig
+	retained.OutboundConfigs = prior.OutboundConfigs
+}
+
+func egressOutboundsMatchPrior(desiredRaw, priorRaw json_util.RawMessage, blackholeTag string) bool {
+	if bytes.Equal(desiredRaw, priorRaw) {
+		return true
+	}
+	var desiredOut, priorOut []map[string]any
+	if len(desiredRaw) > 0 && json.Unmarshal(desiredRaw, &desiredOut) != nil {
+		return false
+	}
+	if len(priorRaw) > 0 && json.Unmarshal(priorRaw, &priorOut) != nil {
+		return false
+	}
+	priorHasBlackhole := false
+	for _, o := range priorOut {
+		if p, _ := o["protocol"].(string); strings.EqualFold(p, "blackhole") {
+			if t, _ := o["tag"].(string); t != "" {
+				priorHasBlackhole = true
+				break
+			}
+		}
+	}
+	if !priorHasBlackhole && len(desiredOut) == len(priorOut)+1 {
+		last := desiredOut[len(desiredOut)-1]
+		p, _ := last["protocol"].(string)
+		t, _ := last["tag"].(string)
+		if len(last) == 2 && strings.EqualFold(p, "blackhole") && t == blackholeTag {
+			desiredOut = desiredOut[:len(desiredOut)-1]
+		}
+	}
+	if len(desiredOut) != len(priorOut) {
+		return false
+	}
+	for i, o := range desiredOut {
+		if p, _ := o["protocol"].(string); !strings.EqualFold(p, "freedom") {
+			continue
+		}
+		ds, _ := o["settings"].(map[string]any)
+		dRules, _ := ds["finalRules"].([]any)
+		ps, _ := priorOut[i]["settings"].(map[string]any)
+		pRules, _ := ps["finalRules"].([]any)
+		for len(dRules) > len(pRules) {
+			head, _ := dRules[0].(map[string]any)
+			act, _ := head["action"].(string)
+			delay, hasDelay := head["blockDelay"].(float64)
+			if !strings.EqualFold(act, "block") || !hasDelay || delay != 0 {
+				break
+			}
+			dRules = dRules[1:]
+		}
+		if ds != nil {
+			if len(dRules) == 0 && ps["finalRules"] == nil {
+				delete(ds, "finalRules")
+				if len(ds) == 0 && priorOut[i]["settings"] == nil {
+					delete(o, "settings")
+				}
+			} else {
+				ds["finalRules"] = dRules
+			}
+		}
+	}
+	dNorm, err1 := json.Marshal(desiredOut)
+	pNorm, err2 := json.Marshal(priorOut)
+	return err1 == nil && err2 == nil && bytes.Equal(dNorm, pNorm)
 }

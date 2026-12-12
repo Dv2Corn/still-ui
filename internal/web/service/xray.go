@@ -2249,6 +2249,7 @@ func retainsPriorXrayConfig(desired, prior *xray.Config) bool {
 			retained.InboundConfigs = append(retained.InboundConfigs, ib)
 		}
 	}
+	projectEgressFilterToPrior(&retained, prior, tags)
 	if !retained.Equals(prior) {
 		return false
 	}

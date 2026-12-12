@@ -679,8 +679,8 @@ func TestNodeMergeLegacyMixedClientsKeyDegradedAndRepeatedNullLifecycle(t *testi
 			t.Fatal(err)
 		}
 
-		// Lowercase clients is nonempty while trailing Clients is empty -> typed parse sees 0 clients (degraded).
-		degraded := snapshotWithClients(t, "mixed-ib", `{"clients":[{"email":"keep@x","id":"u1","enable":true}],"Clients":[]}`,
+		// Empty canonical clients alongside folded Clients drops the folded key and triggers degraded guard.
+		degraded := snapshotWithClients(t, "mixed-ib", `{"clients":[],"Clients":[{"email":"keep@x","id":"u1","enable":true}]}`,
 			xray.ClientTraffic{Email: "keep@x", Up: 120, Enable: true})
 		if _, err := svc.SetRemoteTraffic(node.Id, degraded, false, false); err != nil {
 			t.Fatal(err)
