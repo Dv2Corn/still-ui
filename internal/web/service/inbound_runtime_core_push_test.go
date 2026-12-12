@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -80,11 +81,13 @@ func TestUpdateInboundPushDropsFlowTheNewStreamCannotCarry(t *testing.T) {
 	local := &corePushRecorder{}
 	useTestRuntimeManager(t).SetLocalRuntimeOverride(local)
 
+	cert, key := writeTestCertificate(t)
+	tlsSettings := fmt.Sprintf(`"tlsSettings":{"certificates":[{"certificateFile":%q,"keyFile":%q}]}`, cert, key)
 	stored := seedCorePushInbound(t, "flow-push", 50091,
-		`{"network":"tcp","security":"tls","tlsSettings":{}}`, corePushVisionClient("flow-push-v"))
+		`{"network":"tcp","security":"tls",`+tlsSettings+`}`, corePushVisionClient("flow-push-v"))
 
 	edited := *stored
-	edited.StreamSettings = `{"network":"ws","security":"tls","tlsSettings":{},"wsSettings":{"path":"/ws"}}`
+	edited.StreamSettings = `{"network":"ws","security":"tls",` + tlsSettings + `,"wsSettings":{"path":"/ws"}}`
 	_, needRestart, err := (&InboundService{}).UpdateInbound(&edited)
 	if err != nil {
 		t.Fatalf("UpdateInbound: %v", err)

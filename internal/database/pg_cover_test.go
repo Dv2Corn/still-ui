@@ -178,7 +178,9 @@ func TestMigrateDataAndExport_Postgres(t *testing.T) {
 func TestInitDBOnPostgresResyncsSequences(t *testing.T) {
 	usePostgres(t)
 	mustExec(t, `INSERT INTO inbounds (id, port, tag, protocol, settings, stream_settings, sniffing) VALUES (100, 42101, 'pg-100', 'vless', '{}', '{}', '{}')`)
-	resyncPostgresSequences(db, []any{&model.Inbound{}, &model.ClientInbound{}})
+	if err := resyncPostgresSequences(db, []any{&model.Inbound{}, &model.ClientInbound{}}); err != nil {
+		t.Fatalf("resync: %v", err)
+	}
 	ib := model.Inbound{Port: 42102, Tag: "pg-next", Protocol: model.VLESS, Settings: "{}", StreamSettings: "{}", Sniffing: "{}"}
 	if err := db.Create(&ib).Error; err != nil || ib.Id != 101 {
 		t.Fatalf("next id = %d, err = %v; want 101", ib.Id, err)

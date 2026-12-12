@@ -1,18 +1,24 @@
 package controller
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net"
+	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/amneziawgkern"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/json_util"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/wirecodec"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/session"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/snapshotdiag"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/websocket"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 
@@ -78,16 +84,40 @@ func (a *InboundController) inboundServiceFor(c *gin.Context) *service.InboundSe
 	return &svc
 }
 
+func writeInboundConfigFailure(c *gin.Context, fromNode bool, err error) {
+	if !fromNode {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	reason := wirecodec.InboundConfigReason(err)
+	c.JSON(http.StatusOK, gin.H{"success": false, "msg": reason.Error(), "obj": nil, "code": reason})
+}
+
+func bindInboundConfig(c *gin.Context, inbound *model.Inbound, fromNode bool) bool {
+	if !fromNode {
+		return middleware.BindAndValidateInto(c, inbound)
+	}
+	if err := middleware.BindAndValidateRequest(c, inbound); err != nil {
+		writeInboundConfigFailure(c, true, wirecodec.InboundValidationFailed)
+		return false
+	}
+	return true
+}
+
 // initRouter initializes the routes for inbound-related operations.
 func (a *InboundController) initRouter(g *gin.RouterGroup) {
+	a.registerMoveRoutes(g)
 	g.GET("/list", a.getInbounds)
 	g.GET("/trafficSnapshot", a.getTrafficSnapshot)
 	g.GET("/list/slim", a.getInboundsSlim)
+	g.GET("/summary", a.getInboundSummaries)
 	g.GET("/options", a.getInboundOptions)
 	g.GET("/catalog", a.getInboundCatalog)
 	g.GET("/allLinks", a.getAllInboundLinks)
 	g.GET("/get/:id", a.getInbound)
 	g.GET("/:id/info", a.getInboundInfo)
+	g.GET("/:id/clients", a.getInboundBadgeClients)
+	g.POST("/:id/guardedRemark", a.reconcileInboundRemark)
 	g.GET(inboundPeerExportRoute, a.exportInboundPeers)
 	g.GET("/:id/fallbacks", a.getFallbacks)
 	g.GET("/amneziawgKernelReadiness", a.getAmneziaWGKernelReadiness)
@@ -104,6 +134,33 @@ func (a *InboundController) initRouter(g *gin.RouterGroup) {
 	g.POST("/import", a.importInbound)
 	g.POST("/:id/fallbacks", a.setFallbacks)
 	g.POST("/pushClientTraffics", a.pushClientTraffics)
+}
+
+func (a *InboundController) reconcileInboundRemark(c *gin.Context) {
+	if c.GetHeader(wirecodec.MasterPushHeader) != "1" {
+		c.AbortWithStatus(http.StatusForbidden)
+		return
+	}
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		c.AbortWithStatus(http.StatusBadRequest)
+		return
+	}
+	var form struct {
+		Tag    string   `form:"tag" binding:"required"`
+		Remark string   `form:"remark"`
+		Emails []string `form:"deleteFenceEmail"`
+	}
+	if err := c.ShouldBind(&form); err != nil || len(form.Emails) == 0 || len(form.Emails) > wirecodec.MaxDeleteFenceEmails {
+		c.AbortWithStatus(http.StatusBadRequest)
+		return
+	}
+	err = a.inboundService.ReconcileInboundRemark(session.GetLoginUser(c).Id, id, form.Tag, form.Remark, form.Emails)
+	if errors.Is(err, service.ErrInboundDeleteFence) {
+		jsonMsgObj(c, I18nWeb(c, "somethingWentWrong"), gin.H{"deleteFenceBlocked": true}, err)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.inboundUpdateSuccess"), err)
 }
 
 // getInbounds retrieves the list of inbounds for the logged-in user.
@@ -127,6 +184,17 @@ func (a *InboundController) getInboundsSlim(c *gin.Context) {
 		return
 	}
 	jsonObj(c, inbounds, nil)
+}
+
+func (a *InboundController) getInboundSummaries(c *gin.Context) {
+	user := session.GetLoginUser(c)
+	if user == nil {
+		c.AbortWithStatus(http.StatusUnauthorized)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	rows, err := a.inboundService.GetInboundSummaries(c.Request.Context(), user.Id)
+	jsonObj(c, rows, err)
 }
 
 // getAllInboundLinks returns every inbound's share links across all clients,
@@ -187,8 +255,9 @@ func (a *InboundController) getInbound(c *gin.Context) {
 
 // addInbound creates a new inbound configuration.
 func (a *InboundController) addInbound(c *gin.Context) {
-	inbound, ok := middleware.BindAndValidate[model.Inbound](c)
-	if !ok {
+	svc := a.inboundServiceFor(c)
+	inbound := &model.Inbound{}
+	if !bindInboundConfig(c, inbound, svc.FromNodeSync) {
 		return
 	}
 	user := session.GetLoginUser(c)
@@ -201,9 +270,9 @@ func (a *InboundController) addInbound(c *gin.Context) {
 		inbound.NodeID = nil
 	}
 
-	inbound, needRestart, err := a.inboundServiceFor(c).AddInbound(inbound)
+	inbound, needRestart, err := svc.AddInbound(inbound)
 	if err != nil {
-		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		writeInboundConfigFailure(c, svc.FromNodeSync, err)
 		return
 	}
 	jsonMsgObj(c, I18nWeb(c, "pages.inbounds.toasts.inboundCreateSuccess"), inbound, nil)
@@ -263,15 +332,20 @@ func (a *InboundController) bulkDelInbounds(c *gin.Context) {
 
 // updateInbound updates an existing inbound configuration.
 func (a *InboundController) updateInbound(c *gin.Context) {
+	svc := a.inboundServiceFor(c)
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
+		if svc.FromNodeSync {
+			writeInboundConfigFailure(c, true, wirecodec.InboundValidationFailed)
+			return
+		}
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.inboundUpdateSuccess"), err)
 		return
 	}
 	inbound := &model.Inbound{
 		Id: id,
 	}
-	if !middleware.BindAndValidateInto(c, inbound) {
+	if !bindInboundConfig(c, inbound, svc.FromNodeSync) {
 		return
 	}
 	// Same NodeID=0 → nil normalisation as addInbound. UpdateInbound
@@ -281,9 +355,9 @@ func (a *InboundController) updateInbound(c *gin.Context) {
 	if inbound.NodeID != nil && *inbound.NodeID == 0 {
 		inbound.NodeID = nil
 	}
-	inbound, needRestart, err := a.inboundServiceFor(c).UpdateInbound(inbound)
+	inbound, needRestart, err := svc.UpdateInbound(inbound)
 	if err != nil {
-		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		writeInboundConfigFailure(c, svc.FromNodeSync, err)
 		return
 	}
 	jsonMsgObj(c, I18nWeb(c, "pages.inbounds.toasts.inboundUpdateSuccess"), inbound, nil)
@@ -550,16 +624,91 @@ func (a *InboundController) setFallbacks(c *gin.Context) {
 }
 
 func (a *InboundController) getTrafficSnapshot(c *gin.Context) {
+	traceparent := c.GetHeader(snapshotdiag.Header)
+	ctx, diagnostic := snapshotdiag.BeginServer(c.Request.Context(), traceparent)
+	if diagnostic != nil {
+		c.Header(snapshotdiag.Header, traceparent)
+	}
 	user := session.GetLoginUser(c)
-	snapshot, err := a.inboundService.GetNodeTrafficSnapshot(c.Request.Context(), user.Id, c.Query("revision"))
+	snapshot, err := a.inboundService.GetNodeTrafficSnapshot(ctx, user.Id, c.Query("revision"), c.Query("structureRevision"), c.Query("omitLastOnline") == "1")
 	if err != nil {
+		if diagnostic != nil {
+			logSnapshotResponse(diagnostic, "build", snapshotServerOutcome(ctx, "database"), false, false, nil, 0)
+		}
 		jsonObj(c, nil, err)
 		return
+	}
+	var onlineStarted time.Time
+	if diagnostic != nil {
+		onlineStarted = time.Now()
 	}
 	snapshot.OnlineTree = a.inboundService.GetOnlineClientsByGuid()
 	if len(snapshot.OnlineTree) == 0 {
 		snapshot.OnlineEmails = a.inboundService.GetOnlineClients()
 	}
 	snapshot.ActiveInboundTree = a.inboundService.GetActiveInboundsByGuid()
+	if diagnostic == nil {
+		jsonObj(c, snapshot, nil)
+		return
+	}
+	diagnostic.Online = snapshotdiag.Measure(time.Since(onlineStarted))
+	writer := &snapshotResponseWriter{ResponseWriter: c.Writer}
+	c.Writer = writer
+	defer func() { c.Writer = writer.ResponseWriter }()
+	builtAt, errorCount := time.Now(), len(c.Errors)
 	jsonObj(c, snapshot, nil)
+	result := "success"
+	if writer.failed {
+		result = "write_error"
+	} else if len(c.Errors) > errorCount {
+		result = "encode_error"
+	}
+	logSnapshotResponse(diagnostic, "response", snapshotServerOutcome(ctx, result), snapshot.Structure != nil,
+		writer.Header().Get("Content-Encoding") == "gzip", writer, snapshotdiag.Measure(time.Since(builtAt)-writer.write))
+}
+
+type snapshotResponseWriter struct {
+	gin.ResponseWriter
+	write           time.Duration
+	inputBytes      int
+	written, failed bool
+}
+
+func (w *snapshotResponseWriter) Write(data []byte) (int, error) {
+	started := time.Now()
+	n, err := w.ResponseWriter.Write(data)
+	w.write += time.Since(started)
+	w.inputBytes += len(data)
+	w.written = true
+	w.failed = w.failed || err != nil || n != len(data)
+	return n, err
+}
+
+func snapshotServerOutcome(ctx context.Context, result string) string {
+	switch ctx.Err() {
+	case context.Canceled:
+		return "canceled"
+	case context.DeadlineExceeded:
+		return "deadline"
+	default:
+		return result
+	}
+}
+
+// SQL materialization includes non-hash builder work. Encoding excludes
+// response writes. The write phase includes streaming gzip when enabled,
+// without measuring the middleware's final flush or kernel transfer.
+func logSnapshotResponse(a *snapshotdiag.ServerAttempt, phase, result string, full, gzip bool, writer *snapshotResponseWriter, encode snapshotdiag.Duration) {
+	var write snapshotdiag.Duration
+	inputBytes := "missing"
+	if writer != nil && writer.written {
+		write = snapshotdiag.Measure(writer.write)
+		inputBytes = snapshotdiag.Count(writer.inputBytes, true)
+	}
+	log := logger.Debugf
+	if result != "success" {
+		log = logger.Warningf
+	}
+	log("serve node snapshot phases: trace=%s phase=%s result=%s full=%t gzip=%t json_write_input_bytes=%s sql_acquire_ms=%s sql_materialize_ms=%s revision_hash_ms=%s sql_finish_ms=%s online_tree_ms=%s encode_ms=%s compress_write_ms=%s",
+		a.ID, phase, result, full, gzip, inputBytes, a.Acquire, a.Query, a.Hash, a.Finish, a.Online, encode, write)
 }
