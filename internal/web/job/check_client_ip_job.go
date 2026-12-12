@@ -781,6 +781,7 @@ func (j *CheckClientIpJob) recordBannedSeen(email string, banned, published []mo
 func (j *CheckClientIpJob) disconnectClientTemporarily(inbound *model.Inbound, clientEmail string, clients []model.Client) {
 	var xrayAPI xray.XrayAPI
 	apiPort := j.resolveXrayAPIPort()
+	process := service.XrayCredentialEndpoint(apiPort)
 
 	err := xrayAPI.Init(apiPort)
 	if err != nil {

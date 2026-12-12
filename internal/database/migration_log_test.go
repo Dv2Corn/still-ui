@@ -56,6 +56,7 @@ func TestMigrationsLogExactCounts(t *testing.T) {
 			}
 		}, pruneOrphanedHosts, "Pruned 2 orphaned hosts row(s)", "Pruned"},
 		{"orphaned client_inbounds", func(t *testing.T) {
+			mustExec(t, "DROP TRIGGER IF EXISTS client_inbounds_owner_insert")
 			mustExec(t, "INSERT INTO client_inbounds (client_id, inbound_id) VALUES (1, 999), (2, 998)")
 		}, pruneOrphanedClientInbounds, "Pruned 2 orphaned client_inbounds row(s)", "Pruned"},
 		{"legacy socks", func(t *testing.T) {
