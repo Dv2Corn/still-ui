@@ -71,10 +71,11 @@ func configTransports(ib *xray.InboundConfig) (transportBits, bool) {
 		return 0, false
 	}
 	// A node's certificate files are not on the master and choose no socket; raw keeps them for the checks.
-	built, err := xray.BuildInbound(raw, func(detour *conf.InboundDetourConfig) {
+	built, err := xray.BuildInbound(raw, func(detour *conf.InboundDetourConfig) error {
 		if detour.StreamSetting != nil && detour.StreamSetting.TLSSettings != nil {
 			detour.StreamSetting.TLSSettings.Certs = nil
 		}
+		return nil
 	})
 	if err != nil {
 		return 0, false

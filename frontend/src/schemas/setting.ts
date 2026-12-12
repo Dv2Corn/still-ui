@@ -21,6 +21,8 @@ export type SubProbeOrder = z.infer<typeof SubProbeOrderSchema>;
 
 export const SubHwidNoIdPolicySchema = z.enum(['shared', 'allow', 'refuse']);
 export type SubHwidNoIdPolicy = z.infer<typeof SubHwidNoIdPolicySchema>;
+export const InboundListOrderSchema = z.enum(['id', 'remark', 'port', 'protocol', 'subSortIndex']);
+export type InboundListOrder = z.infer<typeof InboundListOrderSchema>;
 
 export const WechatModeSchema = z.enum(['wecom', 'webhook']);
 export type WechatMode = z.infer<typeof WechatModeSchema>;
@@ -55,6 +57,7 @@ export const AllSettingFieldsSchema = z
     subProbeOrder: SubProbeOrderSchema.optional(),
     subProbeMinAgents: z.number().int().min(0).max(10).optional(),
     subProbeStaleMinutes: z.number().int().min(5).max(1440).optional(),
+    inboundListOrder: InboundListOrderSchema.optional(),
     subCalendarExpireInclusive: z.boolean().optional(),
     subExpiredTemplate: z.string().optional(),
     subTrafficDepletedTemplate: z.string().optional(),

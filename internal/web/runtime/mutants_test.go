@@ -95,8 +95,8 @@ func TestLocalUpdateInboundKeepsPlainXrayOnTheXrayPath(t *testing.T) {
 	var restarts, reconciles int
 	local := NewLocal(LocalDeps{APIPort: func() int { return 0 }, SetNeedRestart: func() { restarts++ }, RequestReconcile: func() { reconciles++ }})
 	err := local.UpdateInbound(context.Background(),
-		&model.Inbound{Id: 1, Tag: "a", Protocol: model.VLESS, Enable: true, Settings: "{}"},
-		&model.Inbound{Id: 1, Tag: "a", Protocol: model.VLESS, Enable: true, Settings: "{}"})
+		&model.Inbound{Id: 1, Tag: "a", Protocol: model.VLESS, Enable: true, Settings: `{"clients":[],"decryption":"none"}`},
+		&model.Inbound{Id: 1, Tag: "a", Protocol: model.VLESS, Enable: true, Settings: `{"clients":[],"decryption":"none"}`})
 	if err == nil || err.Error() != "local xray is not running" {
 		t.Fatalf("vless update error = %v, want the xray API path (local xray is not running)", err)
 	}
@@ -122,7 +122,7 @@ func TestLocalUpdateTuicToXrayAddsTheXrayInbound(t *testing.T) {
 	local := NewLocal(LocalDeps{APIPort: func() int { return 0 }, RequestReconcile: func() {}})
 	err := local.UpdateInbound(context.Background(),
 		&model.Inbound{Id: 2, Tag: "t", Protocol: model.TUIC, Enable: true, Settings: "{}"},
-		&model.Inbound{Id: 2, Tag: "t", Protocol: model.VLESS, Enable: true, Settings: "{}"})
+		&model.Inbound{Id: 2, Tag: "t", Protocol: model.VLESS, Enable: true, Settings: `{"clients":[],"decryption":"none"}`})
 	if err == nil || err.Error() != "local xray is not running" {
 		t.Fatalf("tuic -> vless error = %v, want the xray API path (local xray is not running)", err)
 	}

@@ -17,7 +17,7 @@ import type { XHttpStreamSettings } from '@/schemas/protocols/stream/xhttp';
 import { resolveXmuxExclusivity } from './stream-wire-normalize';
 import { parseGeckoPacketSize } from '@/lib/xray/forms/transport/FinalMaskForm';
 import { UTLS_FINGERPRINT } from '@/schemas/primitives';
-import { hasWgQuickHook, joinConfLines } from './conf-lines';
+import { hasWgQuickHook, joinConfLines, peerAllowedIPsLine } from './conf-lines';
 import { getHeaderValue } from './headers';
 import { canEnableTlsFlow } from './protocol-capabilities';
 import { deriveSpiderX } from './spider-x';
@@ -273,6 +273,7 @@ export interface GenVmessLinkInput {
   forceTls?: ForceTls;
   remark?: string;
   clientId: string;
+  clientKey?: string;
   security?: VmessSecurity;
   externalProxy?: ExternalProxyEntry | null;
 }
@@ -288,6 +289,7 @@ export function genVmessLink(input: GenVmessLinkInput): string {
     forceTls = 'same',
     remark = '',
     clientId,
+    clientKey = clientId,
     security,
     externalProxy = null,
   } = input;
@@ -369,6 +371,10 @@ export function genVmessLink(input: GenVmessLinkInput): string {
     if (tlsSettings.cipherSuites && tlsSettings.cipherSuites.length > 0) {
       obj.cs = tlsSettings.cipherSuites;
     }
+  } else if (tls === 'reality' && stream.security === 'reality') {
+    const params = new URLSearchParams();
+    writeRealityParams(stream, params, clientKey);
+    for (const [key, value] of params) obj[key] = value;
   }
 
   applyExternalProxyTLSObj(externalProxy, obj, tls);
@@ -646,7 +652,7 @@ function writeTlsParams(
   }
 }
 
-// Reality query-string writer shared by VLESS and Trojan. Preserves the
+// Reality field writer shared by VMess, VLESS and Trojan. Preserves the
 // legacy SNI-omission quirk (see genVlessLink for the full story).
 function writeRealityParams(
   stream: NonNullable<Inbound['streamSettings']>,
@@ -1133,7 +1139,13 @@ export function genWireguardConfig(input: GenWireguardLinkInput): string {
   if (typeof settings.mtu === 'number' && settings.mtu > 0) {
     lines.push(`MTU = ${settings.mtu}`);
   }
-  lines.push('', `# ${remark}`, '[Peer]', `PublicKey = ${pubKey}`, 'AllowedIPs = 0.0.0.0/0, ::/0');
+  lines.push(
+    '',
+    `# ${remark}`,
+    '[Peer]',
+    `PublicKey = ${pubKey}`,
+    peerAllowedIPsLine(settings.clientAllowedIPs),
+  );
   lines.push(`Endpoint = ${address}:${port}`);
   if (peer.preSharedKey && peer.preSharedKey.length > 0) {
     lines.push(`PresharedKey = ${peer.preSharedKey}`);
@@ -1156,8 +1168,6 @@ export interface GenAmneziaWGLinkInput {
   // Backend-computed "local sites direct" list (InboundOption.awgAllowedIPs); the browser has no geoip.dat.
   allowedIPs?: string;
 }
-
-const FULL_TUNNEL_ALLOWED_IPS = '0.0.0.0/0, ::/0';
 
 function amneziaWGHLine(key: string, value: string | undefined, fallback: string): string {
   return `${key} = ${typeof value === 'string' && value.trim() !== '' ? value : fallback}`;
@@ -1241,7 +1251,7 @@ export function genAmneziaWGConfig(input: GenAmneziaWGLinkInput): string {
     lines.push(`PresharedKey = ${client.preSharedKey}`);
   }
   lines.push(
-    `AllowedIPs = ${allowedIPs || FULL_TUNNEL_ALLOWED_IPS}`,
+    peerAllowedIPsLine(server.clientAllowedIPs?.trim() || allowedIPs),
     `Endpoint = ${address}:${port}`,
   );
   if (typeof client.keepAlive === 'string') {
@@ -1598,6 +1608,7 @@ export function genLink(input: GenLinkInput): string {
         forceTls,
         remark,
         clientId: client.id ?? '',
+        clientKey: clientSubKey(client),
         security: client.security,
         externalProxy,
       });
