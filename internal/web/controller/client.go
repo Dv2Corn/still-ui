@@ -79,6 +79,7 @@ func (a *ClientController) initRouter(g *gin.RouterGroup) {
 	g.POST("/del", a.delete)
 	g.DELETE("/del", a.delete)
 	g.POST("/del/:email", a.delete)
+	g.POST("/retireReplica", a.retireReplica)
 	g.POST("/:email/attach", a.attach)
 	g.POST("/:email/detach", a.detach)
 	g.POST("/:email/externalLinks", a.setExternalLinks)
@@ -91,6 +92,7 @@ func (a *ClientController) initRouter(g *gin.RouterGroup) {
 	g.POST("/import", a.importClients)
 	g.POST("/delOrphans", a.delOrphans)
 	g.POST("/rotationCheck", a.rotationCheck)
+	g.GET("/unattachedAudit", a.unattachedAudit)
 	g.POST("/resetAllTraffics", a.resetAllTraffics)
 	g.POST("/delDepleted", a.delDepleted)
 	g.POST("/bulkAdjust", a.bulkAdjust)
@@ -280,6 +282,11 @@ func (a *ClientController) create(c *gin.Context) {
 		return
 	}
 	clientSvc := a.clientService.TrackNodeApplies()
+	clientSvc.FromNodeSync = isMasterPush(c)
+	clientSvc.MasterGuid = masterPushGuid(c)
+	if !clientSvc.FromNodeSync {
+		clientSvc.WriteOrigin = service.ClientWriteOriginLocalOperator
+	}
 	needRestart, err := clientSvc.CreateWithContext(c.Request.Context(), &a.inboundService, &payload)
 	// Flagged before the error check: a partly-applied create leaves clients
 	// committed on the inbounds that succeeded, and those still need the restart.
@@ -310,6 +317,11 @@ func (a *ClientController) update(c *gin.Context) {
 	}
 	inboundFilter := parseInboundIdsQuery(c.Query("inboundIds"))
 	clientSvc := a.clientService.TrackNodeApplies()
+	clientSvc.FromNodeSync = isMasterPush(c)
+	clientSvc.MasterGuid = masterPushGuid(c)
+	if !clientSvc.FromNodeSync {
+		clientSvc.WriteOrigin = service.ClientWriteOriginLocalOperator
+	}
 	needRestart, err := clientSvc.UpdateByEmailJSON(&a.inboundService, email, body, inboundFilter...)
 	// Flagged before the error check: a partly-applied edit leaves the change
 	// committed on the inbounds that succeeded, and those still need the restart.
@@ -406,6 +418,79 @@ func (a *ClientController) delete(c *gin.Context) {
 	jsonMsgObj(c, I18nWeb(c, "pages.inbounds.toasts.inboundClientDeleteSuccess"), response, nil)
 }
 
+func (a *ClientController) retireReplica(c *gin.Context) {
+	if !isMasterPush(c) {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), errors.New("conditional replica retirement requires a node push"))
+		return
+	}
+	var req runtime.RetireReplicaRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	if headerGuid := masterPushGuid(c); headerGuid != "" && req.MasterGuid != "" && headerGuid != req.MasterGuid {
+		jsonMsgObj(c, I18nWeb(c, "somethingWentWrong"), gin.H{
+			"retireOutcome":  "conflict",
+			"retireConflict": string(runtime.ReplicaConflictMasterRequired),
+		}, nil)
+		return
+	}
+	if req.MasterGuid == "" {
+		req.MasterGuid = masterPushGuid(c)
+	}
+	downstreamPending, err := a.clientService.RetireManagedReplica(c.Request.Context(), req)
+	var conflict runtime.ReplicaRetireConflict
+	if errors.As(err, &conflict) {
+		jsonMsgObj(c, I18nWeb(c, "pages.inbounds.toasts.inboundClientDeleteSuccess"), gin.H{
+			"retireOutcome":  "conflict",
+			"retireConflict": string(conflict),
+		}, nil)
+		return
+	}
+	var pendingReason runtime.DeletePendingReason
+	if err == nil || service.IsClientAlreadyAbsent(err) || errors.As(err, &pendingReason) {
+		if err == nil {
+			notifyClientsChanged()
+		}
+		outcome := "pending"
+		reason := ""
+		conflictCode := ""
+		if pendingReason != "" {
+			reason = string(pendingReason)
+		} else if downstreamPending {
+			reason = string(runtime.DeleteChildPending)
+		} else {
+			verified, verifyErr := a.xrayService.VerifyNodeReplicaRetirement(c.Request.Context(), req.Email)
+			if verifyErr == nil && verified {
+				outcome = "applied"
+				if service.IsClientAlreadyAbsent(err) {
+					outcome = "verified_absent"
+				}
+			} else if errors.As(verifyErr, &conflict) {
+				outcome = "conflict"
+				conflictCode = string(conflict)
+			} else {
+				r := runtime.DeleteInventoryUnavailable
+				_ = errors.As(verifyErr, &r)
+				reason = string(r)
+			}
+		}
+		resp := gin.H{
+			"retireOutcome": outcome,
+			"nodePending":   outcome == "pending",
+		}
+		if reason != "" {
+			resp["retirePendingReason"] = reason
+		}
+		if conflictCode != "" {
+			resp["retireConflict"] = conflictCode
+		}
+		jsonMsgObj(c, I18nWeb(c, "pages.inbounds.toasts.inboundClientDeleteSuccess"), resp, nil)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+}
+
 type attachDetachBody struct {
 	InboundIds []int `json:"inboundIds"`
 }
@@ -422,6 +507,11 @@ func (a *ClientController) attach(c *gin.Context) {
 		return
 	}
 	clientSvc := a.clientService.TrackNodeApplies()
+	clientSvc.FromNodeSync = isMasterPush(c)
+	clientSvc.MasterGuid = masterPushGuid(c)
+	if !clientSvc.FromNodeSync {
+		clientSvc.WriteOrigin = service.ClientWriteOriginLocalOperator
+	}
 	needRestart, err := clientSvc.AttachByEmail(&a.inboundService, email, body.InboundIds)
 	if needRestart {
 		a.xrayService.SetToNeedRestart()
@@ -563,6 +653,9 @@ func (a *ClientController) bulkAttach(c *gin.Context) {
 		return
 	}
 	clientSvc := a.clientService.TrackNodeApplies()
+	if !isMasterPush(c) {
+		clientSvc.WriteOrigin = service.ClientWriteOriginLocalOperator
+	}
 	result, needRestart, err := clientSvc.BulkAttach(&a.inboundService, req.Emails, req.InboundIds)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -630,9 +723,11 @@ func (a *ClientController) bulkDelete(c *gin.Context) {
 	} else {
 		result, needRestart, err = clientSvc.BulkDeleteGroup(&a.inboundService, scope, req.KeepTraffic)
 	}
-	if err != nil {
-		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
-		return
+	if needRestart {
+		a.xrayService.SetToNeedRestart()
+	}
+	if err == nil || result.CommittedDetach || needRestart {
+		notifyClientsChanged()
 	}
 	if req.Group != "" && len(result.Skipped) > 0 {
 		result.SkippedCount = len(result.Skipped)
@@ -641,11 +736,11 @@ func (a *ClientController) bulkDelete(c *gin.Context) {
 	if report := clientSvc.NodeApplyResponse(); report != nil {
 		result.ClientNodeApplyResponse = *report
 	}
-	jsonObj(c, result, nil)
-	if needRestart {
-		a.xrayService.SetToNeedRestart()
+	if err != nil {
+		jsonMsgObj(c, I18nWeb(c, "somethingWentWrong"), result, err)
+		return
 	}
-	notifyClientsChanged()
+	jsonObj(c, result, nil)
 }
 
 type bulkEnableRequest struct {
@@ -667,6 +762,9 @@ func (a *ClientController) bulkSetEnable(c *gin.Context, enable bool) {
 		return
 	}
 	clientSvc := a.clientService.TrackNodeApplies()
+	if !isMasterPush(c) {
+		clientSvc.WriteOrigin = service.ClientWriteOriginLocalOperator
+	}
 	result, needRestart, err := clientSvc.BulkSetEnable(&a.inboundService, req.Emails, enable)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -689,6 +787,9 @@ func (a *ClientController) bulkCreate(c *gin.Context) {
 		return
 	}
 	clientSvc := a.clientService.TrackNodeApplies()
+	if !isMasterPush(c) {
+		clientSvc.WriteOrigin = service.ClientWriteOriginLocalOperator
+	}
 	result, needRestart, err := clientSvc.BulkCreate(&a.inboundService, payloads)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -764,13 +865,33 @@ func (a *ClientController) importClients(c *gin.Context) {
 }
 
 func (a *ClientController) delOrphans(c *gin.Context) {
-	deleted, err := a.clientService.DeleteOrphans()
+	deleted, err := a.clientService.DeleteOrphansContext(c.Request.Context())
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
 	jsonObj(c, gin.H{"deleted": deleted}, nil)
-	notifyClientsChanged()
+	if deleted != 0 {
+		notifyClientsChanged()
+	}
+}
+
+func (a *ClientController) unattachedAudit(c *gin.Context) {
+	var params service.UnattachedClientAuditParams
+	if err := c.ShouldBindQuery(&params); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
+		return
+	}
+	if _, explicit := c.GetQuery("includeSummary"); !explicit {
+		params.IncludeSummary = params.AfterID == 0
+	}
+	report, err := a.clientService.AuditUnattachedClients(c.Request.Context(), params)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	jsonObj(c, report, nil)
 }
 
 func (a *ClientController) rotationCheck(c *gin.Context) {

@@ -39,9 +39,7 @@ export const withTheme: Decorator = (Story, context) => {
 
 const preview: Preview = {
   decorators: [withTheme],
-  initialGlobals: {
-    theme: 'light',
-  },
+  initialGlobals: { theme: 'light' },
   globalTypes: {
     theme: {
       description: 'Ant Design theme',

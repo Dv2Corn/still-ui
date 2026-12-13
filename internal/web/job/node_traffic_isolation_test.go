@@ -40,6 +40,7 @@ func TestNodeTrafficSyncAllowsHealthyNextTickDuringSlowReconcile(t *testing.T) {
 	release := make(chan struct{})
 	var once sync.Once
 	unblock := func() { once.Do(func() { close(release) }) }
+	reconcileRequests := make(chan struct{}, 8)
 	slowRequests := make(chan struct{}, 8)
 	fastRequests := make(chan struct{}, 8)
 	var slowReconciles atomic.Int32
@@ -49,7 +50,7 @@ func TestNodeTrafficSyncAllowsHealthyNextTickDuringSlowReconcile(t *testing.T) {
 			switch {
 			case slow && strings.HasSuffix(r.URL.Path, "/inbounds/catalog"):
 				slowReconciles.Add(1)
-				slowRequests <- struct{}{}
+				reconcileRequests <- struct{}{}
 				<-release
 			case slow && strings.HasSuffix(r.URL.Path, "/inbounds/list"):
 				slowRequests <- struct{}{}
@@ -92,7 +93,7 @@ func TestNodeTrafficSyncAllowsHealthyNextTickDuringSlowReconcile(t *testing.T) {
 			t.Fatalf("%s did not start", which)
 		}
 	}
-	wait(slowRequests, "blocked reconcile")
+	wait(reconcileRequests, "blocked reconcile")
 	wait(fastRequests, "first healthy snapshot")
 
 	deadline := time.After(2 * time.Second)

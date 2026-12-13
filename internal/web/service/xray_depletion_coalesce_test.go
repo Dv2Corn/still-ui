@@ -724,7 +724,8 @@ func TestDepletionCutoffAfterCommittedAddLostReply(t *testing.T) {
 			if previous.HasServedInactiveEmail(nil, []string{email}) {
 				t.Fatal("test client must not be in the initial roster")
 			}
-			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			port := previous.GetAPIPort()
+			listener, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: port})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -733,11 +734,8 @@ func TestDepletionCutoffAfterCommittedAddLostReply(t *testing.T) {
 			command.RegisterHandlerServiceServer(core, handler)
 			go func() { _ = core.Serve(listener) }()
 			t.Cleanup(core.Stop)
-			port := listener.Addr().(*net.TCPAddr).Port
 			svc := &XrayService{}
-			deps := svc.LocalRuntimeDeps()
-			deps.APIPort = func() int { return port }
-			local := noderuntime.NewLocal(deps)
+			local := noderuntime.NewLocal(svc.LocalRuntimeDeps())
 			user := map[string]any{"email": email, "id": clientID}
 			wantCode := codes.Unavailable
 			switch mode {
@@ -795,6 +793,122 @@ func TestDepletionCutoffAfterCommittedAddLostReply(t *testing.T) {
 			}
 			if err := svc.dropDepletedSessions([]string{email}, true); err != nil || XrayProcess() != replacement {
 				t.Fatalf("replayed verified cutoff replaced the core: %v", err)
+			}
+		})
+	}
+}
+
+func TestTrafficRemovalReconcilesOnlyConfirmedAbsence(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake core is a shell script")
+	}
+	const email = "traffic-absent@test"
+	for _, code := range []codes.Code{codes.Unknown, codes.Unavailable} {
+		t.Run(code.String(), func(t *testing.T) {
+			inbound, process := setupDepletionCoreFixture(t, email)
+			listener, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: process.GetAPIPort()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			core := grpc.NewServer(grpc.UnaryInterceptor(func(_ context.Context, req any, _ *grpc.UnaryServerInfo, _ grpc.UnaryHandler) (any, error) {
+				if _, ok := req.(*command.AlterInboundRequest); !ok {
+					return nil, status.Error(codes.InvalidArgument, "unexpected RPC")
+				}
+				return nil, status.Error(code, "user not found")
+			}))
+			command.RegisterHandlerServiceServer(core, command.UnimplementedHandlerServiceServer{})
+			go func() { _ = core.Serve(listener) }()
+			t.Cleanup(core.Stop)
+			manager := noderuntime.GetManager()
+			noderuntime.SetManager(noderuntime.NewManager((&XrayService{}).LocalRuntimeDeps()))
+			t.Cleanup(func() { noderuntime.SetManager(manager) })
+			original := process.GetConfig()
+			desired := *original
+			desired.InboundConfigs = slices.Clone(original.InboundConfigs)
+			for i := range desired.InboundConfigs {
+				if desired.InboundConfigs[i].Tag == inbound.Tag {
+					desired.InboundConfigs[i].Settings = []byte(`{"clients":[],"decryption":"none"}`)
+				}
+			}
+			batch := &trafficMutationBatch{localPlans: []trafficLocalApplyPlan{{
+				action: trafficRemoveUser, inbound: *inbound, email: email,
+			}}}
+			restart := (&InboundService{}).applyTrafficMutationBatch(batch)
+			lost, _ := process.AuthorizationLoss(&desired, false)
+			ambiguous := code == codes.Unavailable
+			if restart != ambiguous || lost != ambiguous || (process.GetConfig() == original) != ambiguous {
+				t.Fatalf("restart=%t lost=%t snapshot unchanged=%t, ambiguous=%t",
+					restart, lost, process.GetConfig() == original, ambiguous)
+			}
+			if !ambiguous {
+				if lost, _ := process.AuthorizationLoss(process.GetConfig(), true); lost {
+					t.Fatal("confirmed absence left a stale grant on an unchanged snapshot")
+				}
+			}
+			if !process.HasServedInactiveEmail(nil, []string{email}) {
+				t.Fatal("removal must preserve the evidence for a separate session cutoff")
+			}
+		})
+	}
+}
+
+func TestTrafficDisableReconcilesOnlyConfirmedHandlerAbsence(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake core is a shell script")
+	}
+	for _, tc := range []struct {
+		name        string
+		code        codes.Code
+		message     string
+		wantRestart bool
+	}{
+		{"successful removal", codes.OK, "", false},
+		{"confirmed unknown", codes.Unknown, "not enough information for making a decision", false},
+		{"unavailable with absence text", codes.Unavailable, "not enough information for making a decision", true},
+		{"unknown not-found text", codes.Unknown, "handler not found", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inbound, process := setupDepletionCoreFixture(t, "handler-absent@test")
+			listener, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: process.GetAPIPort()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			core := grpc.NewServer(grpc.UnaryInterceptor(func(_ context.Context, req any, _ *grpc.UnaryServerInfo, _ grpc.UnaryHandler) (any, error) {
+				if _, ok := req.(*command.RemoveInboundRequest); !ok {
+					return nil, status.Error(codes.InvalidArgument, "unexpected RPC")
+				}
+				if tc.code == codes.OK {
+					return &command.RemoveInboundResponse{}, nil
+				}
+				return nil, status.Error(tc.code, tc.message)
+			}))
+			command.RegisterHandlerServiceServer(core, command.UnimplementedHandlerServiceServer{})
+			go func() { _ = core.Serve(listener) }()
+			t.Cleanup(core.Stop)
+			manager := noderuntime.GetManager()
+			noderuntime.SetManager(noderuntime.NewManager((&XrayService{}).LocalRuntimeDeps()))
+			t.Cleanup(func() { noderuntime.SetManager(manager) })
+
+			other := liveTestInbound(t)
+			process.PutInbound(other.GenXrayInboundConfig())
+			desired := *process.GetConfig()
+			desired.InboundConfigs = slices.DeleteFunc(slices.Clone(desired.InboundConfigs), func(row xray.InboundConfig) bool {
+				return row.Tag == inbound.Tag
+			})
+			batch := &trafficMutationBatch{localPlans: []trafficLocalApplyPlan{{
+				action: trafficDisableInbound, inbound: *inbound,
+			}}}
+			if restart := (&InboundService{}).applyTrafficMutationBatch(batch); restart != tc.wantRestart {
+				t.Fatalf("restart = %t, want %t for %s %q", restart, tc.wantRestart, tc.code, tc.message)
+			}
+			if got := hasSnapshotInbound(process.GetConfig(), inbound.Tag); got != tc.wantRestart {
+				t.Fatalf("target remains in applied snapshot = %t, want %t", got, tc.wantRestart)
+			}
+			if !hasSnapshotInbound(process.GetConfig(), other.Tag) {
+				t.Fatal("removal changed an unrelated handler")
+			}
+			if lost, _ := process.AuthorizationLoss(&desired, false); lost != tc.wantRestart {
+				t.Fatalf("target still authorized = %t, want %t", lost, tc.wantRestart)
 			}
 		})
 	}

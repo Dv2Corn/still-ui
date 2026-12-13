@@ -158,17 +158,16 @@ func TestLocalInboundCallbacksFollowTheAPIResult(t *testing.T) {
 	ctx := context.Background()
 	ib := &model.Inbound{Id: 7, Tag: "cb", Protocol: model.VLESS, Port: 40300, Enable: true, Settings: `{"clients":[],"decryption":"none"}`, StreamSettings: "{}", Sniffing: "{}"}
 	port := startOKCore(t)
-	applied, removed := 0, ""
+	applied := 0
 	ok := NewLocal(LocalDeps{
 		APIPort:        func() int { return port },
 		InboundApplied: func(*xray.InboundConfig) { applied++ },
-		InboundRemoved: func(tag string) { removed = tag },
 	})
 	if err := ok.AddInbound(ctx, ib); err != nil || applied != 1 {
 		t.Fatalf("AddInbound on a working core: err=%v applied=%d, want nil and 1", err, applied)
 	}
-	if err := ok.DelInbound(ctx, ib); err != nil || removed != "cb" {
-		t.Fatalf("DelInbound on a working core: err=%v removed=%q, want nil and cb", err, removed)
+	if err := ok.DelInbound(ctx, ib); err != nil {
+		t.Fatalf("DelInbound on a working core: err=%v, want nil", err)
 	}
 
 	// Callbacks are optional.
@@ -181,16 +180,15 @@ func TestLocalInboundCallbacksFollowTheAPIResult(t *testing.T) {
 	}
 
 	// No core: an error, and no callback.
-	applied, removed = 0, ""
+	applied = 0
 	down := NewLocal(LocalDeps{
 		APIPort:        func() int { return 0 },
 		InboundApplied: func(*xray.InboundConfig) { applied++ },
-		InboundRemoved: func(tag string) { removed = tag },
 	})
 	if err := down.AddInbound(ctx, ib); err == nil || applied != 0 {
 		t.Fatalf("AddInbound without a core: err=%v applied=%d", err, applied)
 	}
-	if err := down.DelInbound(ctx, ib); err == nil || removed != "" {
-		t.Fatalf("DelInbound without a core: err=%v removed=%q", err, removed)
+	if err := down.DelInbound(ctx, ib); err == nil {
+		t.Fatalf("DelInbound without a core: err=%v", err)
 	}
 }

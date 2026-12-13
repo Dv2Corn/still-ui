@@ -1,6 +1,7 @@
 package service
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
@@ -11,7 +12,7 @@ import (
 func TestFencedNodeUsageBillsAtTheNodeMultiplier(t *testing.T) {
 	for _, revision := range []string{"", "revision"} {
 		t.Run("revision="+revision, func(t *testing.T) {
-			db, node, inbounds := scheduledSharedFixture(t)
+			db, node, inbounds := scheduledSharedFixture(t, filepath.Join(t.TempDir(), "fenced-billing.db"))
 			if err := db.Model(node).Update("traffic_multiplier", 2.0).Error; err != nil {
 				t.Fatal(err)
 			}
