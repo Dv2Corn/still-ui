@@ -939,8 +939,8 @@ func TestNodeMergeStructuralConflictRetryPreservesClaimsAndUsagePostgres(t *test
 		t.Fatalf("shared client mismatch after retry: got=%+v before=%+v", gotShared, beforeShared)
 	}
 	gotOutside := readTraffic(t, db, outsideOnly.Email)
-	if gotOutside.Up != beforeOutside.Up+30 || gotOutside.Down != beforeOutside.Down+40 {
-		t.Fatalf("outside usage-only client mismatch after retry: got=%+v before=%+v", gotOutside, beforeOutside)
+	if gotOutside.Up != beforeOutside.Up || gotOutside.Down != beforeOutside.Down {
+		t.Fatalf("outside master-only client changed after retry: got=%+v before=%+v", gotOutside, beforeOutside)
 	}
 	var links int64
 	if err := db.Table("client_inbounds").Joins("JOIN inbounds ON inbounds.id = client_inbounds.inbound_id").
