@@ -111,8 +111,8 @@ func sshKeys(t *testing.T) (pub string, privPEM []byte) {
 }
 
 func TestParseRecipients(t *testing.T) {
-	id1, _ := age.GenerateX25519Identity()
-	id2, _ := age.GenerateX25519Identity()
+	id1, _ := age.GenerateHybridIdentity()
+	id2, _ := age.GenerateHybridIdentity()
 	sshPub, _ := sshKeys(t)
 
 	if r, err := ParseRecipients("  \n# nothing\n"); err != nil || r != nil {
@@ -201,7 +201,7 @@ func TestEncryptDecryptRoundTrip(t *testing.T) {
 
 func TestDecryptArmored(t *testing.T) {
 	dir := t.TempDir()
-	id, _ := age.GenerateX25519Identity()
+	id, _ := age.GenerateHybridIdentity()
 	var buf bytes.Buffer
 	aw := armor.NewWriter(&buf)
 	w, err := age.Encrypt(aw, id.Recipient())
@@ -228,7 +228,7 @@ func TestDecryptArmored(t *testing.T) {
 }
 
 func TestEncryptBytes(t *testing.T) {
-	id, _ := age.GenerateX25519Identity()
+	id, _ := age.GenerateHybridIdentity()
 	out, err := EncryptBytes([]byte("config"), []age.Recipient{id.Recipient()})
 	if err != nil || !IsEncrypted(out) {
 		t.Fatalf("EncryptBytes: %v", err)

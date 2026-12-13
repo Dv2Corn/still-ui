@@ -17,7 +17,7 @@ import type { XHttpStreamSettings } from '@/schemas/protocols/stream/xhttp';
 import { resolveXmuxExclusivity } from './stream-wire-normalize';
 import { parseGeckoPacketSize } from '@/lib/xray/forms/transport/FinalMaskForm';
 import { UTLS_FINGERPRINT } from '@/schemas/primitives';
-import { hasWgQuickHook, joinConfLines } from './conf-lines';
+import { hasWgQuickHook, joinConfLines, peerAllowedIPsLine } from './conf-lines';
 import { getHeaderValue } from './headers';
 import { canEnableTlsFlow } from './protocol-capabilities';
 import { deriveSpiderX } from './spider-x';
@@ -273,6 +273,7 @@ export interface GenVmessLinkInput {
   forceTls?: ForceTls;
   remark?: string;
   clientId: string;
+  clientKey?: string;
   security?: VmessSecurity;
   externalProxy?: ExternalProxyEntry | null;
 }
@@ -288,6 +289,7 @@ export function genVmessLink(input: GenVmessLinkInput): string {
     forceTls = 'same',
     remark = '',
     clientId,
+    clientKey = clientId,
     security,
     externalProxy = null,
   } = input;
@@ -369,6 +371,10 @@ export function genVmessLink(input: GenVmessLinkInput): string {
     if (tlsSettings.cipherSuites && tlsSettings.cipherSuites.length > 0) {
       obj.cs = tlsSettings.cipherSuites;
     }
+  } else if (tls === 'reality' && stream.security === 'reality') {
+    const params = new URLSearchParams();
+    writeRealityParams(stream, params, clientKey);
+    for (const [key, value] of params) obj[key] = value;
   }
 
   applyExternalProxyTLSObj(externalProxy, obj, tls);
@@ -646,7 +652,7 @@ function writeTlsParams(
   }
 }
 
-// Reality query-string writer shared by VLESS and Trojan. Preserves the
+// Reality field writer shared by VMess, VLESS and Trojan. Preserves the
 // legacy SNI-omission quirk (see genVlessLink for the full story).
 function writeRealityParams(
   stream: NonNullable<Inbound['streamSettings']>,
@@ -1013,6 +1019,58 @@ export function genTuicLink(input: GenTuicLinkInput): string {
   return url.toString();
 }
 
+export interface GenMasqueLinkInput {
+  inbound: Inbound;
+  address: string;
+  port?: number;
+  remark?: string;
+  clientEmail: string;
+  clientPassword: string;
+  externalProxy?: ExternalProxyEntry | null;
+}
+
+// The core dials HTTP/2 only when h2 is offered without h3, and v2rayNG drops a
+// masque link whose alpn is anything but exactly h2 or h3.
+function masqueDialAlpn(offered: string): string {
+  const protocols = offered.split(/[,\s]+/);
+  return protocols.includes('h2') && !protocols.includes('h3') ? 'h2' : 'h3';
+}
+
+// v2rayNG's masque:// form: its userinfo is a WARP private key, so a panel client's
+// Basic credentials ride `headers`. MASQUE is TLS-only, hence no forceTls.
+export function genMasqueLink(input: GenMasqueLinkInput): string {
+  const {
+    inbound,
+    address,
+    port = inbound.port,
+    remark = '',
+    clientEmail,
+    clientPassword,
+    externalProxy = null,
+  } = input;
+
+  if (inbound.protocol !== 'masque') return '';
+  const stream = inbound.streamSettings;
+  if (!stream || stream.network !== 'masque' || stream.security !== 'tls') return '';
+
+  const params = new URLSearchParams();
+  params.set('type', 'masque');
+  params.set('security', 'tls');
+  writeTlsParams(stream, params);
+  applyExternalProxyTLSParams(externalProxy, params, 'tls');
+  params.set('alpn', masqueDialAlpn(params.get('alpn') ?? ''));
+  if (stream.masqueSettings.path) params.set('path', stream.masqueSettings.path);
+  applyFinalMaskToParams(stream.finalmask, params);
+  const credentials = Base64.encode(`${clientEmail}:${clientPassword}`);
+  params.set('headers', JSON.stringify({ Authorization: `Basic ${credentials}` }));
+  pinUnsafeFingerprintForCipherSuites(params);
+
+  // v2rayNG decodes a query "+" as a literal plus, which would break "Basic <credentials>".
+  const query = params.toString().replace(/\+/g, '%20');
+  const fragment = remark ? `#${encodeURIComponent(remark)}` : '';
+  return `masque://${formatUrlHost(address)}:${port}?${query}${fragment}`;
+}
+
 export interface GenWireguardLinkInput {
   settings: WireguardInboundSettings;
   address: string;
@@ -1081,7 +1139,13 @@ export function genWireguardConfig(input: GenWireguardLinkInput): string {
   if (typeof settings.mtu === 'number' && settings.mtu > 0) {
     lines.push(`MTU = ${settings.mtu}`);
   }
-  lines.push('', `# ${remark}`, '[Peer]', `PublicKey = ${pubKey}`, 'AllowedIPs = 0.0.0.0/0, ::/0');
+  lines.push(
+    '',
+    `# ${remark}`,
+    '[Peer]',
+    `PublicKey = ${pubKey}`,
+    peerAllowedIPsLine(settings.clientAllowedIPs),
+  );
   lines.push(`Endpoint = ${address}:${port}`);
   if (peer.preSharedKey && peer.preSharedKey.length > 0) {
     lines.push(`PresharedKey = ${peer.preSharedKey}`);
@@ -1104,8 +1168,6 @@ export interface GenAmneziaWGLinkInput {
   // Backend-computed "local sites direct" list (InboundOption.awgAllowedIPs); the browser has no geoip.dat.
   allowedIPs?: string;
 }
-
-const FULL_TUNNEL_ALLOWED_IPS = '0.0.0.0/0, ::/0';
 
 function amneziaWGHLine(key: string, value: string | undefined, fallback: string): string {
   return `${key} = ${typeof value === 'string' && value.trim() !== '' ? value : fallback}`;
@@ -1189,7 +1251,7 @@ export function genAmneziaWGConfig(input: GenAmneziaWGLinkInput): string {
     lines.push(`PresharedKey = ${client.preSharedKey}`);
   }
   lines.push(
-    `AllowedIPs = ${allowedIPs || FULL_TUNNEL_ALLOWED_IPS}`,
+    peerAllowedIPsLine(server.clientAllowedIPs?.trim() || allowedIPs),
     `Endpoint = ${address}:${port}`,
   );
   if (typeof client.keepAlive === 'string') {
@@ -1498,6 +1560,8 @@ export function getInboundClients(inbound: Inbound): ClientShape[] | null {
       return (inbound.settings.clients ?? []) as ClientShape[];
     case 'tuic':
       return (inbound.settings.clients ?? []) as ClientShape[];
+    case 'masque':
+      return (inbound.settings.clients ?? []) as ClientShape[];
     case 'shadowsocks':
       return (inbound.settings.clients ?? []) as ClientShape[];
     default:
@@ -1544,6 +1608,7 @@ export function genLink(input: GenLinkInput): string {
         forceTls,
         remark,
         clientId: client.id ?? '',
+        clientKey: clientSubKey(client),
         security: client.security,
         externalProxy,
       });
@@ -1598,6 +1663,16 @@ export function genLink(input: GenLinkInput): string {
         port,
         remark,
         clientUuid: client.uuid ?? client.id ?? '',
+        clientPassword: client.password ?? '',
+        externalProxy,
+      });
+    case 'masque':
+      return genMasqueLink({
+        inbound,
+        address,
+        port,
+        remark,
+        clientEmail: client.email ?? '',
         clientPassword: client.password ?? '',
         externalProxy,
       });

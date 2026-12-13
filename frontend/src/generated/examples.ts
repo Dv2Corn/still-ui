@@ -35,6 +35,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "externalTrafficInformInterval": 5,
     "externalTrafficInformURI": "",
     "happLinkEnable": false,
+    "inboundListOrder": "id",
     "ipLimitAllowlist": "",
     "ldapAutoCreate": false,
     "ldapAutoDelete": false,
@@ -286,6 +287,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "hasWarpSecret": false,
     "hasWechatToken": false,
     "hasWechatWebhookURL": false,
+    "inboundListOrder": "id",
     "ipLimitAllowlist": "",
     "ldapAutoCreate": false,
     "ldapAutoDelete": false,
@@ -627,6 +629,8 @@ export const EXAMPLES: Record<string, unknown> = {
   },
   "BulkAdjustResult": {
     "adjusted": 2,
+    "deleteOutcome": "",
+    "deletePendingReason": "",
     "externalLinks": null,
     "nodePending": true,
     "nodeResults": [
@@ -643,6 +647,8 @@ export const EXAMPLES: Record<string, unknown> = {
     "attached": [
       ""
     ],
+    "deleteOutcome": "",
+    "deletePendingReason": "",
     "errors": [
       ""
     ],
@@ -664,6 +670,8 @@ export const EXAMPLES: Record<string, unknown> = {
   },
   "BulkCreateResult": {
     "created": 0,
+    "deleteOutcome": "",
+    "deletePendingReason": "",
     "nodePending": true,
     "nodeResults": [
       {
@@ -684,6 +692,8 @@ export const EXAMPLES: Record<string, unknown> = {
     "reason": ""
   },
   "BulkDeleteResult": {
+    "deleteOutcome": "",
+    "deletePendingReason": "",
     "deleted": 0,
     "nodePending": true,
     "nodeResults": [
@@ -702,6 +712,8 @@ export const EXAMPLES: Record<string, unknown> = {
     "skippedCount": 0
   },
   "BulkDetachResult": {
+    "deleteOutcome": "",
+    "deletePendingReason": "",
     "detached": [
       ""
     ],
@@ -731,6 +743,8 @@ export const EXAMPLES: Record<string, unknown> = {
   },
   "BulkSetEnableResult": {
     "changed": 0,
+    "deleteOutcome": "",
+    "deletePendingReason": "",
     "nodePending": true,
     "nodeResults": [
       {
@@ -827,6 +841,8 @@ export const EXAMPLES: Record<string, unknown> = {
     "status": "pending"
   },
   "ClientNodeApplyResponse": {
+    "deleteOutcome": "",
+    "deletePendingReason": "",
     "nodePending": true,
     "nodeResults": [
       {
@@ -988,6 +1004,11 @@ export const EXAMPLES: Record<string, unknown> = {
     "totalGB": 53687091200,
     "traffic": null,
     "updatedAt": 1735100000000
+  },
+  "ClientSubLinkIdentity": {
+    "email": "alice@example.com",
+    "id": 1,
+    "subId": "example-sub-id"
   },
   "ClientTraffic": {
     "down": 2097152,
@@ -1408,6 +1429,26 @@ export const EXAMPLES: Record<string, unknown> = {
     "trafficResetDay": 1,
     "up": 0
   },
+  "InboundBadgeClient": {
+    "comment": "",
+    "email": ""
+  },
+  "InboundBadgePage": {
+    "available": false,
+    "hasMore": false,
+    "items": [
+      {
+        "comment": "",
+        "email": ""
+      }
+    ],
+    "observedAt": 0,
+    "page": 0,
+    "pageSize": 0,
+    "revision": "",
+    "stale": false,
+    "total": 0
+  },
   "InboundClientIps": {
     "clientEmail": "",
     "id": 0,
@@ -1429,6 +1470,27 @@ export const EXAMPLES: Record<string, unknown> = {
     "peerOffset": 50,
     "totalPeers": 120
   },
+  "InboundMovePreview": {
+    "clientCount": 80,
+    "inboundId": 42,
+    "port": 443,
+    "snapshotDigest": "",
+    "sourceAddress": "192.0.2.1",
+    "sourceName": "Master",
+    "sourceNodeId": 0,
+    "targetAddress": "192.0.2.2",
+    "targetName": "Edge",
+    "targetNodeId": 2,
+    "wasEnabled": true
+  },
+  "InboundMoveStatus": {
+    "inboundId": 0,
+    "operationId": "",
+    "phase": "",
+    "sourceNodeId": 0,
+    "step": "",
+    "targetNodeId": 0
+  },
   "InboundOption": {
     "awgAllowedIPs": "",
     "awgServer": null,
@@ -1449,9 +1511,58 @@ export const EXAMPLES: Record<string, unknown> = {
     "tag": "in-443-tcp",
     "tlsFlowCapable": true,
     "tuicServer": null,
+    "wgClientAllowedIPs": "",
     "wgDns": "",
     "wgMtu": 0,
     "wgPublicKey": ""
+  },
+  "InboundSummaryCounts": {
+    "active": 0,
+    "depleted": 0,
+    "disabled": 0,
+    "expiring": 0,
+    "total": 0
+  },
+  "InboundSummaryFallback": {
+    "masterId": 0,
+    "path": ""
+  },
+  "InboundSummaryRow": {
+    "counts": {
+      "active": 0,
+      "depleted": 0,
+      "disabled": 0,
+      "expiring": 0,
+      "total": 0
+    },
+    "down": 0,
+    "enable": false,
+    "excludeFromSub": false,
+    "expiryTime": 0,
+    "fallbackParent": null,
+    "id": 1,
+    "lastTrafficResetTime": 0,
+    "listen": "",
+    "network": "",
+    "nextRefreshAt": 0,
+    "nodeId": null,
+    "observedAt": 0,
+    "online": null,
+    "onlineAttribution": "",
+    "originNodeGuid": "",
+    "port": 0,
+    "protocol": "",
+    "remark": "VLESS-443",
+    "security": "",
+    "shareAddr": "",
+    "shareAddrStrategy": "",
+    "subSortIndex": 0,
+    "tag": "",
+    "total": 0,
+    "trafficReset": "",
+    "trafficResetDay": 0,
+    "udpSupported": false,
+    "up": 0
   },
   "InboundTrafficSummary": {
     "down": 2097152,
@@ -1585,6 +1696,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "depletedCount": 2,
     "disabledCount": 8,
     "inboundCount": 8,
+    "onlineComplete": null,
     "onlineCount": 20
   },
   "NodeInboundTraffic": {
@@ -1644,6 +1756,7 @@ export const EXAMPLES: Record<string, unknown> = {
       "depletedCount": 2,
       "disabledCount": 8,
       "inboundCount": 8,
+      "onlineComplete": null,
       "onlineCount": 20
     },
     "panelVersion": "v3.12.0",
@@ -1672,6 +1785,13 @@ export const EXAMPLES: Record<string, unknown> = {
     "scheme": "http",
     "tlsVerifyMode": "verify"
   },
+  "NodeOnlineObservation": {
+    "failure": "fetch",
+    "observedAt": 1735689600000,
+    "status": "fresh",
+    "synced": 5,
+    "total": 9
+  },
   "NodeOverview": {
     "fleet": {
       "activeCount": 90,
@@ -1679,6 +1799,7 @@ export const EXAMPLES: Record<string, unknown> = {
       "depletedCount": 2,
       "disabledCount": 8,
       "inboundCount": 8,
+      "onlineComplete": null,
       "onlineCount": 20
     },
     "master": {
@@ -1688,6 +1809,7 @@ export const EXAMPLES: Record<string, unknown> = {
         "depletedCount": 2,
         "disabledCount": 8,
         "inboundCount": 8,
+        "onlineComplete": null,
         "onlineCount": 20
       },
       "panelVersion": "v3.12.0",
@@ -1768,6 +1890,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "onlineTree": {},
     "revision": "0000000000000000000000000000000000000000000000000000000000000001",
     "structure": null,
+    "structureRevision": "",
     "version": 1
   },
   "NodeView": {
@@ -1800,6 +1923,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "netDown": 1048576,
     "netUp": 2097152,
     "onlineCount": 5,
+    "onlineObservation": null,
     "onlineTotalCount": 9,
     "outboundTag": "direct",
     "panelVersion": "v3.x.x",
@@ -2131,6 +2255,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "tag": "in-443"
   },
   "ServerSettings": {
+    "clientAllowedIPs": "",
     "contentPaddingAddition": "",
     "disableCookies": false,
     "externalInterface": "",

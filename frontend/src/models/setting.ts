@@ -5,6 +5,7 @@ import type {
   SubClashAutoGroupType,
   SubProbeOrder,
   SubHwidNoIdPolicy,
+  InboundListOrder,
   NetworkTrafficMode,
   WechatMode,
 } from '@/schemas/setting';
@@ -39,6 +40,7 @@ export class AllSetting {
   subProbeOrder: SubProbeOrder = 'off';
   subProbeMinAgents = 0;
   subProbeStaleMinutes = 30;
+  inboundListOrder: InboundListOrder = 'id';
   subCalendarExpireInclusive = false;
   subExpiredTemplate = '⛔ {{EMAIL}} | Expired: {{EXPIRE_DATE}}';
   subTrafficDepletedTemplate =

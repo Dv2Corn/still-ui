@@ -296,7 +296,7 @@ jobs:
       - name: Prepare the review output folder
         if: steps.credentials.outputs.ready == 'true'
         run: install -d -m 0755 /tmp/review
-      - uses: anthropics/claude-code-action@b316733c35db57a22f891345e735bf74e2ed4ac8 # v1.0.291
+      - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         id: review
         if: steps.credentials.outputs.ready == 'true'
         # A refused run fails this step exactly like a real defect would, so the

@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { NodeFleetCountsSchema, NodeMasterViewSchema, NodeTelemetrySchema } from '@/generated/zod';
+import {
+  NodeFleetCountsSchema,
+  NodeMasterViewSchema,
+  NodeOnlineObservationSchema,
+  NodeTelemetrySchema,
+} from '@/generated/zod';
 
 export const NodeRecordSchema = z
   .object({
@@ -14,6 +19,7 @@ export const NodeRecordSchema = z
     hasApiToken: z.boolean().optional(),
     enable: z.boolean().optional(),
     status: z.string().optional(),
+    configDirty: z.boolean().optional(),
     latencyMs: z.number().optional(),
     cpuPct: z.number().optional(),
     memPct: z.number().optional(),
@@ -30,6 +36,7 @@ export const NodeRecordSchema = z
     onlineCount: z.number().optional(),
     // Clients online on the node itself, including inbounds this panel does not sync.
     onlineTotalCount: z.number().optional(),
+    onlineObservation: NodeOnlineObservationSchema.nullish(),
     activeCount: z.number().optional(),
     disabledCount: z.number().optional(),
     depletedCount: z.number().optional(),

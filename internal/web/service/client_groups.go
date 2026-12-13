@@ -411,6 +411,7 @@ func applyClientGroup(tx *gorm.DB, emails []string, group string) (int, error) {
 			if err := commitInboundClientSettings(tx, &ib, base); err != nil {
 				return 0, err
 			}
+			serializedTxOf(tx).markSettingsDirty(ib.Id)
 			if ib.NodeID != nil {
 				dirtyNodes[*ib.NodeID] = struct{}{}
 			}
@@ -627,6 +628,7 @@ func commitGroupChange(emails []string, updateRecords func(tx *gorm.DB) error, e
 			if err := commitInboundClientSettings(tx, &ib, base); err != nil {
 				return err
 			}
+			serializedTxOf(tx).markSettingsDirty(ib.Id)
 		}
 		return nil
 	})

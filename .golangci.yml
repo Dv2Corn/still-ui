@@ -33,6 +33,18 @@ linters:
       - linters:
           - staticcheck
         text: 'SA1019: (go/)?parser\.ParseDir'
+      # Existing operator settings use legacy age1... and ssh-* public keys;
+      # keep ParseRecipients and agessh.ParseRecipient for upgrade compatibility.
+      - path: internal/backup/backup\.go
+        linters:
+          - staticcheck
+        text: 'SA1019: filippo\.io/age(/agessh)?\.ParseRecipients? is deprecated'
+      # TestEncryptDecryptRoundTrip mixes an age key with an ssh-* recipient,
+      # which age v1.4 forbids for post-quantum hybrid recipients.
+      - path: internal/backup/backup_test\.go
+        linters:
+          - staticcheck
+        text: 'SA1019: filippo\.io/age\.GenerateX25519Identity is deprecated'
       # ST1005 (capitalized error strings) conflicts with intentional
       # user-facing error copy that tests assert verbatim.
       - linters:

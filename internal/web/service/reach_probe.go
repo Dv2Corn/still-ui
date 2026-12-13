@@ -531,7 +531,7 @@ func (s *ReachProbeService) dropClient(row *model.ReachProbe) (bool, error) {
 		return false, err
 	}
 	// No record; delete stray copies left in inbound settings, if any.
-	ids, err := s.clientService.findInboundIdsByClientEmail(row.ClientEmail)
+	ids, err := s.clientService.findInboundIdsByClientEmail(database.GetDB(), row.ClientEmail)
 	if err != nil || len(ids) == 0 {
 		return false, err
 	}

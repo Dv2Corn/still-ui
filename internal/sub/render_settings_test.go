@@ -245,6 +245,10 @@ func TestSubscriptionRequestReadsSettingsOncePerRequest(t *testing.T) {
 		}
 		return reads.Load()
 	}
+	// The settings cache fills on the first request; compare warm requests only.
+	for _, format := range formats {
+		serve(t, format, 1)
+	}
 	oneLink := make(map[string]int64, len(formats))
 	for _, format := range formats {
 		oneLink[format] = serve(t, format, 1)

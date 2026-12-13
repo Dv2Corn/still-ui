@@ -6,6 +6,7 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
+	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
 
 // NodeView is the browser/API read contract for nodes. Credentials are
@@ -65,6 +66,8 @@ type NodeView struct {
 	TrafficLimited     bool    `json:"trafficLimited" example:"false"`
 	CreatedAt          int64   `json:"createdAt" example:"1700000000"`
 	UpdatedAt          int64   `json:"updatedAt" example:"1700003600"`
+
+	OnlineObservation *xray.NodeOnlineObservation `json:"onlineObservation,omitempty"`
 }
 
 func toNodeView(n *model.Node) *NodeView {
@@ -128,6 +131,8 @@ func toNodeViewIn(n *model.Node, loc *time.Location) *NodeView {
 		TrafficLimited:      n.TrafficLimited,
 		CreatedAt:           n.CreatedAt,
 		UpdatedAt:           n.UpdatedAt,
+
+		OnlineObservation: n.OnlineObservation,
 	}
 }
 

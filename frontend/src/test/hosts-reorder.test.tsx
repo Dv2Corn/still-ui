@@ -109,10 +109,20 @@ describe('Hosts page reordering', () => {
 
   it('persists a touch drag in the mobile RTL table', async () => {
     const nativeMatchMedia = window.matchMedia;
-    vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
-      ...nativeMatchMedia(query),
-      matches: query === '(max-width: 768px)',
-    }));
+    vi.spyOn(window, 'matchMedia').mockImplementation((query) => {
+      const mql = nativeMatchMedia(query);
+      return {
+        ...mql,
+        media: mql.media ?? query,
+        onchange: mql.onchange ?? null,
+        addListener: mql.addListener?.bind(mql) ?? (() => {}),
+        removeListener: mql.removeListener?.bind(mql) ?? (() => {}),
+        addEventListener: mql.addEventListener?.bind(mql) ?? (() => {}),
+        removeEventListener: mql.removeEventListener?.bind(mql) ?? (() => {}),
+        dispatchEvent: mql.dispatchEvent?.bind(mql) ?? (() => false),
+        matches: query === '(max-width: 768px)',
+      };
+    });
     const { container } = await openHosts();
     container.dir = 'rtl';
     pointAt(document.querySelector('tr[data-row-key="a"]'));

@@ -63,7 +63,8 @@ race: dist-stub ## Go tests with the race detector (needs a C compiler)
 NODE_E2E_BIN = $(CURDIR)/.cache/node-e2e/x-ui$(shell go env GOEXE)
 node-e2e: dist-stub ## Master+node sync end to end with two real panel processes
 	go build -o $(NODE_E2E_BIN) .
-	XUI_NODE_E2E_BINARY=$(NODE_E2E_BIN) go test -count=1 -timeout 20m -v ./internal/nodee2e/
+	go build -o $(XRAY_E2E_BIN) github.com/xtls/xray-core/main
+	XUI_NODE_E2E_BINARY=$(NODE_E2E_BIN) XUI_NODE_E2E_XRAY_BINARY=$(XRAY_E2E_BIN) go test -count=1 -timeout 20m -v ./internal/nodee2e/
 
 .PHONY: xray-e2e
 # still-ui's shipped core (scripts/xray-build: v26.10.31 with the REALITY patch) as a real child
