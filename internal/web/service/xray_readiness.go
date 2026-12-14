@@ -363,6 +363,11 @@ func (s *XrayService) verifyXrayStartup(ctx context.Context, candidate *xray.Pro
 		if !candidate.IsRunning() {
 			return false, "", errors.New("Xray exited during startup")
 		}
+		select {
+		case <-done:
+			return false, "", errors.New("Xray exited during startup")
+		default:
+		}
 		if strictOwnership || apiSpec.port > 0 || apiSpec.hasStats || apiSpec.hasHandler {
 			return false, "", fmt.Errorf("Xray startup unverified: %w", xray.ErrSocketOwnershipUnavailable)
 		}

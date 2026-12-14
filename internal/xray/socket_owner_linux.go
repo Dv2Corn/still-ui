@@ -23,7 +23,7 @@ func processSocketInodes(pid int) (map[uint64]struct{}, error) {
 	fdDir := fmt.Sprintf("/proc/%d/fd", pid)
 	entries, err := os.ReadDir(fdDir)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
+		if errors.Is(err, os.ErrNotExist) || (errors.Is(err, os.ErrPermission) && procPidExited(pid)) {
 			return nil, fmt.Errorf("read %s: %w", fdDir, err)
 		}
 		return nil, fmt.Errorf("%w: read %s: %w", ErrSocketOwnershipUnavailable, fdDir, err)
@@ -43,6 +43,30 @@ func processSocketInodes(pid int) (map[uint64]struct{}, error) {
 		}
 	}
 	return inodes, nil
+}
+
+// procPidExited reports whether /proc/<pid>/stat shows the process is gone, a zombie (Z),
+// or dead (X/x). On Linux, reading /proc/<pid>/fd for an exited zombie child returns EACCES
+// before wait4 reaps it; that reflects child exit, not unavailable ownership inspection.
+func procPidExited(pid int) bool {
+	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if err != nil {
+		return errors.Is(err, os.ErrNotExist)
+	}
+	idx := strings.LastIndexByte(string(data), ')')
+	if idx < 0 || idx+2 >= len(data) {
+		return false
+	}
+	fields := strings.Fields(string(data[idx+1:]))
+	if len(fields) == 0 {
+		return false
+	}
+	switch fields[0] {
+	case "Z", "X", "x":
+		return true
+	default:
+		return false
+	}
 }
 
 // VerifyConnectedTCPPeer proves that the peer side of localAddr->remoteAddr belongs to pid.

@@ -1142,7 +1142,7 @@ export default function ClientsPage() {
       {
         title: t('pages.clients.actions'),
         key: 'actions',
-        width: 180,
+        width: 176,
         className: 'client-actions-cell',
         render: (_v, record) => (
           <ClientRowActions
