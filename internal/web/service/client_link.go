@@ -17,11 +17,11 @@ import (
 )
 
 // applyClientRecordMerge merges incoming client-record fields onto row using the
-// same rules everywhere a client record is persisted: scalar quota / lifecycle /
-// subscription fields are applied unconditionally (so clearing them takes
-// effect), while credentials and identifiers are only overwritten when the
-// incoming value is non-empty (so a partial update preserves the stored UUID /
-// password / keys). CreatedAt keeps the earliest known value. Email, UpdatedAt,
+// same rules everywhere a client record is persisted: scalar quota / lifecycle
+// fields are applied unconditionally (so clearing them takes effect), while
+// credentials, identifiers and the subscription id are only overwritten when the
+// incoming value is non-blank (so a partial update or a legacy inbound entry
+// preserves the stored UUID / password / keys / subId). CreatedAt keeps the earliest known value. Email, UpdatedAt,
 // and the Id primary key are intentionally not touched here — callers handle
 // those separately. Shared by SyncInbound (per-inbound persistence) and Update
 // (the no-attached-inbound fallback) so the two paths cannot diverge.
@@ -76,15 +76,21 @@ func applyClientRecordMerge(row *model.ClientRecord, incoming *model.ClientRecor
 	if incoming.ForwardedPorts != "" {
 		row.ForwardedPorts = incoming.ForwardedPorts
 	}
-	// The subId alone can claim a Telegram binding, so rotating it to revoke a leak ends the
-	// binding too, unless the same write names a new tgId.
-	subRotated := row.SubID != "" && incoming.SubID != row.SubID
-	if !subRotated || incoming.TgID != row.TgID {
-		row.TgID = incoming.TgID
+	// Create and Update never store a blank subId, so a blank one is a legacy
+	// inbound entry; taking it would cut the client's subscription link.
+	if strings.TrimSpace(incoming.SubID) != "" {
+		// The subId alone can claim a Telegram binding, so rotating it to revoke a leak ends the
+		// binding too, unless the same write names a new tgId.
+		subRotated := row.SubID != "" && incoming.SubID != row.SubID
+		if !subRotated || incoming.TgID != row.TgID {
+			row.TgID = incoming.TgID
+		} else {
+			row.TgID = 0
+		}
+		row.SubID = incoming.SubID
 	} else {
-		row.TgID = 0
+		row.TgID = incoming.TgID
 	}
-	row.SubID = incoming.SubID
 	row.LimitIP = incoming.LimitIP
 	row.TotalGB = incoming.TotalGB
 	row.ExpiryTime = incoming.ExpiryTime
