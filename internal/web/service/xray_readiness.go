@@ -169,8 +169,10 @@ func expectedStartupTransports(ib *xray.InboundConfig) transportBits {
 		}
 		return parseCSVTransports(settingsField(string(ib.Settings), "network"), transportTCP)
 	default:
-		bits, _ := configTransports(ib)
-		return bits
+		if bits, ok := configTransports(ib); ok {
+			return bits
+		}
+		return transportTCP
 	}
 }
 

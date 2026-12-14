@@ -913,7 +913,7 @@ export default function OutboundsTab({
         <ExitAddressModal
           open={exitAddressOpen}
           inboundTags={inboundTags}
-          existingOutboundTags={outbounds.map((o) => o.tag || '').filter(Boolean)}
+          existingOutboundTags={outbounds.map((o) => (o && typeof o.tag === 'string' ? o.tag : '')).filter(Boolean)}
           onClose={() => setExitAddressOpen(false)}
           onConfirm={addExitAddress}
         />

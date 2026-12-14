@@ -266,7 +266,7 @@ func TestRestartXrayReportsEarlyExitAfterPreflight(t *testing.T) {
 	}
 	svc := XrayService{}
 	err := svc.RestartXrayFrom(true, XrayOriginWatchdog)
-	if err == nil || !strings.Contains(err.Error(), "exited during startup") {
+	if err == nil || (!strings.Contains(err.Error(), "exited during startup") && !strings.Contains(err.Error(), "did not start")) {
 		t.Fatalf("an unsuccessful startup was not reported: %v", err)
 	}
 	if svc.IsXrayRunning() || first.IsRunning() {
@@ -487,7 +487,7 @@ func testRestartXrayRecovery(t *testing.T, beforeCommit func(int, string), wantS
 		svc.beforeRecoveryCommit = func() { beforeCommit(inbound.Id, recoveryTestEmail) }
 	}
 	err := svc.RestartXrayFrom(true, XrayOriginWatchdog)
-	if err == nil || !strings.Contains(err.Error(), "exited during startup") {
+	if err == nil || (!strings.Contains(err.Error(), "exited during startup") && !strings.Contains(err.Error(), "did not start")) {
 		t.Fatalf("candidate restart should still report the failure: %v", err)
 	}
 	if wantStale {

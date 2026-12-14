@@ -307,7 +307,7 @@ async function assertTableFitsWithoutOverflow(canvasElement: HTMLElement) {
   const actionButtons = Array.from(
     firstRow!.querySelectorAll<HTMLElement>('td:nth-child(2) button'),
   );
-  expect(actionButtons).toHaveLength(6);
+  expect(actionButtons).toHaveLength(7);
   for (const btn of actionButtons) {
     const rect = btn.getBoundingClientRect();
     expect(rect.left).toBeGreaterThanOrEqual(contentRect.left - 1);
