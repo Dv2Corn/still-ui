@@ -23,6 +23,9 @@ func processSocketInodes(pid int) (map[uint64]struct{}, error) {
 	fdDir := fmt.Sprintf("/proc/%d/fd", pid)
 	entries, err := os.ReadDir(fdDir)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("read %s: %w", fdDir, err)
+		}
 		return nil, fmt.Errorf("%w: read %s: %w", ErrSocketOwnershipUnavailable, fdDir, err)
 	}
 	inodes := make(map[uint64]struct{}, len(entries))
