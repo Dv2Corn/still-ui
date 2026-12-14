@@ -521,7 +521,7 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "subIncyAppAutoDetect": {
-        "description": "Incy client customization settings (app-management). A \"\" value omits\nthe header so the subscriber's own app setting is left alone.",
+        "description": "When true, the Incy app-management headers are sent to subscribers whose\nUser-Agent identifies the Incy app. When false, none of them are sent.",
         "type": "boolean"
       },
       "subIncyBannerBgColor": {
@@ -588,6 +588,7 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "subIncyProfileDescription": {
+        "description": "Incy client customization settings (app-management). A \"\" value omits\nthe header so the subscriber's own app setting is left alone.",
         "type": "string"
       },
       "subIncyResolveDnsDomain": {
@@ -1646,7 +1647,7 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "subIncyAppAutoDetect": {
-        "description": "Incy client customization settings (app-management). A \"\" value omits\nthe header so the subscriber's own app setting is left alone.",
+        "description": "When true, the Incy app-management headers are sent to subscribers whose\nUser-Agent identifies the Incy app. When false, none of them are sent.",
         "type": "boolean"
       },
       "subIncyBannerBgColor": {
@@ -1713,6 +1714,7 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "subIncyProfileDescription": {
+        "description": "Incy client customization settings (app-management). A \"\" value omits\nthe header so the subscriber's own app setting is left alone.",
         "type": "string"
       },
       "subIncyResolveDnsDomain": {
@@ -2435,12 +2437,18 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "result": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/AttachSelectionResult"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
       },
       "running": {
         "example": false,
@@ -2697,12 +2705,18 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "externalLinks": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/BulkExternalLinksResult"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
       },
       "nodePending": {
         "example": true,
@@ -3115,13 +3129,19 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "integer"
       },
       "reverse": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/ClientReverse"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
         ],
-        "description": "VLESS simple reverse proxy settings",
-        "nullable": true
+        "description": "VLESS simple reverse proxy settings"
       },
       "secret": {
         "example": "ee1234567890abcdef1234567890abcd7777772e636c6f7564666c6172652e636f6d",
@@ -3749,12 +3769,18 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "integer"
       },
       "traffic": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/ClientTraffic"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
       },
       "updatedAt": {
         "example": 1735100000000,
@@ -4281,12 +4307,18 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "integer"
       },
       "result": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/DetachSelectionResult"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
       },
       "running": {
         "type": "boolean"
@@ -5123,13 +5155,19 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "integer"
       },
       "fallbackParent": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/FallbackParentInfo"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
         ],
-        "description": "FallbackParent is populated by the API layer when this inbound is\nattached as a fallback child of a VLESS/Trojan TCP-TLS master.\nThe frontend uses it to rewrite client-share links so they advertise\nthe master's externally reachable endpoint instead of the child's\nloopback listen. Not persisted.",
-        "nullable": true
+        "description": "FallbackParent is populated by the API layer when this inbound is\nattached as a fallback child of a VLESS/Trojan TCP-TLS master.\nThe frontend uses it to rewrite client-share links so they advertise\nthe master's externally reachable endpoint instead of the child's\nloopback listen. Not persisted."
       },
       "id": {
         "description": "Unique identifier",
@@ -5394,12 +5432,18 @@ export const SCHEMAS: Record<string, unknown> = {
   "InboundInfoPage": {
     "properties": {
       "inbound": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/Inbound"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
       },
       "peerOffset": {
         "example": 50,
@@ -5515,13 +5559,19 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "awgServer": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/ServerSettings"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
         ],
-        "description": "AwgServer carries the full AmneziaWG server block (keys, subnet,\nobfuscation params) so the clients page can render a downloadable\nper-client .conf without a second round trip.",
-        "nullable": true
+        "description": "AwgServer carries the full AmneziaWG server block (keys, subnet,\nobfuscation params) so the clients page can render a downloadable\nper-client .conf without a second round trip."
       },
       "enable": {
         "example": true,
@@ -5582,12 +5632,18 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "boolean"
       },
       "tuicServer": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/TuicServerSettings"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
       },
       "wgClientAllowedIPs": {
         "description": "WgClientAllowedIPs is the exported .conf's [Peer] AllowedIPs (#7343).",
@@ -5679,12 +5735,18 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "integer"
       },
       "fallbackParent": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/InboundSummaryFallback"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
       },
       "id": {
         "example": 1,
@@ -6152,12 +6214,18 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "telemetry": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/NodeTelemetry"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
       },
       "tlsVerifyMode": {
         "enum": [
@@ -6581,12 +6649,18 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "telemetry": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/NodeTelemetry"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
       },
       "xrayError": {
         "type": "string"
@@ -6737,12 +6811,18 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "nodes": {
         "items": {
-          "allOf": [
+          "anyOf": [
             {
               "$ref": "#/components/schemas/NodeView"
+            },
+            {
+              "enum": [
+                null
+              ],
+              "nullable": true,
+              "type": "object"
             }
-          ],
-          "nullable": true
+          ]
         },
         "type": "array"
       }
@@ -6781,12 +6861,18 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "inbounds": {
         "items": {
-          "allOf": [
+          "anyOf": [
             {
               "$ref": "#/components/schemas/Inbound"
+            },
+            {
+              "enum": [
+                null
+              ],
+              "nullable": true,
+              "type": "object"
             }
-          ],
-          "nullable": true
+          ]
         },
         "type": "array"
       }
@@ -6948,12 +7034,18 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "structure": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/NodeSnapshotStructure"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
       },
       "structureRevision": {
         "type": "string"
@@ -7098,12 +7190,18 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "integer"
       },
       "onlineObservation": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/NodeOnlineObservation"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
       },
       "onlineTotalCount": {
         "example": 9,
@@ -7140,12 +7238,18 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "telemetry": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/NodeTelemetry"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
       },
       "tlsVerifyMode": {
         "example": "verify",
@@ -8473,12 +8577,18 @@ export const SCHEMAS: Record<string, unknown> = {
       "netIO": {},
       "netTraffic": {},
       "networkInterface": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/NetworkTrafficSelection"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
       },
       "panelGuid": {
         "type": "string"
