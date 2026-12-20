@@ -131,14 +131,28 @@ func Classify(enabled bool, client Membership, stats Traffic, now, expireDiff, t
 	case !enabled:
 		return "disabled", false
 	}
-	usage := float64(stats.Up) + float64(stats.Down)
-	if (stats.Total > 0 && usage >= float64(stats.Total)) ||
-		(stats.ExpiryTime > 0 && stats.ExpiryTime <= now) {
+	if stats.ExpiryTime > 0 && stats.ExpiryTime <= now {
 		return "depleted", false
+	}
+	lowTraffic := false
+	if stats.Total > 0 {
+		const maxInt64 = 1<<63 - 1
+		const minInt64 = -1 << 63
+		if stats.Down > 0 && stats.Up > maxInt64-stats.Down {
+			return "depleted", false
+		}
+		// A sum below MinInt64 leaves more bytes than any warning threshold.
+		if stats.Down >= 0 || stats.Up >= minInt64-stats.Down {
+			usage := stats.Up + stats.Down
+			if usage >= stats.Total {
+				return "depleted", false
+			}
+			lowTraffic = trafficDiff > 0 && usage > stats.Total-trafficDiff
+		}
 	}
 	if !client.Enabled {
 		return "disabled", false
 	}
 	return "active", (stats.ExpiryTime > 0 && stats.ExpiryTime-now < expireDiff) ||
-		(stats.Total > 0 && float64(stats.Total)-usage < float64(trafficDiff))
+		lowTraffic
 }
