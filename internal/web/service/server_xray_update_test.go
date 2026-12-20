@@ -82,7 +82,7 @@ func xrayReleaseServer(t *testing.T, version string, asset []byte) {
 // would, and stops whichever core is current when the test ends.
 // useFreeXrayAPIPort moves the template's API inbound off its default port for tests that
 // serve that gRPC API themselves: a real core on this host may already hold the default.
-func useFreeXrayAPIPort(t *testing.T) {
+func useFreeXrayAPIPort(t *testing.T, reserved ...int) {
 	t.Helper()
 	settings := SettingService{}
 	template, err := settings.GetXrayConfigTemplate()
@@ -95,7 +95,7 @@ func useFreeXrayAPIPort(t *testing.T) {
 	}
 	for i := range cfg.InboundConfigs {
 		if cfg.InboundConfigs[i].Tag == "api" {
-			cfg.InboundConfigs[i].Port = freeLoopbackPort(t)
+			cfg.InboundConfigs[i].Port = freeLoopbackPort(t, reserved...)
 		}
 	}
 	if err := settings.saveSetting("xrayTemplateConfig", string(mustJSON(t, cfg))); err != nil {
@@ -458,7 +458,7 @@ func prepareXrayRecoveryTest(t *testing.T) (*model.Inbound, *xray.Process) {
 		t.Fatal(err)
 	}
 	template.InboundConfigs = append(template.InboundConfigs, xray.InboundConfig{
-		Tag: "recovery-added-inbound", Port: freeLoopbackPort(t), Protocol: "vless",
+		Tag: "recovery-added-inbound", Port: freeLoopbackPort(t, inbound.Port, first.GetAPIPort()), Protocol: "vless",
 		Listen: []byte(`"127.0.0.1"`), Settings: []byte(`{"clients":[],"decryption":"none"}`),
 	})
 	if err := svc.settingService.saveSetting("xrayTemplateConfig", string(mustJSON(t, template))); err != nil {
