@@ -9,13 +9,32 @@ import (
 func FormatTraffic(trafficBytes int64) string {
 	units := []string{"B", "KB", "MB", "GB", "TB", "PB"}
 	unitIndex := 0
-	size := float64(trafficBytes)
+	scale := int64(1)
 
-	for size >= 1024 && unitIndex < len(units)-1 {
-		size /= 1024
+	for unitIndex < len(units)-1 && trafficBytes >= scale*1024 {
+		scale *= 1024
 		unitIndex++
 	}
-	return strconv.FormatFloat(size, 'f', 2, 64) + units[unitIndex]
+	if scale == 1 {
+		return strconv.FormatInt(trafficBytes, 10) + ".00B"
+	}
+
+	// Scale only the remainder to avoid overflow, then round ties to even.
+	whole := trafficBytes / scale
+	fraction := (trafficBytes % scale) * 100
+	hundredths := fraction / scale
+	if twice := 2 * (fraction % scale); twice > scale || (twice == scale && hundredths%2 != 0) {
+		hundredths++
+	}
+	if hundredths == 100 {
+		whole++
+		hundredths = 0
+	}
+	digits := strconv.FormatInt(hundredths, 10)
+	if hundredths < 10 {
+		digits = "0" + digits
+	}
+	return strconv.FormatInt(whole, 10) + "." + digits + units[unitIndex]
 }
 
 // maxStatusTextBytes bounds an error text a third party shapes before it is stored as a

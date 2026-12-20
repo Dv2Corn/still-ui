@@ -91,7 +91,7 @@ func RollupOnline(enabled bool, memberships []Membership, traffic []Traffic, onl
 // ObserveIndexed gives the next threshold boundary using traffic indexed by case-folded email.
 func ObserveIndexed(enabled bool, memberships []Membership, byEmail map[string]Traffic, online map[string]struct{}, now, expireDiff, trafficDiff int64) (Counts, int, int64) {
 	counts := Counts{Total: len(memberships)}
-	onlineCount := 0
+	activeOnline := make(map[string]struct{})
 	var next int64
 	for _, client := range memberships {
 		stats := byEmail[strings.ToLower(client.Email)]
@@ -113,14 +113,14 @@ func ObserveIndexed(enabled bool, memberships []Membership, byEmail map[string]T
 		case "active":
 			counts.Active++
 			if _, found := online[client.Email]; found {
-				onlineCount++
+				activeOnline[client.Email] = struct{}{}
 			}
 			if expiring {
 				counts.Expiring++
 			}
 		}
 	}
-	return counts, onlineCount, next
+	return counts, len(activeOnline), next
 }
 
 // Classify keeps missing traffic active unless the inbound or membership is disabled.
