@@ -325,6 +325,12 @@ func (s *XrayService) verifyXrayStartup(ctx context.Context, candidate *xray.Pro
 	done := candidate.Done()
 	pid := candidate.PID()
 	if done == nil || pid <= 0 {
+		// PID is already zero if the child exited before the first readiness poll.
+		select {
+		case <-done:
+			return false, "", errors.New("Xray exited during startup")
+		default:
+		}
 		return false, "", errors.New("Xray process did not start")
 	}
 

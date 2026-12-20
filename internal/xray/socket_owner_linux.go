@@ -4,6 +4,7 @@ package xray
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 func processSocketInodes(pid int) (map[uint64]struct{}, error) {
@@ -23,8 +25,9 @@ func processSocketInodes(pid int) (map[uint64]struct{}, error) {
 	fdDir := fmt.Sprintf("/proc/%d/fd", pid)
 	entries, err := os.ReadDir(fdDir)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) || (errors.Is(err, os.ErrPermission) && procPidExited(pid)) {
-			return nil, fmt.Errorf("read %s: %w", fdDir, err)
+		// An exited pid owns nothing: an exit for the caller to see, not an inspection it cannot run.
+		if procShowsExit(pid) {
+			return nil, nil
 		}
 		return nil, fmt.Errorf("%w: read %s: %w", ErrSocketOwnershipUnavailable, fdDir, err)
 	}
@@ -45,28 +48,17 @@ func processSocketInodes(pid int) (map[uint64]struct{}, error) {
 	return inodes, nil
 }
 
-// procPidExited reports whether /proc/<pid>/stat shows the process is gone, a zombie (Z),
-// or dead (X/x). On Linux, reading /proc/<pid>/fd for an exited zombie child returns EACCES
-// before wait4 reaps it; that reflects child exit, not unavailable ownership inspection.
-func procPidExited(pid int) bool {
-	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+// procShowsExit reports a pid that /proc no longer lists, or lists without an address space:
+// until such a pid is reaped its fd directory belongs to root, and a non-root panel gets EACCES.
+func procShowsExit(pid int) bool {
+	stat, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
 	if err != nil {
-		return errors.Is(err, os.ErrNotExist)
+		_, procErr := os.Stat("/proc/self/stat")
+		return procErr == nil && (errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ESRCH))
 	}
-	idx := strings.LastIndexByte(string(data), ')')
-	if idx < 0 || idx+2 >= len(data) {
-		return false
-	}
-	fields := strings.Fields(string(data[idx+1:]))
-	if len(fields) == 0 {
-		return false
-	}
-	switch fields[0] {
-	case "Z", "X", "x":
-		return true
-	default:
-		return false
-	}
+	// vsize is the 23rd field, the 21st after the command name, which may itself hold ")".
+	fields := bytes.Fields(stat[bytes.LastIndexByte(stat, ')')+1:])
+	return len(fields) > 20 && string(fields[20]) == "0"
 }
 
 // VerifyConnectedTCPPeer proves that the peer side of localAddr->remoteAddr belongs to pid.
