@@ -3,6 +3,7 @@ package xray
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/netip"
 	"os"
@@ -128,6 +129,63 @@ func TestProcessListeningSocketsCoversTCPUDPIPv6AndUnix(t *testing.T) {
 	if !gotTCP4 || !gotUDP4 || (unixPath != "" && !gotUnix) || (tcp6Port != 0 && !gotTCP6) {
 		t.Fatalf("missing listening socket(s): tcp4=%v udp4=%v unix=%v (wantUnix=%v) tcp6=%v (wantTCP6=%v)",
 			gotTCP4, gotUDP4, gotUnix, unixPath != "", gotTCP6, tcp6Port != 0)
+	}
+}
+
+// A core that has exited owns nothing. Calling that an inspection failure hides the exit
+// from the readiness check, which then holds back instead of restoring the prior config.
+func TestReapedProcessOwnsNoSockets(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX child process helper required")
+	}
+	child := exec.Command("sh", "-c", "exit 0")
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	pid := child.Process.Pid
+	if err := child.Wait(); err != nil {
+		t.Fatal(err)
+	}
+
+	sockets, err := ProcessListeningSockets(pid)
+	if err != nil || len(sockets) != 0 {
+		t.Fatalf("ProcessListeningSockets(reaped pid) = %+v, %v; want no sockets and no error", sockets, err)
+	}
+	client := &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 50001}
+	server := &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 50002}
+	if err := VerifyConnectedTCPPeer(pid, client, server); !errors.Is(err, ErrXrayEndpointOwnership) {
+		t.Fatalf("VerifyConnectedTCPPeer(reaped pid) = %v, want ErrXrayEndpointOwnership", err)
+	}
+}
+
+// Between its exit and its reaping a core is still a pid. Linux then gives its fd directory
+// to root, so only a panel that does not run as root sees this scan refused.
+func TestExitedUnreapedProcessOwnsNoSockets(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX child process helper required")
+	}
+	child := exec.Command("sh", "-c", "exit 0")
+	descriptors, err := child.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = child.Wait() })
+	if _, err := io.Copy(io.Discard, descriptors); err != nil {
+		t.Fatalf("wait for the child to close its descriptors: %v", err)
+	}
+	pid := child.Process.Pid
+
+	sockets, err := ProcessListeningSockets(pid)
+	if err != nil || len(sockets) != 0 {
+		t.Fatalf("ProcessListeningSockets(exited, unreaped pid) = %+v, %v; want no sockets and no error", sockets, err)
+	}
+	client := &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 50001}
+	server := &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 50002}
+	if err := VerifyConnectedTCPPeer(pid, client, server); !errors.Is(err, ErrXrayEndpointOwnership) {
+		t.Fatalf("VerifyConnectedTCPPeer(exited, unreaped pid) = %v, want ErrXrayEndpointOwnership", err)
 	}
 }
 
