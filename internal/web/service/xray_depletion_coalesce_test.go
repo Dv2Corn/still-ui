@@ -70,7 +70,7 @@ func setupDepletionCoreFixture(t *testing.T, email string) (*model.Inbound, *xra
 	if err := (&ClientService{}).SyncInbound(nil, inbound.Id, []model.Client{client}); err != nil {
 		t.Fatal(err)
 	}
-	useFreeXrayAPIPort(t)
+	useFreeXrayAPIPort(t, inbound.Port)
 	return inbound, startFakeCore(t)
 }
 
