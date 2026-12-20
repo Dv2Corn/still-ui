@@ -228,7 +228,7 @@ func ParseMemoryMax(s string) uint64 {
 func WorkingSet(current uint64, memoryStat string) uint64 {
 	for line := range strings.SplitSeq(memoryStat, "\n") {
 		if rest, ok := strings.CutPrefix(line, "inactive_file "); ok {
-			if v, err := strconv.ParseUint(strings.TrimSpace(rest), 10, 64); err == nil && v < current {
+			if v, err := strconv.ParseUint(strings.TrimSpace(rest), 10, 64); err == nil && v <= current {
 				return current - v
 			}
 		}
