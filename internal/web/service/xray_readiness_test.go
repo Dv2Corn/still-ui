@@ -310,6 +310,33 @@ esac
 	}
 }
 
+func TestReadinessDistinguishesExitedChildFromUnstarted(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell stand-in requires POSIX /bin/sh")
+	}
+	svc, _ := setupStageBReadinessFixture(t, testxray.CoreScriptWithPreStart("26.10.21", true, "exit 23"))
+	cfg, err := svc.GetXrayConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := xray.NewProcess(cfg)
+	if _, _, err := svc.verifyXrayStartup(t.Context(), child, true); err == nil || !strings.Contains(err.Error(), "did not start") {
+		t.Fatalf("unstarted child: %v", err)
+	}
+	if err := child.StartFenced(nil); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = child.Stop() })
+	select {
+	case <-child.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("child did not exit")
+	}
+	if _, _, err := svc.verifyXrayStartup(t.Context(), child, true); err == nil || !strings.Contains(err.Error(), "exited during startup") {
+		t.Fatalf("exited child: %v", err)
+	}
+}
+
 func TestStartFencedPostLaunchErrorReapsChildAndRetainsOnFailedStop(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell stand-in requires POSIX /bin/sh")
