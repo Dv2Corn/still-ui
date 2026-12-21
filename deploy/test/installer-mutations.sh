@@ -83,7 +83,7 @@ mutate "install: accept any 64-char sum" install.sh verify_release_checksum \
     '|| "${expected}" != "${actual}"' '' \
     'install.sh: a tampered archive is refused before anything changes'
 mutate "install: accept a release without .sha256" install.sh verify_release_checksum \
-    'if [[ "${code}" != "200" ]]; then' 'if false; then' \
+    'if [[ "${code}" != "200" || "$curl_rc" != 0 ]]; then' 'if false; then' \
     'install.sh: a release without .sha256 is refused'
 mutate "install: skip the checksum of a tagged release" install.sh install_x-ui \
     'verify_release_checksum "${url}"' ': verify_release_checksum "${url}"' \
@@ -92,7 +92,7 @@ mutate "install: skip the checksum of the latest release" install.sh install_x-u
     'verify_release_checksum "https://github.com' ': verify_release_checksum "https://github.com' \
     'install.sh: an upper-case (non-sha256sum) sum is refused'
 mutate "install: skip the archive content check" install.sh install_x-ui \
-    'require_archive_files "${xui_folder}' ': require_archive_files "${xui_folder}' \
+    'require_archive_files "${install_stage}' ': require_archive_files "${install_stage}' \
     'install.sh: an archive without the systemd unit is refused'
 mutate "install: accept any tag" install.sh install_x-ui \
     'if [[ ! "$tag_version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then' 'if false; then' \
@@ -105,7 +105,7 @@ mutate "install: drop the v1.0.0 floor" install.sh install_x-ui 'min_version="1.
 mutate "install: stop the panel before the download" install.sh install_x-ui \
     '    local local_archive="${STILL_UI_ARCHIVE:-}"' '    systemctl stop still-ui; local local_archive="${STILL_UI_ARCHIVE:-}"' \
     'install.sh: a tampered archive is refused before anything changes'
-mutate "install: lose custom bin/ files" install.sh install_x-ui 'if [[ ! -e "bin/${rel}" ]]; then' 'if false; then' \
+mutate "install: lose custom bin/ files" install.sh install_x-ui 'if [[ ! -e "bin/${rel}" && ! -L "bin/${rel}" ]]; then' 'if false; then' \
     'install.sh: a verified install replaces binary, menu and xray, keeps custom bin/ files'
 mutate "install: accept a foreign STILL_UI_ARCHIVE" install.sh install_x-ui \
     'still-ui/x-ui still-ui/x-ui.sh > /dev/null' '--wildcards "*" > /dev/null' \
@@ -245,7 +245,7 @@ mutate "units: panel unit loses NoNewPrivileges" x-ui.service.arch "" 'NoNewPriv
 
 # --- update.sh ---------------------------------------------------------------------
 mutate "update: archive without the unit accepted" update.sh _stage_update_archive \
-    'if [[ ! -s "${update_stage_dir}/still-ui/${f}" && ! -s "${update_stage_dir}/still-ui/still-ui.service" ]]; then' 'if false; then' \
+    'if ! is_nonempty_regular_file "${update_stage_dir}/still-ui/${f}"; then' 'if false; then' \
     'update.sh: an archive without the unit is refused before the stop'
 mutate "update: archive without x-ui.sh accepted" update.sh _stage_update_archive 'for f in x-ui x-ui.sh; do' 'for f in x-ui; do' \
     'update.sh: an archive without x-ui.sh is refused before the stop'

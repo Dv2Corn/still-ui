@@ -112,6 +112,25 @@ func startGood(t *testing.T) {
 	}
 }
 
+func TestUnitStartKeepsRelayMetadataWithTheTestedConfig(t *testing.T) {
+	setupFakeUnit(t)
+	proc := NewProcess(unitTestConfig("warning"))
+	next := unitTestConfig("warning")
+	next.InboundConfigs[0].TuicInboundID = 2
+	check := testConfigCommand
+	testConfigCommand = func(ctx context.Context, path string) ([]byte, error) {
+		out, err := check(ctx, path)
+		proc.SetConfig(next)
+		return out, err
+	}
+	if err := proc.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if got := readUnitMeta().TuicRelays["tuic-relay-1"]; got != 1 {
+		t.Fatalf("saved relay ID = %d, want 1 from the tested config", got)
+	}
+}
+
 func TestUnitStartRejectedConfigLeavesTheRunningCoreAlone(t *testing.T) {
 	f := setupFakeUnit(t)
 	startGood(t)

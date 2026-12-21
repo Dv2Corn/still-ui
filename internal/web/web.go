@@ -180,6 +180,19 @@ func gateDatabaseJob(next cron.Job) cron.Job {
 	})
 }
 
+const maxRequestBodyBytes = 10 << 20 // 10 MiB
+
+// Database uploads and 16 MiB inbound-move staging have their own limits.
+func panelMaxBodyBytesMiddleware() gin.HandlerFunc {
+	return middleware.MaxBodyBytes(
+		maxRequestBodyBytes,
+		"/panel/api/server/importDB",
+		"/panel/api/server/importPanel",
+		runtime.InboundMovePeerPath+"/apply",
+		runtime.InboundMovePeerPath+"/preflight",
+	)
+}
+
 func (s *Server) initRouter() (*gin.Engine, error) {
 	if config.IsDebug() {
 		gin.SetMode(gin.DebugMode)
@@ -198,11 +211,8 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	// Cap request bodies on state-changing requests so a stolen session/API
 	// token or a buggy client can't force large allocations or long DB
 	// transactions via bulk create/attach/import endpoints. GET/HEAD/OPTIONS
-	// carry no body and are left untouched. Database restore legitimately accepts
-	// large backups and streams them to disk, so only its exact route suffix is
-	// exempt. Follow-up: make the limit a setting.
-	const maxRequestBodyBytes = 10 << 20 // 10 MiB
-	engine.Use(middleware.MaxBodyBytes(maxRequestBodyBytes, "/panel/api/server/importDB", "/panel/api/server/importPanel"))
+	// carry no body and are left untouched.
+	engine.Use(panelMaxBodyBytesMiddleware())
 
 	webDomain, err := s.settingService.GetWebDomain()
 	if err != nil {
