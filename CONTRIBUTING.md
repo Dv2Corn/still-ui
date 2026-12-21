@@ -294,7 +294,7 @@ gremlins unleash -E 'server\.go|xray\.go|inbound\.go|client_bulk\.go|inbound_tra
 
 Treat each survivor as one of: a weak test (strengthen it), dead code (remove it), or an equivalent mutant (unkillable — leave it). Don't write a test purely to kill a mutant if it doesn't reflect real behavior.
 
-CI runs this for you nightly (and on demand) via `.github/workflows/mutation.yml` — scoped per package, results uploaded as artifacts. It is **informational**, not a gate (no thresholds), so check the reports when hardening a suite rather than waiting for a red build.
+The mutation workflow checks changed lines nightly. On Mondays and manual runs it also checks whole packages, splitting the service package across 12 jobs. The database job includes PostgreSQL. Download reports from the workflow artifacts. Surviving mutants do not fail the build, but a failed run or a malformed report in a package job does.
 
 ### CI
 

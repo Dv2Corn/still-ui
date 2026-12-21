@@ -60,6 +60,8 @@ update_stopped=0
 update_rollback_files=0
 update_backup_dir=""
 update_stage_dir=""
+xui_rc_temp=""
+xui_script_temp=""
 update_backup_paths=()
 
 _report_update_exit() {
@@ -67,7 +69,9 @@ _report_update_exit() {
     if [[ "${code}" -ne 0 ]]; then
         _update_restore_and_start
     fi
-    [[ -n "${update_stage_dir}" ]] && rm -rf "${update_stage_dir}"
+    [[ -z "${xui_rc_temp:-}" ]] || rm -f -- "${xui_rc_temp}"
+    [[ -z "${xui_script_temp:-}" ]] || rm -f -- "${xui_script_temp}"
+    [[ -z "${update_stage_dir:-}" ]] || rm -rf -- "${update_stage_dir}"
     [[ -n "${update_backup_dir}" ]] && rm -rf "${update_backup_dir}"
     if [[ "${code}" -eq 0 ]]; then
         _write_update_status "success" "0"
@@ -118,15 +122,16 @@ _update_restore_and_start() {
 # what the update installs, before anything of the running panel is touched.
 _stage_update_archive() {
     local archive="$1" f
-    update_stage_dir="$(mktemp -d "${xui_folder%/*}/.still-ui-update.XXXXXX")" ||
-        _fail "ERROR: Cannot create a scratch folder next to ${xui_folder}; the running panel was not touched"
     if ! tar -xzf "${archive}" -C "${update_stage_dir}" > /dev/null 2>&1; then
         rm -f "${archive}"
         _fail "ERROR: Failed to extract the still-ui release archive; the running panel was not touched, try the update again"
     fi
+    if [[ -L "${update_stage_dir}/still-ui" || ! -d "${update_stage_dir}/still-ui" ]]; then
+        _fail "ERROR: Expected a real still-ui directory; the running panel was not touched"
+    fi
     for f in x-ui x-ui.sh; do
-        [[ -s "${update_stage_dir}/still-ui/${f}" ]] ||
-            _fail "ERROR: The still-ui release archive has no ${f}; the running panel was not touched"
+        is_nonempty_regular_file "${update_stage_dir}/still-ui/${f}" ||
+            _fail "ERROR: Expected a nonempty regular ${f} file; the running panel was not touched"
     done
     # The service unit comes from the archive too (never from the repository).
     case "${release}" in
@@ -135,11 +140,13 @@ _stage_update_archive() {
         arch | manjaro | parch) f=x-ui.service.arch ;;
         *) f=x-ui.service.rhel ;;
     esac
-    if [[ ! -s "${update_stage_dir}/still-ui/${f}" && ! -s "${update_stage_dir}/still-ui/still-ui.service" ]]; then
-        _fail "ERROR: The still-ui release archive has no ${f}; the running panel was not touched"
+    if [[ "$release" != alpine && ( -e "${update_stage_dir}/still-ui/still-ui.service" || -L "${update_stage_dir}/still-ui/still-ui.service" ) ]]; then
+        f=still-ui.service
     fi
-    rm -rf "${update_stage_dir}"
-    update_stage_dir=""
+    if ! is_nonempty_regular_file "${update_stage_dir}/still-ui/${f}"; then
+        _fail "ERROR: The still-ui release archive has no valid ${f}; the running panel was not touched"
+    fi
+    rm -f "${archive}"
 }
 
 # _verify_update_checksum ARCHIVE SIDECAR_URL: every still-ui release
@@ -148,15 +155,15 @@ _stage_update_archive() {
 # or a mismatch all abort it (and remove the archive) before the running
 # panel is touched.
 _verify_update_checksum() {
-    local archive="$1" url="$2" code expected actual
+    local archive="$1" url="$2" code expected actual curl_rc=0
     rm -f "${archive}.sha256"
-    code=$(${curl_bin} -sL --retry 3 --retry-delay 3 --connect-timeout 15 --max-time 60 -o "${archive}.sha256" -w '%{http_code}' "${url}" 2> /dev/null)
-    if [[ "${code}" != "200" ]]; then
+    code=$("${curl_cmd[@]}" -sL --retry 3 --retry-delay 3 --connect-timeout 15 --max-time 60 -o "${archive}.sha256" -w '%{http_code}' "${url}" 2> /dev/null) || curl_rc=$?
+    if [[ "${code}" != "200" || "$curl_rc" != 0 ]]; then
         rm -f "${archive}.sha256" "${archive}"
-        if [[ "${code}" == "404" ]]; then
+        if [[ "${code}" == "404" && "$curl_rc" == 0 ]]; then
             _fail "ERROR: No checksum is published for $(basename "${archive}") (${url}: HTTP 404); refusing to install an unverified archive"
         fi
-        _fail "ERROR: Failed to download the checksum for $(basename "${archive}") (HTTP ${code}); refusing to install an unverified archive"
+        _fail "ERROR: Failed to download the checksum for $(basename "${archive}") (HTTP ${code}, curl exit ${curl_rc}); refusing to install an unverified archive"
     fi
     expected=$(awk 'NR == 1 {print $1}' "${archive}.sha256")
     actual=$(sha256sum "${archive}" | awk '{print $1}')
@@ -218,9 +225,6 @@ if _command_exists curl; then
 else
     _fail "ERROR: Command 'curl' not found."
 fi
-# The panel sets XUI_UPDATE_PROXY to its egress bridge's socks5h URL for the GitHub downloads.
-# The IP lookups use plain curl so they still report this server's own address.
-[[ -n "${XUI_UPDATE_PROXY}" ]] && curl_bin="${curl_bin} --proxy ${XUI_UPDATE_PROXY}"
 
 # Check OS and set release variable
 if [[ -f /etc/os-release ]]; then
@@ -281,6 +285,35 @@ load_xui_env() {
     fi
 }
 
+# Resolve the existing parent and reject relative paths and the filesystem root.
+normalize_xui_folder() {
+    local folder="$1" parent name resolved
+    while [[ "$folder" == */ && "$folder" != "/" ]]; do folder="${folder%/}"; done
+    [[ "$folder" == /* && "$folder" != "/" ]] || return 1
+    name="${folder##*/}"
+    [[ "$name" != "." && "$name" != ".." ]] || return 1
+    parent="${folder%/*}"
+    parent="$(cd -- "${parent:-/}" && pwd -P)" || return 1
+    folder="${parent%/}/${name}"
+    if [[ -d "$folder" ]]; then
+        resolved="$(cd -- "$folder" && pwd -P)" || return 1
+        [[ "$resolved" != "/" ]] || return 1
+    fi
+    printf '%s\n' "$folder"
+}
+
+is_nonempty_regular_file() {
+    [[ ! -L "$1" && -f "$1" && -s "$1" ]]
+}
+
+prepare_update_environment() {
+    load_xui_env
+    xui_folder="$(normalize_xui_folder "${XUI_MAIN_FOLDER-$xui_folder}")" || _fail "ERROR: Invalid XUI_MAIN_FOLDER."
+    # GitHub downloads use the panel egress bridge; IP lookups use plain curl.
+    curl_cmd=("${curl_bin}")
+    [[ -z "${XUI_UPDATE_PROXY:-}" ]] || curl_cmd+=(--proxy "${XUI_UPDATE_PROXY}")
+}
+
 install_base() {
     echo -e "${green}Updating and install dependency packages...${plain}"
     case "${release}" in
@@ -317,10 +350,10 @@ config_after_update() {
     local panel_needs_restart=0
 
     echo -e "${yellow}still-ui settings:${plain}"
-    ${xui_folder}/x-ui setting -show
+    "${xui_folder}/x-ui" setting -show
 
     # Properly detect empty cert by checking if cert: line exists and has content after it
-    local existing_cert=$(${xui_folder}/x-ui setting -getCert 2> /dev/null | grep 'cert:' | awk -F': ' '{print $2}' | tr -d '[:space:]')
+    local existing_cert=$("${xui_folder}/x-ui" setting -getCert 2> /dev/null | grep 'cert:' | awk -F': ' '{print $2}' | tr -d '[:space:]')
     local settings existing_webBasePath
     if ! settings=$("${xui_folder}/x-ui" setting -show) ||
         ! existing_webBasePath=$(printf '%s\n' "$settings" | awk '
@@ -368,7 +401,7 @@ config_after_update() {
     if [[ -z "$existing_webBasePath" ]]; then
         echo -e "${yellow}WebBasePath is missing or set to root. Generating a new one...${plain}"
         local config_webBasePath=$(gen_random_string 18)
-        ${xui_folder}/x-ui setting -webBasePath "${config_webBasePath}"
+        "${xui_folder}/x-ui" setting -webBasePath "${config_webBasePath}"
         existing_webBasePath="${config_webBasePath}"
         panel_needs_restart=1
         echo -e "${green}New WebBasePath: ${config_webBasePath}${plain}"
@@ -418,7 +451,7 @@ setup_fail2ban() {
 # dying partway through with "Failed to download x-ui".
 require_writable_update_paths() {
     local dir probe
-    for dir in "${xui_folder%/*}" "/usr/bin"; do
+    for dir in "$(dirname "${xui_folder}")" "/usr/bin"; do
         [[ -n "$dir" && -d "$dir" ]] || continue
         probe="${dir}/.x-ui-write-test.$$"
         # A real write test rather than [[ -w ]]: this runs as root, where a
@@ -621,23 +654,27 @@ _install_xui_service_unit() {
 }
 
 update_x-ui() {
-    cd ${xui_folder%/still-ui}/
-
-    load_xui_env
+    local parent_dir archive
+    parent_dir="$(dirname "${xui_folder}")"
+    cd "${parent_dir}" || _fail "ERROR: Cannot enter parent directory ${parent_dir}"
 
     if [ -f "${xui_folder}/x-ui" ]; then
-        current_xui_version=$(${xui_folder}/x-ui -v)
+        current_xui_version=$("${xui_folder}/x-ui" -v)
         echo -e "${green}Current still-ui version: ${current_xui_version}${plain}"
     else
         _fail "ERROR: Current still-ui version: unknown"
     fi
+
+    update_stage_dir="$(mktemp -d "${parent_dir}/.still-ui-update.XXXXXX")" ||
+        _fail "ERROR: Cannot create a scratch folder next to ${xui_folder}; the running panel was not touched"
+    archive="${update_stage_dir}/still-ui-linux-$(arch).tar.gz"
 
     # STILL_UI_ARCHIVE=<path to still-ui-linux-<arch>.tar.gz> updates from a local archive
     # (an offline server or a test build).
     local local_archive="${STILL_UI_ARCHIVE:-}"
     if [[ -n "${local_archive}" ]]; then
         [[ -s "${local_archive}" ]] || _fail "ERROR: STILL_UI_ARCHIVE=${local_archive} does not exist or is empty"
-        cp -f "${local_archive}" "${xui_folder}-linux-$(arch).tar.gz" || _fail "ERROR: cannot copy ${local_archive}"
+        cp -f "${local_archive}" "${archive}" || _fail "ERROR: cannot copy ${local_archive}"
         tag_version="local archive"
         echo -e "${green}Updating from ${local_archive}${plain}"
     else
@@ -652,42 +689,40 @@ update_x-ui() {
             tag_version="${XUI_UPDATE_TAG}"
             echo -e "${green}Using update tag: ${tag_version}${plain}"
         else
-            tag_version=$(${curl_bin} -Ls "https://api.github.com/repos/Dv2Corn/still-ui/releases/latest" 2> /dev/null | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
+            tag_version=$("${curl_cmd[@]}" -Ls "https://api.github.com/repos/Dv2Corn/still-ui/releases/latest" 2> /dev/null | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
             if [[ ! -n "$tag_version" ]]; then
                 _fail "ERROR: Failed to fetch still-ui version, it may be due to GitHub API restrictions, please try it later"
             fi
         fi
+        _check_update_tag "$tag_version"
         echo -e "Got still-ui latest version: ${tag_version}, beginning the installation..."
         # x-ui.sh, x-ui.rc and the unit files ship in every still-ui release archive, built
         # from the same commit as the binary, so nothing is fetched from the repository.
-        ${curl_bin} -fLRo ${xui_folder}-linux-$(arch).tar.gz https://github.com/Dv2Corn/still-ui/releases/download/${tag_version}/still-ui-linux-$(arch).tar.gz 2> /dev/null
+        "${curl_cmd[@]}" -fLRo "${archive}" "https://github.com/Dv2Corn/still-ui/releases/download/${tag_version}/still-ui-linux-$(arch).tar.gz" 2> /dev/null
         if [[ $? -ne 0 ]]; then
             _fail "ERROR: Failed to download still-ui, please be sure that your server can access GitHub"
         fi
-        if [[ ! -s ${xui_folder}-linux-$(arch).tar.gz ]]; then
-            rm ${xui_folder}-linux-$(arch).tar.gz -f > /dev/null 2>&1
+        if [[ ! -s "${archive}" ]]; then
             _fail "ERROR: Downloaded still-ui release archive is empty, please be sure that your server can access GitHub"
         fi
-        _verify_update_checksum "${xui_folder}-linux-$(arch).tar.gz" \
+        _verify_update_checksum "${archive}" \
             "https://github.com/Dv2Corn/still-ui/releases/download/${tag_version}/still-ui-linux-$(arch).tar.gz.sha256"
     fi
 
     if [[ -e ${xui_folder}/ ]]; then
         if [[ $release == "alpine" ]]; then
             if [ ! -f "/etc/init.d/still-ui" ]; then
-                rm still-ui-linux-$(arch).tar.gz -f > /dev/null 2>&1
                 _fail "ERROR: still-ui service unit not installed."
             fi
         else
             if [ ! -f "${xui_service}/still-ui.service" ]; then
-                rm still-ui-linux-$(arch).tar.gz -f > /dev/null 2>&1
                 _fail "ERROR: still-ui systemd unit not installed."
             fi
         fi
         # Everything that can fail without a network is checked and backed up
         # while the panel still runs. The unit file / init script stays in place
         # (it is overwritten below), so a failed update can always be retried.
-        _stage_update_archive "still-ui-linux-$(arch).tar.gz"
+        _stage_update_archive "${archive}"
         _backup_current_install
         echo -e "${green}Stopping still-ui...${plain}"
         update_stopped=1
@@ -704,7 +739,6 @@ update_x-ui() {
         pkill -f 'tuic-server.*-c .*bin/tuic/tuic_[0-9]+\.json' > /dev/null 2>&1 || true
         echo -e "${green}Removing old still-ui version...${plain}"
         update_rollback_files=1
-        rm ${xui_folder} -f > /dev/null 2>&1
         # A template the installed unit links to stays (upstream #7321).
         local template
         for template in still-ui.service x-ui.service.debian x-ui.service.arch x-ui.service.rhel; do
@@ -712,32 +746,30 @@ update_x-ui() {
                 rm -f "${xui_folder}/${template}" > /dev/null 2>&1
             fi
         done
-        rm ${xui_folder}/x-ui -f > /dev/null 2>&1
-        rm ${xui_folder}/x-ui.sh -f > /dev/null 2>&1
+        rm -f "${xui_folder}/x-ui" > /dev/null 2>&1
+        rm -f "${xui_folder}/x-ui.sh" > /dev/null 2>&1
         echo -e "${green}Removing old mtg version...${plain}"
-        rm ${xui_folder}/bin/mtg-linux-$(arch) -f > /dev/null 2>&1
+        rm -f "${xui_folder}/bin/mtg-linux-$(arch)" > /dev/null 2>&1
         echo -e "${green}Removing old xray version...${plain}"
-        rm ${xui_folder}/bin/xray-linux-$(arch) -f > /dev/null 2>&1
+        rm -f "${xui_folder}/bin/xray-linux-$(arch)" > /dev/null 2>&1
         echo -e "${green}Removing old README and LICENSE file...${plain}"
-        rm ${xui_folder}/bin/README.md -f > /dev/null 2>&1
-        rm ${xui_folder}/bin/LICENSE -f > /dev/null 2>&1
-        rm ${xui_folder}/bin/tuic-server -f > /dev/null 2>&1
-        rm ${xui_folder}/bin/tuic -rf > /dev/null 2>&1
+        rm -f "${xui_folder}/bin/README.md" > /dev/null 2>&1
+        rm -f "${xui_folder}/bin/LICENSE" > /dev/null 2>&1
+        rm -f "${xui_folder}/bin/tuic-server" > /dev/null 2>&1
+        rm -rf "${xui_folder}/bin/tuic" > /dev/null 2>&1
     else
-        rm still-ui-linux-$(arch).tar.gz -f > /dev/null 2>&1
         _fail "ERROR: still-ui not installed."
     fi
 
     echo -e "${green}Installing new still-ui version...${plain}"
-    tar zxvf still-ui-linux-$(arch).tar.gz > /dev/null 2>&1
-    if [[ $? -ne 0 ]]; then
-        rm still-ui-linux-$(arch).tar.gz -f > /dev/null 2>&1
-        _fail "ERROR: Failed to extract the still-ui release archive; try running the update again"
+    # Apply precisely the tree we validated, keeping files that are not in
+    # the archive. Failure on either side of the pipe triggers rollback.
+    if ! (set -o pipefail; tar -cf - -C "${update_stage_dir}/still-ui" . | tar -xf - -C "${xui_folder}"); then
+        _fail "ERROR: Failed to apply staged still-ui files into ${xui_folder}"
     fi
-    rm still-ui-linux-$(arch).tar.gz -f > /dev/null 2>&1
-    cd still-ui > /dev/null 2>&1
-    if [[ $? -ne 0 || ! -s x-ui ]]; then
-        _fail "ERROR: Extracted still-ui archive is missing the x-ui binary; try running the update again"
+    cd "${xui_folder}" || _fail "ERROR: Failed to enter ${xui_folder}"
+    if ! is_nonempty_regular_file x-ui || ! is_nonempty_regular_file x-ui.sh; then
+        _fail "ERROR: Installed x-ui binary or x-ui.sh is invalid in ${xui_folder}"
     fi
     chmod +x x-ui > /dev/null 2>&1
 
@@ -782,7 +814,7 @@ update_x-ui() {
     # Nothing downloads after the stop: the panel's Xray, and with it any Panel Traffic
     # Outbound bridge that XUI_UPDATE_PROXY points at, is down from here on.
     echo -e "${green}Installing x-ui.sh script...${plain}"
-    local xui_script_temp="/usr/bin/still-ui-temp.$$"
+    xui_script_temp="/usr/bin/still-ui-temp.$$"
     rm -f "${xui_script_temp}"
     if ! cp -f "${xui_folder}/x-ui.sh" "${xui_script_temp}" > /dev/null 2>&1 || [[ ! -s "${xui_script_temp}" ]]; then
         rm -f "${xui_script_temp}"
@@ -794,16 +826,17 @@ update_x-ui() {
         _fail "ERROR: Failed to install x-ui.sh script"
     fi
 
-    chmod +x ${xui_folder}/x-ui.sh > /dev/null 2>&1
+    xui_script_temp=""
+    chmod +x "${xui_folder}/x-ui.sh" > /dev/null 2>&1
     chmod +x /usr/bin/still-ui > /dev/null 2>&1
     mkdir -p /var/log/still-ui > /dev/null 2>&1
 
     echo -e "${green}Changing owner...${plain}"
-    chown -R root:root ${xui_folder} > /dev/null 2>&1
+    chown -R root:root "${xui_folder}" > /dev/null 2>&1
 
     if [ -f "${xui_folder}/bin/config.json" ]; then
         echo -e "${green}Changing on config file permissions...${plain}"
-        chmod 640 ${xui_folder}/bin/config.json > /dev/null 2>&1
+        chmod 640 "${xui_folder}/bin/config.json" > /dev/null 2>&1
     fi
 
     # Finish the schema/data migrations before the service starts.
@@ -832,6 +865,7 @@ update_x-ui() {
             rm -f "${xui_rc_temp}"
             _fail "ERROR: Failed to install startup unit x-ui.rc"
         fi
+        xui_rc_temp=""
         chmod +x /etc/init.d/still-ui > /dev/null 2>&1
         chown root:root /etc/init.d/still-ui > /dev/null 2>&1
         rc-update add still-ui > /dev/null 2>&1
@@ -911,6 +945,7 @@ update_x-ui() {
 }
 
 echo -e "${green}Running...${plain}"
+prepare_update_environment
 require_writable_update_paths
 install_base
-update_x-ui $1
+update_x-ui

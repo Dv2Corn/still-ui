@@ -1810,7 +1810,8 @@ prompt_and_setup_ssl() {
             echo -e "${green}✓ Custom certificate paths applied.${plain}"
             echo -e "${yellow}Note: You are responsible for renewing these files externally.${plain}"
 
-            systemctl restart still-ui > /dev/null 2>&1 || rc-service still-ui restart > /dev/null 2>&1
+            # Keep status 2 for the loopback bind failure below.
+            systemctl restart still-ui > /dev/null 2>&1 || rc-service still-ui restart > /dev/null 2>&1 || return 1
             ;;
         4)
             echo ""
@@ -1832,9 +1833,16 @@ prompt_and_setup_ssl() {
                 read -rp "Bind the panel to 127.0.0.1 only? (recommended — forces SSH tunnel / reverse-proxy access) [y/N]: " bind_local
             fi
             if [[ "$bind_local" == "y" || "$bind_local" == "Y" ]]; then
-                ${xui_folder}/x-ui setting -listenIP "127.0.0.1" > /dev/null 2>&1
+                local listen_output listen_status=0
+                listen_output=$("${xui_folder}/x-ui" setting -listenIP "127.0.0.1" 2>&1) || listen_status=$?
+                if [[ "$listen_status" != 0 ]] || ! grep -Fxq "listen 127.0.0.1 set successfully" <<< "$listen_output"; then
+                    printf '%s\n' "$listen_output"
+                    echo -e "${red}Failed to set the panel listen IP to 127.0.0.1, so installation stops here with the still-ui service stopped. Fix the error above, then rerun the installer.${plain}" >&2
+                    # 2, not 1: a failed certificate (1) must not abort the install; this must.
+                    return 2
+                fi
                 SSL_HOST="127.0.0.1"
-                echo -e "${green}✓ Panel bound to 127.0.0.1 only. It is now unreachable from the public internet.${plain}"
+                echo -e "${green}✓ Panel listen IP set to 127.0.0.1. Direct public access is closed once the service starts; a reverse proxy can still expose it.${plain}"
                 echo ""
                 echo -e "${green}SSH Port Forwarding — open the panel from your local machine via:${plain}"
                 echo -e "  Standard SSH command:"
@@ -2072,7 +2080,7 @@ EOF
             echo -e "${yellow}Let's Encrypt now supports both domains and IP addresses!${plain}"
             echo ""
 
-            prompt_and_setup_ssl "${config_port}" "${config_webBasePath}" "${server_ip}"
+            prompt_and_setup_ssl "${config_port}" "${config_webBasePath}" "${server_ip}" || [[ $? != 2 ]] || return 2
 
             # Retrieve the API token for display
             local config_apiToken=$(${xui_folder}/x-ui setting -getApiToken | grep -Eo 'apiToken: .+' | awk '{print $2}')
@@ -2153,7 +2161,7 @@ EOF
                 echo -e "${green}═══════════════════════════════════════════${plain}"
                 echo -e "${yellow}Let's Encrypt now supports both domains and IP addresses!${plain}"
                 echo ""
-                prompt_and_setup_ssl "${existing_port}" "${config_webBasePath}" "${server_ip}"
+                prompt_and_setup_ssl "${existing_port}" "${config_webBasePath}" "${server_ip}" || [[ $? != 2 ]] || return 2
                 echo -e "${green}Access URL:  ${SSL_SCHEME}://${SSL_HOST}:${existing_port}/${config_webBasePath}${plain}"
             else
                 # If a cert already exists, just show the access URL
@@ -2194,12 +2202,13 @@ EOF
             echo -e "${green}═══════════════════════════════════════════${plain}"
             echo -e "${yellow}Let's Encrypt now supports both domains and IP addresses!${plain}"
             echo ""
-            prompt_and_setup_ssl "${existing_port}" "${existing_webBasePath}" "${server_ip}"
+            prompt_and_setup_ssl "${existing_port}" "${existing_webBasePath}" "${server_ip}" || [[ $? != 2 ]] || return 2
             echo -e "${green}Access URL:  ${SSL_SCHEME}://${SSL_HOST}:${existing_port}/${existing_webBasePath}${plain}"
         else
             echo -e "${green}SSL certificate already configured. No action needed.${plain}"
         fi
     fi
+    return 0 # only the explicit loopback failure above may return 2
 }
 
 xui_env_file_path() {
@@ -2433,15 +2442,15 @@ resolve_latest_tag() {
 # install stops unless that file downloads and matches: a missing sidecar
 # (HTTP 404), a failed download or a mismatch all abort it.
 verify_release_checksum() {
-    local url="$1" file="$2" sums="$2.sha256" code expected actual
+    local url="$1" file="$2" sums="$2.sha256" code expected actual curl_rc=0
     rm -f "${sums}"
-    code=$(curl -sL --retry 3 --retry-delay 3 --connect-timeout 15 --max-time 60 -o "${sums}" -w '%{http_code}' "${url}.sha256")
-    if [[ "${code}" != "200" ]]; then
+    code=$(curl -sL --retry 3 --retry-delay 3 --connect-timeout 15 --max-time 60 -o "${sums}" -w '%{http_code}' "${url}.sha256") || curl_rc=$?
+    if [[ "${code}" != "200" || "$curl_rc" != 0 ]]; then
         rm -f "${sums}" "${file}"
-        if [[ "${code}" == "404" ]]; then
+        if [[ "${code}" == "404" && "$curl_rc" == 0 ]]; then
             echo -e "${red}No checksum is published for $(basename "${file}") (${url}.sha256: HTTP 404). Refusing to install an unverified archive.${plain}"
         else
-            echo -e "${red}Failed to download the checksum for $(basename "${file}") (HTTP ${code}). Refusing to install an unverified archive.${plain}"
+            echo -e "${red}Failed to download the checksum for $(basename "${file}") (HTTP ${code}, curl exit ${curl_rc}). Refusing to install an unverified archive.${plain}"
         fi
         exit 1
     fi
@@ -2460,24 +2469,99 @@ verify_release_checksum() {
 # from the checksum-verified archive, never from the repository. Every
 # still-ui release ships them; check before anything is stopped or removed.
 require_archive_files() {
-    local archive="$1" name
+    local stage="$1" name
     shift
+    if [[ -L "${stage}/still-ui" || ! -d "${stage}/still-ui" ]]; then
+        echo -e "${red}Extracted release must contain a real still-ui directory. Your existing installation has not been touched.${plain}"
+        exit 1
+    fi
     for name in "$@"; do
-        if ! tar -tzf "${archive}" "still-ui/${name}" > /dev/null 2>&1; then
-            rm -f "${archive}"
-            echo -e "${red}The release archive has no still-ui/${name}. Your existing installation has not been touched.${plain}"
+        if ! is_nonempty_regular_file "${stage}/still-ui/${name}"; then
+            echo -e "${red}The release archive has no still-ui/${name} (expected nonempty regular file). Your existing installation has not been touched.${plain}"
             exit 1
         fi
     done
 }
 
+# Resolve the existing parent and reject relative paths and the filesystem root.
+normalize_xui_folder() {
+    local folder="$1" parent name resolved
+    while [[ "$folder" == */ && "$folder" != "/" ]]; do folder="${folder%/}"; done
+    [[ "$folder" == /* && "$folder" != "/" ]] || return 1
+    name="${folder##*/}"
+    [[ "$name" != "." && "$name" != ".." ]] || return 1
+    parent="${folder%/*}"
+    parent="$(cd -- "${parent:-/}" && pwd -P)" || return 1
+    folder="${parent%/}/${name}"
+    if [[ -d "$folder" ]]; then
+        resolved="$(cd -- "$folder" && pwd -P)" || return 1
+        [[ "$resolved" != "/" ]] || return 1
+    fi
+    printf '%s\n' "$folder"
+}
+
+is_nonempty_regular_file() {
+    [[ ! -L "$1" && -f "$1" && -s "$1" ]]
+}
+
+# Staging and temporary downloads are disposable. A backup may be the only
+# remaining copy of custom files, so retain it on every failed installation.
+_cleanup_install_exit() {
+    local code=$?
+    [[ -z "${install_stage:-}" ]] || rm -rf -- "${install_stage}"
+    [[ -z "${xui_script_temp:-}" ]] || rm -f -- "${xui_script_temp}"
+    [[ -z "${xui_rc_temp:-}" ]] || rm -f -- "${xui_rc_temp}"
+    if [[ "$code" -ne 0 ]]; then
+        if [[ -n "${custom_bin_backup:-}" && -d "${custom_bin_backup}" ]]; then
+            echo -e "${yellow}Custom bin backup retained at ${custom_bin_backup}${plain}" >&2
+        fi
+        if [[ "${restore_old_service:-}" == "true" ]] &&
+            { [[ "${backup_moving:-}" != "true" ]] ||
+                [[ -d "${xui_folder}/bin" && ! -e "${custom_bin_backup}/bin" && ! -L "${custom_bin_backup}/bin" ]]; }; then
+            if [[ "$release" == "alpine" ]]; then
+                rc-service still-ui start || echo "Failed to restart the previous still-ui service" >&2
+            else
+                systemctl start still-ui || echo "Failed to restart the previous still-ui service" >&2
+            fi
+        fi
+    fi
+}
+
 install_x-ui() {
-    cd ${xui_folder%/still-ui}/
+    load_xui_env
+    xui_folder="$(normalize_xui_folder "${XUI_MAIN_FOLDER-$xui_folder}")" || {
+        echo -e "${red}Invalid XUI_MAIN_FOLDER${plain}"
+        exit 1
+    }
+    if [[ -d "$xui_folder" && ! -f "$xui_folder/x-ui" && -n "$(ls -A -- "$xui_folder")" ]]; then
+        echo -e "${red}Refusing to replace a nonempty directory without a panel binary: ${xui_folder}${plain}"
+        exit 1
+    fi
+    local install_parent
+    install_parent="$(dirname "${xui_folder}")"
+    cd "${install_parent}" || {
+        echo -e "${red}Failed to enter install parent directory: ${install_parent}${plain}"
+        exit 1
+    }
     local fail2ban_mode=install
     if [[ -x "${xui_folder}/x-ui" ]]; then
         fail2ban_mode=update
     fi
-    load_xui_env
+    local archive
+    install_stage=""
+    custom_bin_backup=""
+    xui_script_temp=""
+    xui_rc_temp=""
+    restore_old_service=false
+    backup_moving=false
+    trap _cleanup_install_exit EXIT
+    trap 'exit 143' TERM
+    trap 'exit 130' INT
+    install_stage="$(mktemp -d "${install_parent}/.still-ui-install-stage.XXXXXX")" || {
+        echo -e "${red}Failed to create install staging directory${plain}"
+        exit 1
+    }
+    archive="${install_stage}/still-ui-linux-$(arch).tar.gz"
 
     # still-ui: STILL_UI_ARCHIVE=/path/still-ui-linux-<arch>.tar.gz installs a
     # release archive that is already on this server (offline install, a build
@@ -2497,27 +2581,25 @@ install_x-ui() {
         fi
         tag_version="${STILL_UI_VERSION:-local}"
         echo -e "Installing still-ui ${tag_version} from the local archive ${local_archive}"
-        if [[ "$(realpath "${local_archive}")" != "$(realpath -m "${xui_folder}-linux-$(arch).tar.gz")" ]]; then
-            cp -f "${local_archive}" "${xui_folder}-linux-$(arch).tar.gz" || exit 1
-        fi
+        cp -f "${local_archive}" "${archive}" || exit 1
     elif [ $# == 0 ]; then
         tag_version=$(resolve_latest_tag)
-        if [[ ! -n "$tag_version" ]]; then
+        if [[ -z "$tag_version" ]]; then
             echo -e "${red}Failed to fetch still-ui version, it may be due to GitHub API restrictions, please try it later${plain}"
             exit 1
         fi
         echo -e "Got still-ui latest version: ${tag_version}, beginning the installation..."
-        curl -fLR --retry 5 --retry-delay 3 --connect-timeout 15 --speed-limit 1 --speed-time 300 -o ${xui_folder}-linux-$(arch).tar.gz https://github.com/Dv2Corn/still-ui/releases/download/${tag_version}/still-ui-linux-$(arch).tar.gz
+        curl -fLR --retry 5 --retry-delay 3 --connect-timeout 15 --speed-limit 1 --speed-time 300 -o "${archive}" "https://github.com/Dv2Corn/still-ui/releases/download/${tag_version}/still-ui-linux-$(arch).tar.gz"
         if [[ $? -ne 0 ]]; then
             echo -e "${red}Downloading still-ui failed, please be sure that your server can access GitHub ${plain}"
             exit 1
         fi
-        if [[ ! -s ${xui_folder}-linux-$(arch).tar.gz ]]; then
-            rm ${xui_folder}-linux-$(arch).tar.gz -f
+        if [[ ! -s "${archive}" ]]; then
+            rm -f "${archive}"
             echo -e "${red}Downloaded still-ui release archive is empty${plain}"
             exit 1
         fi
-        verify_release_checksum "https://github.com/Dv2Corn/still-ui/releases/download/${tag_version}/still-ui-linux-$(arch).tar.gz" "${xui_folder}-linux-$(arch).tar.gz"
+        verify_release_checksum "https://github.com/Dv2Corn/still-ui/releases/download/${tag_version}/still-ui-linux-$(arch).tar.gz" "${archive}"
     else
         tag_version=$1
         # still-ui publishes no rolling dev build: every install comes from a
@@ -2542,43 +2624,59 @@ install_x-ui() {
 
         url="https://github.com/Dv2Corn/still-ui/releases/download/${tag_version}/still-ui-linux-$(arch).tar.gz"
         echo -e "Beginning to install still-ui ${tag_version}"
-        curl -fLR --retry 5 --retry-delay 3 --connect-timeout 15 --speed-limit 1 --speed-time 300 -o ${xui_folder}-linux-$(arch).tar.gz ${url}
+        curl -fLR --retry 5 --retry-delay 3 --connect-timeout 15 --speed-limit 1 --speed-time 300 -o "${archive}" "${url}"
         if [[ $? -ne 0 ]]; then
             echo -e "${red}Download still-ui ${tag_version} failed, please check if the version exists ${plain}"
             exit 1
         fi
-        if [[ ! -s ${xui_folder}-linux-$(arch).tar.gz ]]; then
-            rm ${xui_folder}-linux-$(arch).tar.gz -f
+        if [[ ! -s "${archive}" ]]; then
+            rm -f "${archive}"
             echo -e "${red}Downloaded still-ui release archive is empty${plain}"
             exit 1
         fi
-        verify_release_checksum "${url}" "${xui_folder}-linux-$(arch).tar.gz"
+        verify_release_checksum "${url}" "${archive}"
     fi
-    # x-ui.sh, x-ui.rc and the unit files come from the archive checked above,
-    # so they always match the binary and its checksum.
-    local required_files=("x-ui.sh")
+    # Unpack once and check what will actually be installed before stopping the panel.
+    if ! tar -xzf "${archive}" -C "${install_stage}"; then
+        echo -e "${red}Failed to extract the still-ui release archive; the previous installation was left untouched.${plain}"
+        exit 1
+    fi
+    rm -f "${archive}"
+    local required_files=(x-ui x-ui.sh)
     case "${release}" in
         alpine) required_files+=("x-ui.rc") ;;
         ubuntu | debian | armbian) required_files+=("x-ui.service.debian") ;;
         arch | manjaro | parch) required_files+=("x-ui.service.arch") ;;
         *) required_files+=("x-ui.service.rhel") ;;
     esac
-    require_archive_files "${xui_folder}-linux-$(arch).tar.gz" "${required_files[@]}"
-    local xui_script_temp="/usr/bin/still-ui-temp.$$"
+    # An optional generic unit takes precedence when installing on systemd.
+    if [[ "$release" != alpine && ( -e "${install_stage}/still-ui/still-ui.service" || -L "${install_stage}/still-ui/still-ui.service" ) ]]; then
+        required_files+=("still-ui.service")
+    fi
+    require_archive_files "${install_stage}" "${required_files[@]}"
+    xui_script_temp="/usr/bin/still-ui-temp.$$"
     rm -f "${xui_script_temp}"
-    if ! tar -xzOf "${xui_folder}-linux-$(arch).tar.gz" still-ui/x-ui.sh > "${xui_script_temp}" || [[ ! -s "${xui_script_temp}" ]]; then
-        rm -f "${xui_script_temp}"
+    if ! cp -f "${install_stage}/still-ui/x-ui.sh" "${xui_script_temp}"; then
         echo -e "${red}Failed to read x-ui.sh from the release archive${plain}"
         exit 1
     fi
 
-    # Stop x-ui service and remove old resources
-    local custom_bin_backup=""
-    if [[ -e ${xui_folder}/ ]]; then
+    # Stop still-ui service and remove old resources
+    if [[ -e "${xui_folder}/" ]]; then
         if [[ $release == "alpine" ]]; then
-            rc-service still-ui stop
+            if rc-service still-ui status > /dev/null 2>&1; then
+                restore_old_service=true
+                rc-service still-ui stop || exit 1
+            else
+                rc-service still-ui stop
+            fi
         else
-            systemctl stop still-ui
+            if systemctl is-active --quiet still-ui; then
+                restore_old_service=true
+                systemctl stop still-ui || exit 1
+            else
+                systemctl stop still-ui
+            fi
         fi
         # Kill any leftover mtg (MTProto) sidecars. x-ui runs them outside its own
         # lifecycle, so on Linux a stale one can survive the stop and keep holding
@@ -2587,51 +2685,65 @@ install_x-ui() {
         pkill -f 'mtg-linux-[^ ]* run ' > /dev/null 2>&1 || true
         pkill -f 'tuic-server.*-c .*bin/tuic/tuic_[0-9]+\.json' > /dev/null 2>&1 || true
 
-        # bin/ is about to be wiped wholesale by the tar extraction below. The
-        # release only ships known assets (xray/mtg binaries, the bundled
-        # geoip*/geosite*.dat sets) -- anything else in bin/ was placed there
-        # by the admin (e.g. a hand-added custom geoip/geosite file referenced
-        # from a routing rule via "ext:<file>:<code>") and would otherwise be
-        # silently deleted on every update, breaking Xray at next start with
-        # "failed to open <file>: no such file or directory" for any routing
-        # rule that references it. Moved aside rather than copied: a rename
-        # on the same filesystem is atomic (no truncated file if disk space
-        # runs out mid-copy, unlike `cp`) and keeps the snapshot under
-        # /usr/local rather than a separate, possibly small/tmpfs $TMPDIR.
+        # bin/ is about to be replaced by the fresh staged tree below. Preserve
+        # any admin-placed files (e.g. custom geoip/geosite files) via an atomic
+        # rename on the same filesystem.
         if [[ -d "${xui_folder}/bin" ]]; then
-            custom_bin_backup="${xui_folder%/still-ui}/x-ui-bin-backup.$$"
-            rm -rf "${custom_bin_backup}"
-            if ! mv "${xui_folder}/bin" "${custom_bin_backup}"; then
-                custom_bin_backup=""
-                echo -e "${yellow}Could not back up bin/ -- custom files there will not be preserved across this update${plain}"
+            custom_bin_backup="$(mktemp -d "${install_parent}/x-ui-bin-backup.XXXXXX")" || exit 1
+            if [[ -L "${xui_folder}/bin" ]]; then
+                # Copy the linked directory contents before removing the old tree.
+                if ! cp -a "${xui_folder}/bin/." "${custom_bin_backup}/bin"; then
+                    echo -e "${red}Could not back up linked bin/; installation aborted${plain}"
+                    exit 1
+                fi
+            else
+                backup_moving=true
+                if ! mv "${xui_folder}/bin" "${custom_bin_backup}/bin"; then
+                    # A failed rename normally leaves the live tree intact.
+                    if [[ -d "${xui_folder}/bin" && ! -e "${custom_bin_backup}/bin" && ! -L "${custom_bin_backup}/bin" ]]; then
+                        rmdir "${custom_bin_backup}"
+                        custom_bin_backup=""
+                        backup_moving=false
+                    else
+                        restore_old_service=false
+                    fi
+                    echo -e "${red}Could not back up bin/; installation aborted${plain}"
+                    exit 1
+                fi
             fi
         fi
-        # Sole cleanup path for the backup from here on -- covers both the
-        # two `exit 1`s below (extraction/binary-missing failures) and an
-        # interrupted update (Ctrl-C, signal) before the restore runs.
-        # Cleared once the restore below finishes normally.
-        trap '[[ -n "${custom_bin_backup}" ]] && rm -rf "${custom_bin_backup}"' EXIT INT TERM
-        rm ${xui_folder}/ -rf
+        restore_old_service=false
+        if ! rm -rf -- "${xui_folder}"; then
+            echo -e "${red}Could not remove the previous still-ui tree${plain}"
+            exit 1
+        fi
     fi
-
-    # Extract resources and set permissions
-    tar zxvf still-ui-linux-$(arch).tar.gz
-    if [[ $? -ne 0 ]]; then
-        rm still-ui-linux-$(arch).tar.gz -f
-        rm -f "${xui_script_temp}"
-        echo -e "${red}Failed to extract the still-ui release archive -- the previous installation has already been removed, so the panel will not start until this is fixed; try running the installer again${plain}"
+    if [[ -e "${xui_folder}" || -L "${xui_folder}" ]]; then
+        echo -e "${red}Installation destination still exists: ${xui_folder}${plain}"
         exit 1
     fi
-    rm still-ui-linux-$(arch).tar.gz -f
 
-    cd still-ui
-    if [[ $? -ne 0 || ! -s x-ui ]]; then
+    if ! mv "${install_stage}/still-ui" "${xui_folder}"; then
+        rm -rf "${install_stage}" "${xui_script_temp}"
+        echo -e "${red}Failed to move staged still-ui tree into ${xui_folder}${plain}"
+        exit 1
+    fi
+    rm -rf "${install_stage}"
+    install_stage=""
+
+    cd "${xui_folder}" || {
         rm -f "${xui_script_temp}"
-        echo -e "${red}Extracted still-ui archive is missing the x-ui binary -- the previous installation has already been removed, so the panel will not start until this is fixed; try running the installer again${plain}"
+        echo -e "${red}Failed to enter ${xui_folder}${plain}"
+        exit 1
+    }
+    if ! is_nonempty_regular_file x-ui; then
+        echo -e "${red}Installed x-ui binary is invalid${plain}"
         exit 1
     fi
     chmod +x x-ui
-    chmod +x x-ui.sh
+    if [[ -f x-ui.sh ]]; then
+        chmod +x x-ui.sh
+    fi
 
     # The setup helpers ship in the archive. An archive older than still-setup.sh
     # has none: the memory drop-in and the Xray mode in use are kept, except that
@@ -2684,25 +2796,33 @@ install_x-ui() {
     # directory permissions.
     if [[ -n "${custom_bin_backup}" ]]; then
         local restored_custom_bin=()
+        local restore_list="${custom_bin_backup}/.restore-files"
+        if ! find "${custom_bin_backup}/bin" \( -type f -o -type l \) -print0 > "${restore_list}"; then
+            echo -e "${red}Could not enumerate custom bin files${plain}"
+            exit 1
+        fi
         while IFS= read -r -d '' f; do
-            local rel="${f#"${custom_bin_backup}"/}"
+            local rel="${f#"${custom_bin_backup}/bin"/}"
             case "${rel}" in
                 config.json | mtproto | mtproto/* | tuic | tuic/* | tuic-server | tuic-server-*) continue ;;
             esac
-            if [[ ! -e "bin/${rel}" ]]; then
-                mkdir -p "bin/$(dirname "${rel}")"
-                cp -a "${f}" "bin/${rel}"
+            if [[ ! -e "bin/${rel}" && ! -L "bin/${rel}" ]]; then
+                if ! mkdir -p "bin/$(dirname "${rel}")" || ! cp -a "${f}" "bin/${rel}"; then
+                    echo -e "${red}Could not restore custom bin file: ${rel}${plain}"
+                    exit 1
+                fi
                 restored_custom_bin+=("${rel}")
             fi
-        done < <(find "${custom_bin_backup}" \( -type f -o -type l \) -print0)
-        rm -rf "${custom_bin_backup}"
-        custom_bin_backup=""
+        done < "${restore_list}"
+        if rm -rf -- "${custom_bin_backup}"; then
+            custom_bin_backup=""
+        else
+            echo -e "${yellow}Custom files restored; backup remains at ${custom_bin_backup}${plain}"
+        fi
         if [[ ${#restored_custom_bin[@]} -gt 0 ]]; then
             echo -e "${green}Restored custom file(s) in bin/ not shipped by this release: ${restored_custom_bin[*]}${plain}"
         fi
     fi
-    trap - EXIT INT TERM
-
     rm -f bin/tuic-server bin/tuic-server-* > /dev/null 2>&1 || true
     rm -rf bin/tuic > /dev/null 2>&1 || true
 
@@ -2713,10 +2833,14 @@ install_x-ui() {
         echo -e "${red}Failed to install x-ui.sh${plain}"
         exit 1
     fi
+    xui_script_temp=""
     chmod +x /usr/bin/still-ui
     mkdir -p /var/log/still-ui
     _still_import_3xui
-    config_after_install
+    config_after_install || [[ $? != 2 ]] || {
+        echo -e "${red}ERROR: The panel could not be restricted to 127.0.0.1; stopping installation.${plain}" >&2
+        exit 1
+    }
     if ! "${xui_folder}/x-ui" migrate; then
         echo -e "${red}ERROR: Database migration failed; stopping installation.${plain}" >&2
         exit 1
@@ -2751,6 +2875,7 @@ install_x-ui() {
             echo -e "${red}Failed to install x-ui.rc${plain}"
             exit 1
         fi
+        xui_rc_temp=""
         chmod +x /etc/init.d/still-ui
         rc-update add still-ui
         rc-service still-ui restart
@@ -2992,4 +3117,4 @@ else
     install_base
 fi
 _still_swap_check
-install_x-ui $1
+install_x-ui "$@"

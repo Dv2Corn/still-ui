@@ -736,7 +736,12 @@ make_archive() { # DIR [omit-file]
 }
 install_setup() {
     fresh_root
+    unset XUI_MAIN_FOLDER
     load "$INSTALL_SH" install_x-ui || return 1
+    load "$INSTALL_SH" normalize_xui_folder || return 1
+    load "$INSTALL_SH" is_nonempty_regular_file || return 1
+    load "$INSTALL_SH" _cleanup_install_exit || return 1
+    load_xui_env() { :; }
     load "$INSTALL_SH" verify_release_checksum || return 1
     load "$INSTALL_SH" require_archive_files || return 1
     arch() { echo amd64; }
@@ -873,8 +878,14 @@ stage_case() { # OMIT WANT(ok|fail)
     fresh_root
     load "$UPDATE_SH" _stage_update_archive || return 1
     load "$UPDATE_SH" _fail || return 1
+    load "$UPDATE_SH" is_nonempty_regular_file || return 1
+    load "$UPDATE_SH" _report_update_exit || return 1
+    update_backup_dir=""
+    update_stage_dir=$(mktemp -d "$R/usr/local/.still-ui-update.XXXXXX")
+    _write_update_status() { :; }
+    _update_restore_and_start() { :; }
     make_archive "$R/srv" "$1"
-    (_stage_update_archive "$R/srv/still-ui-linux-amd64.tar.gz"; echo "stage=${update_stage_dir}") > "$R/out" 2>&1
+    (trap _report_update_exit EXIT; _stage_update_archive "$R/srv/still-ui-linux-amd64.tar.gz"; test -s "$update_stage_dir/still-ui/x-ui" && echo "stage=${update_stage_dir}") > "$R/out" 2>&1
     local rc=$?
     if [[ "$2" == ok ]]; then
         eq "$rc" 0 || { cat "$R/out"; return 1; }
@@ -893,6 +904,7 @@ stage_garbage() {
     fresh_root
     load "$UPDATE_SH" _stage_update_archive || return 1
     load "$UPDATE_SH" _fail || return 1
+    update_stage_dir=$(mktemp -d "$R/usr/local/.still-ui-update.XXXXXX")
     echo "not gzip" > "$R/a.tar.gz"
     (_stage_update_archive "$R/a.tar.gz") > "$R/out" 2>&1 && return 1
     has "$R/out" "Failed to extract"

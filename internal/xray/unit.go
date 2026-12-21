@@ -353,15 +353,18 @@ func writeUnitConfig(cfg *Config, data []byte, coreVersion string, coreStillBuil
 
 // startUnit tests the config, installs it and restarts the unit; a config that passes the test
 // but does not start is replaced by the last good one, which is started again.
-func (p *process) startUnit() error {
-	data, err := json.MarshalIndent(p.config, "", "  ")
+func (p *process) startUnit(cfg *Config) error {
+	if cfg == nil {
+		return fmt.Errorf("%w: missing Xray unit config", ErrConfigRejected)
+	}
+	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return fmt.Errorf("failed to generate xray config: %w", err)
 	}
 	if err := makeUnitFolder(config.GetXrayUnitFolder()); err != nil {
 		return err
 	}
-	if err := UnitConfigError(p.config); err != nil {
+	if err := UnitConfigError(cfg); err != nil {
 		return fmt.Errorf("%w: %w", ErrConfigRejected, err)
 	}
 	// `xray run -test` runs as root and would pass; the core and the rollback would both fail.
@@ -378,23 +381,23 @@ func (p *process) startUnit() error {
 	out, testErr := testConfigCommand(ctx, candidate)
 	cancel()
 	if testErr != nil {
-		return fmt.Errorf("%w: %s", ErrConfigRejected, lastLines(string(p.config.OpenVPN.SanitizeOutput(out)), 3))
+		return fmt.Errorf("%w: %s", ErrConfigRejected, lastLines(string(cfg.OpenVPN.SanitizeOutput(out)), 3))
 	}
 
 	previous, prevErr := os.ReadFile(unitLastGoodPath())
 	if err := writeFileAtomic(unitConfigPath(), data, 0o640); err != nil {
 		return fmt.Errorf("failed to write xray config: %w", err)
 	}
-	cause := p.unit.restartAndWait(apiPortOf(p.config))
+	cause := p.unit.restartAndWait(apiPortOf(cfg))
 	if cause == nil {
 		if err := writeFileAtomic(unitLastGoodPath(), data, 0o640); err != nil {
 			logger.Warning("xray unit: could not record the last good config:", err)
 		}
 		p.refreshVersion()
-		if err := writeUnitMeta(p.config, p.GetXrayVersion(), p.IsStillBuild()); err != nil {
+		if err := writeUnitMeta(cfg, p.GetXrayVersion(), p.IsStillBuild()); err != nil {
 			logger.Warning("xray unit: could not record config metadata:", err)
 		}
-		pruneCertMirrors(p.config)
+		pruneCertMirrors(cfg)
 		return nil
 	}
 	if prevErr != nil || string(previous) == string(data) {

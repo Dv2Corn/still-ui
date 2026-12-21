@@ -1,44 +1,84 @@
 name: Mutation testing
 
-# Mutation testing (gremlins) is the objective check for "fake" tests: it mutates the
-# source and a surviving (LIVED) mutant means no test caught the change. It is SLOW, so it
-# runs nightly / on demand and scoped per package — never per-commit. It is informational:
-# no thresholds are set, so it reports survivors as artifacts without failing the build.
+# Keep the nightly check of changed lines. Run full packages and the service
+# buckets on Mondays or on demand. No survivor thresholds apply.
 #
-# sub and service are too big to mutate whole in one job (until 26.11.2026 they ran out of
-# time or took the runner down every night, so they never produced a report). They are covered
-# by the "changed" job instead: only code changed on main since the previous day, from the repo
-# root (gremlins v0.6.0 finds no mutants when --diff is combined with a package path), skipped
-# with a notice when one day brings more than CHANGED_LIMIT mutants (an upstream sync).
+# The service package uses 12 fixed buckets (1..12) from
+# .github/mutation/service-buckets.json. The plan step validates the fixed
+# range and full coverage: existing hints stay, new files are auto-assigned
+# to one bucket, and the gremlins exclusion is derived from that plan.
+#
+# The guard step requires exit code 0 and a valid report, or the exact
+# no-mutants marker in the log; ERRORED / TIMED OUT mutants only warn.
+# The streaming log is created under $RUNNER_TEMP, never in the module tree
+# (gremlins would fall back to sequential runs), and copied after exit.
 on:
   schedule:
-    - cron: "0 3 * * *" # 03:00 UTC daily
+    - cron: "0 3 * * 0,2-6" # changed lines only
+    - cron: "0 3 * * 1" # 03:00 UTC, weekly on Monday
   workflow_dispatch:
+
+# The delayed cron can fire more than once; queue instead of cancelling.
+concurrency:
+  group: mutation
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  gremlins:
+  changed:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the "changed" job diffs against yesterday's main
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Stub internal/web/dist for go:embed
+        run: mkdir -p internal/web/dist && touch internal/web/dist/.gitkeep
+      - name: Install gremlins
+        run: go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
+      - name: Check changed lines since yesterday
+        run: |
+          # gremlins v0.6.0 needs the repository root for --diff.
+          set -- -E 'internal/web/service/(server|xray|inbound|client_bulk|inbound_traffic)\.go|_postgres_test\.go'
+          CHANGED_LIMIT=600
+          base=$(git rev-list -1 --first-parent --before="1 day ago" HEAD)
+          if [ -z "$base" ] || [ "$base" = "$(git rev-parse HEAD)" ]; then
+            echo "No new commits on main since yesterday: nothing to mutate."; exit 0
+          fi
+          set -- "$@" --diff "$base"
+          n=$(gremlins unleash --dry-run "$@" | sed -n 's/^Runnable: \([0-9]*\).*/\1/p')
+          echo "Code changed since $base gives ${n:-0} mutants."
+          if [ "${n:-0}" -gt "$CHANGED_LIMIT" ]; then
+            echo "::notice::Skipped: ${n} mutants is more than ${CHANGED_LIMIT} (an upstream sync?); the next days cover new changes."
+            exit 0
+          fi
+          gremlins unleash "$@" -o mutation-changed.json
+      - name: Upload mutation report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-changed
+          path: mutation-changed.json
+          if-no-files-found: ignore
+
+  mutation-packages:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 3 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: changed
-            path: ""
-            exclude: 'internal/web/service/(server|xray|inbound|client_bulk|inbound_traffic)\.go|_postgres_test\.go'
-          - name: runtime
-            path: ./internal/web/runtime/
-            exclude: ""
-          - name: link
-            path: ./internal/util/link/
-            exclude: ""
-          - name: database
-            path: ./internal/database/
-            exclude: 'dump_sqlite\.go|dbtest/' # dbtest is a test helper, not product code
-            postgres: postgres:16
+          - { name: sub, path: ./internal/sub/, timeout: 180 }
+          - { name: runtime, path: ./internal/web/runtime/, timeout: 60 }
+          - { name: link, path: ./internal/util/link/, timeout: 30 }
+          - { name: database, path: ./internal/database/, exclude: 'dump_sqlite\.go|dbtest/', postgres: 'postgres:16', timeout: 120 }
     # The PostgreSQL-only code is covered only with a server; each test takes its own schema
     # (pgSchemaDSN), so gremlins' parallel test runs never share tables. An empty image skips it.
     services:
@@ -59,40 +99,124 @@ jobs:
       XUI_TEST_PG_DSN: ${{ matrix.postgres && 'host=127.0.0.1 port=5432 user=postgres password=postgres dbname=xui_scratch sslmode=disable' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0 # the "changed" job diffs against yesterday's main
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
       - name: Stub internal/web/dist for go:embed
         run: mkdir -p internal/web/dist && touch internal/web/dist/.gitkeep
+      - name: Restore gremlins test-map cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/gremlins
+          # The test map is stored per package and keyed by the test binary's build ID,
+          # so an older entry still serves every package that did not change. The key is
+          # per job: a key shared by all jobs would be saved only by whichever finishes
+          # first (the cache is immutable), losing the maps of the others.
+          key: grem-testmap-${{ runner.os }}-${{ matrix.name }}-${{ github.sha }}
+          restore-keys: |
+            grem-testmap-${{ runner.os }}-${{ matrix.name }}-
       - name: Install gremlins
-        run: go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
+        run: go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.8.0
       - name: Run gremlins on ${{ matrix.name }}
+        id: gremlins
+        env:
+          OUT: mutation-${{ matrix.name }}.json
+          TARGET: ${{ matrix.path }}
+          EXCLUDE: ${{ matrix.exclude }}
         run: |
-          OUT="mutation-${{ matrix.name }}.json"
-          set --
-          if [ -n "${{ matrix.exclude }}" ]; then set -- -E '${{ matrix.exclude }}'; fi
-          if [ "${{ matrix.name }}" = changed ]; then
-            CHANGED_LIMIT=600
-            base=$(git rev-list -1 --first-parent --before="1 day ago" HEAD)
-            if [ -z "$base" ] || [ "$base" = "$(git rev-parse HEAD)" ]; then
-              echo "No new commits on main since yesterday: nothing to mutate."; exit 0
-            fi
-            set -- "$@" --diff "$base"
-            n=$(gremlins unleash --dry-run "$@" | sed -n 's/^Runnable: \([0-9]*\).*/\1/p')
-            echo "Code changed since $base gives ${n:-0} mutants."
-            if [ "${n:-0}" -gt "$CHANGED_LIMIT" ]; then
-              echo "::notice::Skipped: ${n} mutants is more than ${CHANGED_LIMIT} (an upstream sync?); the next days cover new changes."
-              exit 0
-            fi
+          set -o pipefail
+          ARGS=(--test-selection --map-workers 4 --test-memory-limit 2G -o "$OUT")
+          if [ -n "$EXCLUDE" ]; then
+            ARGS+=(-E "$EXCLUDE")
           fi
-          gremlins unleash "$@" -o "$OUT" ${{ matrix.path }}
+          LOG_TMP="$RUNNER_TEMP/gremlins-${{ matrix.name }}.log"
+          set +e
+          gremlins unleash "${ARGS[@]}" "$TARGET" 2>&1 | tee "$LOG_TMP"
+          RC=${PIPESTATUS[0]}
+          set -e
+          cp "$LOG_TMP" "gremlins-${{ matrix.name }}.log"
+          echo "exit_code=$RC" >> "$GITHUB_OUTPUT"
+      - name: Guard mutation report
+        # Run after gremlins executed (success or failure), not when skipped or cancelled.
+        if: ${{ !cancelled() && steps.gremlins.outcome != 'skipped' }}
+        env:
+          OUT: mutation-${{ matrix.name }}.json
+          LOG: gremlins-${{ matrix.name }}.log
+          CODE: ${{ steps.gremlins.outputs.exit_code }}
+        run: |
+          python3 scripts/report_guard.py "$OUT" --log "$LOG" --exit-code "$CODE"
       - name: Upload mutation report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutation-${{ matrix.name }}
-          path: mutation-${{ matrix.name }}.json
-          if-no-files-found: ignore
+          path: |
+            mutation-${{ matrix.name }}.json
+            gremlins-${{ matrix.name }}.log
+          if-no-files-found: warn
+          retention-days: 30
+
+  mutation-service:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 3 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        bucket-index: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Validate planned bucket coverage and the fixed range
+        run: |
+          python3 scripts/mutation_buckets.py plan .github/mutation/service-buckets.json ./internal/web/service/ --expect-buckets 12
+      - name: Stub internal/web/dist for go:embed
+        run: mkdir -p internal/web/dist && touch internal/web/dist/.gitkeep
+      - name: Restore gremlins test-map cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/gremlins
+          key: grem-testmap-${{ runner.os }}-service-${{ matrix.bucket-index }}-${{ github.sha }}
+          restore-keys: |
+            grem-testmap-${{ runner.os }}-service-${{ matrix.bucket-index }}-
+      - name: Install gremlins
+        run: go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.8.0
+      - name: Run gremlins on service-${{ matrix.bucket-index }}
+        id: gremlins
+        env:
+          OUT: mutation-service-${{ matrix.bucket-index }}.json
+          BUCKET: service-${{ matrix.bucket-index }}
+        run: |
+          set -o pipefail
+          EXCLUDE="$(python3 scripts/mutation_buckets.py exclude .github/mutation/service-buckets.json ./internal/web/service/ "$BUCKET" --expect-buckets 12)"
+          ARGS=(--test-selection --map-workers 4 --test-memory-limit 2G -o "$OUT" -E "$EXCLUDE")
+          LOG_TMP="$RUNNER_TEMP/gremlins-$BUCKET.log"
+          set +e
+          gremlins unleash "${ARGS[@]}" ./internal/web/service/ 2>&1 | tee "$LOG_TMP"
+          RC=${PIPESTATUS[0]}
+          set -e
+          cp "$LOG_TMP" "gremlins-$BUCKET.log"
+          echo "exit_code=$RC" >> "$GITHUB_OUTPUT"
+      - name: Guard mutation report
+        # Run after gremlins executed (success or failure), not when skipped or cancelled.
+        if: ${{ !cancelled() && steps.gremlins.outcome != 'skipped' }}
+        env:
+          OUT: mutation-service-${{ matrix.bucket-index }}.json
+          LOG: gremlins-service-${{ matrix.bucket-index }}.log
+          CODE: ${{ steps.gremlins.outputs.exit_code }}
+        run: |
+          python3 scripts/report_guard.py "$OUT" --log "$LOG" --exit-code "$CODE"
+      - name: Upload mutation report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-service-${{ matrix.bucket-index }}
+          path: |
+            mutation-service-${{ matrix.bucket-index }}.json
+            gremlins-service-${{ matrix.bucket-index }}.log
+          if-no-files-found: warn
+          retention-days: 30
