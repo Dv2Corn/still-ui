@@ -76,10 +76,11 @@ func unitCandidatePath() string { return unitFile("config.candidate.json") }
 func unitMetaPath() string      { return unitFile("panel-meta.json") }
 
 type unitState struct {
-	Active    string
-	MainPID   int
-	NRestarts int
-	StartMono uint64
+	ControlGroup string
+	Active       string
+	MainPID      int
+	NRestarts    int
+	StartMono    uint64
 }
 
 func (s unitState) running() bool { return s.Active == "active" || s.Active == "reloading" }
@@ -117,12 +118,9 @@ func (u *unitControl) state(fresh bool) unitState {
 	}
 	u.mu.Unlock()
 
-	out, err := u.systemctl(5*time.Second, "show", u.name,
-		"-p", "ActiveState", "-p", "MainPID", "-p", "NRestarts", "-p", "ExecMainStartTimestampMonotonic")
-	st := unitState{Active: "unknown"}
-	if err == nil {
-		st = parseUnitShow(string(out))
-	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	st, err := u.readState(ctx)
 
 	u.mu.Lock()
 	u.cached, u.cachedAt = st, time.Now()
@@ -142,6 +140,16 @@ func (u *unitControl) state(fresh bool) unitState {
 	return st
 }
 
+func (u *unitControl) readState(ctx context.Context) (unitState, error) {
+	out, err := systemctlCommand(ctx, "show", u.name,
+		"-p", "ActiveState", "-p", "MainPID", "-p", "ControlGroup", "-p", "NRestarts", "-p", "ExecMainStartTimestampMonotonic")
+	st := unitState{Active: "unknown"}
+	if err == nil {
+		st = parseUnitShow(string(out))
+	}
+	return st, err
+}
+
 func parseUnitShow(out string) unitState {
 	st := unitState{}
 	for line := range strings.SplitSeq(out, "\n") {
@@ -152,6 +160,8 @@ func parseUnitShow(out string) unitState {
 		switch key {
 		case "ActiveState":
 			st.Active = value
+		case "ControlGroup":
+			st.ControlGroup = value
 		case "MainPID":
 			st.MainPID, _ = strconv.Atoi(value)
 		case "NRestarts":

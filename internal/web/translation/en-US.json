@@ -146,7 +146,6 @@
   },
   "pages": {
     "login": {
-      "hello": "Hello",
       "title": "Welcome",
       "loginAgain": "Your session has expired, please log in again",
       "toasts": {
@@ -787,6 +786,8 @@
         "scanCertExpiresSoon": "Expires in {days} d",
         "spiderX": "SpiderX",
         "spiderXHint": "Per-client seed — the panel derives a unique spx path for each client from it; regenerate to rotate everyone's paths",
+        "shadowsocksRealityTcpOnly": "Shadowsocks REALITY requires the Shadowsocks network to be TCP only. Native UDP is not protected by REALITY.",
+        "shadowsocksRealityJsonOnly": "Shadowsocks REALITY is distributed through the Xray JSON subscription only. ss://, QR, Clash/Mihomo and other URI exports omit this inbound instead of downgrading it.",
         "getNewCert": "Get New Cert",
         "mldsa65Seed": "mldsa65 Seed",
         "mldsa65Verify": "mldsa65 Verify",
@@ -1426,7 +1427,9 @@
         "badTag": "Invalid tag",
         "badVlessRoute": "Enter a single number between 0 and 65535"
       },
-      "dragToReorder": "Drag to reorder {name}"
+      "dragToReorder": "Drag to reorder {name}",
+      "dialerProxyPlaceholder": "Enter client-side outbound tag",
+      "dialerProxyHint": "Enter the exact outbound tag in the final client configuration. The panel does not create or validate this outbound. Leave empty to unset. Unsupported subscription formats or protocols may not carry this option."
     },
     "nodes": {
       "configSyncPending": "Config sync pending",
@@ -2697,6 +2700,9 @@
         "targetStrategy": "Target Strategy",
         "modeRealDelay": "Real delay",
         "testModeTooltip": "TCP: fast dial-only probe. HTTP: full request through xray. Real delay: total time including connection setup.",
+        "bulkDelete": "Delete selected",
+        "bulkDeleteTitle": "Delete {count} outbounds?",
+        "bulkDeleteStale": "The outbound list changed. Review the selection and confirm again.",
         "testAll": "Test all",
         "httpStatus": "HTTP status",
         "breakdownConnect": "Proxy connect",
@@ -2801,7 +2807,10 @@
         "header": "Deleting this also updates your routing:",
         "ruleRemoved": "Rule {label} — removed (no destination left)",
         "ruleModified": "Rule {label} — kept (now uses {keeps})",
-        "balancerRemoved": "Balancer {tag} — removed (no targets left)"
+        "balancerRemoved": "Balancer {tag} — removed (no targets left)",
+        "targetRemoved": "Balancer {owner} loses target {tag}",
+        "fallbackRemoved": "Balancer {owner} loses fallback {tag}",
+        "dialerRemoved": "Outbound {owner} will no longer connect through {tag}"
       },
       "balancer": {
         "balancerStrategy": "Strategy",

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/testxray"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
 
@@ -17,7 +18,7 @@ func TestRestartXrayClearsTheRefusalOnceTheCoreRunsTheDesiredConfig(t *testing.T
 	bin := t.TempDir()
 	t.Setenv("XUI_BIN_FOLDER", bin)
 	t.Setenv("XUI_LOG_FOLDER", t.TempDir())
-	script := "#!/bin/sh\n[ \"$1\" = -version ] && { echo 'Xray 26.1.1 x'; exit 0; }\n[ \"$2\" = -test ] && exit 0\nexec sleep 120\n"
+	script := testxray.CoreScript("26.1.1", true)
 	if err := os.WriteFile(filepath.Join(bin, xray.GetBinaryName()), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +76,7 @@ func TestStartingACoreForgetsTheLastRefusal(t *testing.T) {
 	bin := t.TempDir()
 	t.Setenv("XUI_BIN_FOLDER", bin)
 	t.Setenv("XUI_LOG_FOLDER", t.TempDir())
-	script := "#!/bin/sh\n[ \"$1\" = -version ] && { echo 'Xray 26.1.1 x'; exit 0; }\n[ \"$2\" = -test ] && exit 0\nexec sleep 120\n"
+	script := testxray.CoreScript("26.1.1", true)
 	if err := os.WriteFile(filepath.Join(bin, xray.GetBinaryName()), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
