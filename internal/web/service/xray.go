@@ -732,46 +732,7 @@ func (s *XrayService) getXrayConfig(db *gorm.DB, requireComplete bool) (*xray.Co
 			if !c.Enable {
 				continue
 			}
-			flow := coreClientFlow(c.Flow, flowAllowed)
-			entry := map[string]any{"email": c.Email}
-			switch inbound.Protocol {
-			case model.VLESS:
-				if c.ID != "" {
-					entry["id"] = c.ID
-				}
-				if flow != "" {
-					entry["flow"] = flow
-				}
-				if c.Reverse != nil {
-					entry["reverse"] = c.Reverse
-				}
-			case model.VMESS:
-				if c.ID != "" {
-					entry["id"] = c.ID
-				}
-				if c.Security != "" {
-					entry["security"] = c.Security
-				}
-			case model.Trojan:
-				if c.Password != "" {
-					entry["password"] = c.Password
-				}
-				if flow != "" {
-					entry["flow"] = flow
-				}
-			case model.Shadowsocks:
-				if c.Password != "" {
-					entry["password"] = c.Password
-				}
-			case model.Hysteria:
-				if c.Auth != "" {
-					entry["auth"] = c.Auth
-				}
-			case model.MASQUE:
-				if c.Password != "" {
-					entry["password"] = c.Password
-				}
-			case model.WireGuard:
+			if inbound.Protocol == model.WireGuard {
 				if inboundClient, ok := wireguardClientsByEmail[strings.ToLower(strings.TrimSpace(c.Email))]; ok {
 					c.AllowedIPs = inboundClient.AllowedIPs
 					c.PreSharedKey = inboundClient.PreSharedKey
@@ -788,7 +749,8 @@ func (s *XrayService) getXrayConfig(db *gorm.DB, requireComplete bool) (*xray.Co
 				wgPeers = append(wgPeers, model.WireguardPeersFromClient(c)...)
 				continue
 			}
-			finalClients = append(finalClients, entry)
+			flow := coreClientFlow(c.Flow, flowAllowed)
+			finalClients = append(finalClients, c.XrayClientEntry(inbound.Protocol, flow))
 		}
 		if excludedClients > excludedBefore {
 			excludedInbounds++

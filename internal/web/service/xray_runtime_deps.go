@@ -11,15 +11,24 @@ func (s *XrayService) LocalRuntimeDeps() runtime.LocalDeps {
 		APIPort:          s.GetXrayAPIPort,
 		SetNeedRestart:   s.SetToNeedRestart,
 		RequestReconcile: s.SetToNeedReconcile,
-		InboundApplied: func(inbound *xray.InboundConfig) {
-			if process := currentXrayProcess(); process != nil {
-				process.PutInbound(inbound)
-			}
-		},
+		UnitLifecycle:    &lock,
+		InboundApplied:   persistUnitInbounds,
 		InboundMayHaveBeenAdded: func(inbound *xray.InboundConfig) {
 			currentXrayProcess().RecordServedInbound(inbound)
 		},
 		UserMutationProcess: XrayCredentialEndpoint,
+	}
+}
+
+// A panel restart adopts the unit from disk. A successful direct change
+// already matches the in-memory snapshot, so reconciliation may skip it.
+// The caller holds the Xray lifecycle lock in unit mode.
+func persistUnitInbounds(process *xray.Process) {
+	if process == nil || !xray.UnitMode() {
+		return
+	}
+	if process == currentXrayProcess() && !process.Retired() && process.IsRunning() && !xrayState.hotStateUnconfirmed() {
+		persistHotConfig(process)
 	}
 }
 
