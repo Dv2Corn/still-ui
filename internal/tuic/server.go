@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"strings"
 	"sync"
@@ -973,7 +974,13 @@ func (s *Server) relayUDPResponses(
 	if !associations.attachResponseStop(assocID, association, stop) {
 		return
 	}
-	buf := make([]byte, s.maxUdpRelayPacketSize+263)
+	// Reserve the largest SOCKS UDP header and a byte to detect truncation.
+	const overhead = 263
+	size := s.maxUdpRelayPacketSize
+	if size <= 0 || size > math.MaxInt-overhead {
+		return
+	}
+	buf := make([]byte, size+overhead)
 	var nextPktID uint16
 	for {
 		srcAddr, respPayload, err := sess.relay.Receive(buf)

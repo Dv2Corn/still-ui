@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"os"
 	"os/exec"
@@ -76,10 +77,11 @@ func unitCandidatePath() string { return unitFile("config.candidate.json") }
 func unitMetaPath() string      { return unitFile("panel-meta.json") }
 
 type unitState struct {
-	Active    string
-	MainPID   int
-	NRestarts int
-	StartMono uint64
+	ControlGroup string
+	Active       string
+	MainPID      int
+	NRestarts    int
+	StartMono    uint64
 }
 
 func (s unitState) running() bool { return s.Active == "active" || s.Active == "reloading" }
@@ -117,12 +119,9 @@ func (u *unitControl) state(fresh bool) unitState {
 	}
 	u.mu.Unlock()
 
-	out, err := u.systemctl(5*time.Second, "show", u.name,
-		"-p", "ActiveState", "-p", "MainPID", "-p", "NRestarts", "-p", "ExecMainStartTimestampMonotonic")
-	st := unitState{Active: "unknown"}
-	if err == nil {
-		st = parseUnitShow(string(out))
-	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	st, err := u.readState(ctx)
 
 	u.mu.Lock()
 	u.cached, u.cachedAt = st, time.Now()
@@ -142,6 +141,16 @@ func (u *unitControl) state(fresh bool) unitState {
 	return st
 }
 
+func (u *unitControl) readState(ctx context.Context) (unitState, error) {
+	out, err := systemctlCommand(ctx, "show", u.name,
+		"-p", "ActiveState", "-p", "MainPID", "-p", "ControlGroup", "-p", "NRestarts", "-p", "ExecMainStartTimestampMonotonic")
+	st := unitState{Active: "unknown"}
+	if err == nil {
+		st = parseUnitShow(string(out))
+	}
+	return st, err
+}
+
 func parseUnitShow(out string) unitState {
 	st := unitState{}
 	for line := range strings.SplitSeq(out, "\n") {
@@ -152,6 +161,8 @@ func parseUnitShow(out string) unitState {
 		switch key {
 		case "ActiveState":
 			st.Active = value
+		case "ControlGroup":
+			st.ControlGroup = value
 		case "MainPID":
 			st.MainPID, _ = strconv.Atoi(value)
 		case "NRestarts":
@@ -505,8 +516,22 @@ func binaryReplacedSince(st unitState) bool {
 	if err != nil {
 		return false
 	}
-	sinceStart := time.Duration(uptime*float64(time.Second)) - time.Duration(st.StartMono)*time.Microsecond
-	return fileChangedAt(info).After(time.Now().Add(-sinceStart).Add(time.Second))
+	sinceStart, ok := unitAge(uptime, st.StartMono)
+	return ok && fileChangedAt(info).After(time.Now().Add(-sinceStart).Add(time.Second))
+}
+
+// systemd reports microseconds, /proc/uptime reports seconds. Neither input
+// may overflow a duration or place the unit start after the uptime sample.
+func unitAge(uptime float64, startMicros uint64) (time.Duration, bool) {
+	ns := uptime * float64(time.Second)
+	if math.IsNaN(ns) || ns < 0 || ns >= float64(math.MaxInt64) || startMicros == 0 || startMicros > math.MaxInt64/uint64(time.Microsecond) {
+		return 0, false
+	}
+	age := time.Duration(ns) - time.Duration(startMicros)*time.Microsecond
+	if age < 0 {
+		return 0, false
+	}
+	return age, true
 }
 
 // CoreRestartNeeded names the core binary installed while the unit's core kept running the

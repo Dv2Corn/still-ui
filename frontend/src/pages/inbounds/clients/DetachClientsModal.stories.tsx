@@ -88,6 +88,7 @@ function largeInbound(population: number): Story {
       const first = await screen.findByRole('checkbox', { name: 'client-1@test' });
       const openMs = performance.now() - openedAt;
       const dialog = await screen.findByRole('dialog');
+      await waitFor(() => expect(dialog).toBeVisible(), { timeout: 5000 });
       const rendered = dialog.querySelectorAll('[data-row-key]').length;
       await expect(rendered).toBeGreaterThan(0);
       await expect(rendered).toBeLessThanOrEqual(100);
@@ -96,26 +97,35 @@ function largeInbound(population: number): Story {
       await expect(first).toBeChecked();
       const toggleMs = performance.now() - toggleStart;
       await userEvent.click(screen.getByRole('button', { name: 'Select this page' }));
-      await expect(screen.getByText('100 selected')).toBeVisible();
+      // The modal's zoom-in starts at opacity 0, so give parallel CI workers headroom past 1s.
+      await waitFor(() => expect(screen.getByText('100 selected')).toBeVisible(), {
+        timeout: 5000,
+      });
 
       await userEvent.click(screen.getByText('2', { exact: true }));
       await screen.findByRole('checkbox', { name: 'client-101@test' });
       await userEvent.click(screen.getByRole('button', { name: 'Select all attached clients' }));
       const row = () => screen.getByRole('checkbox', { name: 'client-101@test' });
-      await waitFor(() => expect(row()).toBeChecked());
+      await waitFor(() => expect(row()).toBeChecked(), { timeout: 5000 });
       await userEvent.click(row());
 
       const searchStart = performance.now();
       await userEvent.type(screen.getByRole('searchbox', { name: 'Search' }), 'client-101@test');
-      await waitFor(() => expect(row()).not.toBeChecked());
+      await waitFor(() => expect(row()).not.toBeChecked(), { timeout: 5000 });
       const searchMs = performance.now() - searchStart;
       await userEvent.click(screen.getByRole('button', { name: 'Detach Clients' }));
-      await waitFor(() =>
-        expect(submitted).toEqual({
-          requestId: expect.any(String),
-          inboundIds: [population],
-          selection: { mode: 'allMatching', scopeToken: 'fixture-scope', excludedClientIds: [101] },
-        }),
+      await waitFor(
+        () =>
+          expect(submitted).toEqual({
+            requestId: expect.any(String),
+            inboundIds: [population],
+            selection: {
+              mode: 'allMatching',
+              scopeToken: 'fixture-scope',
+              excludedClientIds: [101],
+            },
+          }),
+        { timeout: 5000 },
       );
       console.info('Detach picker', {
         population,

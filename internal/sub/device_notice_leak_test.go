@@ -69,9 +69,9 @@ func renderForDevice(t *testing.T, format, notice string) string {
 		links, _, _, _, err = req.getSubs("s1")
 		body = strings.Join(links, "\n")
 	case "json":
-		body, _, err = NewSubJsonService("", "", "", "", NewSubService("")).getJson("s1", host, true, notice)
+		body, _, err = NewSubJsonService("", "", "", "", NewSubService("")).getJSON("s1", host, true, notice, nil)
 	case "clash", "clash-legacy":
-		body, _, err = NewSubClashService(true, refusedClashRules, false, NewSubService("")).getClash("s1", host, format == "clash-legacy", notice)
+		body, _, err = NewSubClashService(true, refusedClashRules, false, NewSubService("")).getClash("s1", host, format == "clash-legacy", notice, nil)
 	}
 	if err != nil {
 		t.Fatalf("%s: %v", format, err)

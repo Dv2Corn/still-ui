@@ -10,6 +10,10 @@ export default function DeletionImpactList({ impact }: DeletionImpactListProps) 
   const { t } = useTranslation();
 
   const lines: string[] = [];
+  if (impact.defaultOutbound) {
+    const { from, to } = impact.defaultOutbound;
+    lines.push(`${t('pages.xray.defaultOutbound')} — ${from} → ${to || t('none')}`);
+  }
   for (const rule of impact.rules) {
     lines.push(
       rule.fate === 'removed'
@@ -19,6 +23,13 @@ export default function DeletionImpactList({ impact }: DeletionImpactListProps) 
   }
   for (const balancer of impact.balancers) {
     lines.push(t('pages.xray.refCleanup.balancerRemoved', { tag: balancer.tag }));
+  }
+  for (const { field, owner, tag } of impact.references) {
+    if (field === 'selector') lines.push(t('pages.xray.refCleanup.targetRemoved', { owner, tag }));
+    if (field === 'fallbackTag')
+      lines.push(t('pages.xray.refCleanup.fallbackRemoved', { owner, tag }));
+    if (field === 'dialerProxy')
+      lines.push(t('pages.xray.refCleanup.dialerRemoved', { owner, tag }));
   }
   if (impact.observatory) lines.push(t('pages.xray.observatory.deleteAlsoObservatory'));
   if (impact.burst) lines.push(t('pages.xray.observatory.deleteAlsoBurst'));

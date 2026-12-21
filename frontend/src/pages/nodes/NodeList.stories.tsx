@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, within } from 'storybook/test';
+import { expect, fireEvent, within } from 'storybook/test';
 import { ConfigProvider } from 'antd';
 import { useState } from 'react';
 import type { NodeRecord } from '@/schemas/node';
 import NodeList from './NodeList';
+import NodeSummary from './NodeSummary';
 
 const counts = {
   clientCount: 7100,
@@ -14,6 +15,14 @@ const counts = {
   onlineCount: 210,
 };
 const noop = () => {};
+
+function chooseStatusFilter(doc: Document, label: string) {
+  const option = Array.from(doc.querySelectorAll('.ant-select-item-option')).find(
+    (item) => !item.closest('.ant-select-dropdown-hidden') && item.textContent?.trim() === label,
+  );
+  if (!option) throw new Error(`status filter option not found: ${label}`);
+  fireEvent.click(option);
+}
 
 function Fixture({ rtl }: { rtl?: boolean }) {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
@@ -74,45 +83,18 @@ function Fixture({ rtl }: { rtl?: boolean }) {
       name: 'Standby',
       status: 'online',
       enable: false,
+      configDirty: true,
       telemetry: { sampledAt: now, cpuPct: 100, tcpCount: 9 },
     },
   ];
   return (
     <ConfigProvider direction={rtl ? 'rtl' : 'ltr'}>
       <div dir={rtl ? 'rtl' : 'ltr'} className="nodes-story">
+        <NodeSummary nodes={nodes} fleet={counts} nodesUpdatedAt={now} />
         <NodeList
           nodes={nodes}
           selectedIds={selectedIds}
           onSelectionChange={setSelectedIds}
-          master={{
-            counts: {
-              inboundCount: 8,
-              clientCount: 2200,
-              activeCount: 1860,
-              disabledCount: 50,
-              depletedCount: 290,
-              onlineCount: 80,
-            },
-            panelVersion: '3.13.0',
-            xrayVersion: '26.1.1',
-            xrayState: 'running',
-            telemetry: {
-              sampledAt: now,
-              cpuPct: 20,
-              logicalCores: 4,
-              memUsedBytes: 2 * 2 ** 30,
-              memTotalBytes: 8 * 2 ** 30,
-              netUp: 1024,
-              netDown: 2048,
-              tcpCount: 10,
-              udpCount: 5,
-              load1: 0.5,
-              load5: 0.3,
-              load15: 0.15,
-              uptimeSecs: 91000,
-            },
-          }}
-          fleet={counts}
           latestVersion="3.13.0"
           onAdd={noop}
           onInvite={noop}
@@ -137,20 +119,19 @@ type Story = StoryObj<typeof meta>;
 export const Desktop: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const canvas = within(canvasElement);
-    const row = canvas.getByRole('row', { name: /All nodes/ });
-    await expect(within(row).getByText('3/5 reporting')).toBeVisible();
-    await expect(within(row).getByText('20.0%')).toBeVisible();
-    await expect(within(row).queryByRole('checkbox')).toBeNull();
-    await expect(
-      within(canvas.getByRole('row', { name: /Master/ })).queryByRole('switch'),
-    ).toBeNull();
+    await expect(canvas.getByText('7,100')).toBeVisible();
+    await expect(canvas.getByRole('img', { name: '210 Online' })).toBeVisible();
+    const standby = canvas.getByRole('row', { name: /Standby/ });
+    await expect(within(standby).getByText('Config sync paused')).toBeVisible();
+    await expect(within(standby).queryByText('Config sync pending')).toBeNull();
     const edge = canvas.getByRole('row', { name: /Finland edge/ });
     const link = within(edge).getByRole('link', { name: 'Open' });
     await expect(link).toHaveAttribute('href', 'https://[2001:db8::3]:2053/edge/');
     await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     const status = within(edge).getByRole('button', { name: 'Online' });
     await userEvent.click(status);
-    await expect(await within(canvasElement.ownerDocument.body).findByText('42 ms')).toBeVisible();
+    const tooltip = await within(canvasElement.ownerDocument.body).findByRole('tooltip');
+    await expect(within(tooltip).getByText('42 ms')).toBeVisible();
     const input = canvas.getByRole('searchbox', { name: 'Search' });
     await userEvent.click(input);
     for (const viewport of [1280, 1440, 1664, 1920]) {
@@ -158,16 +139,39 @@ export const Desktop: Story = {
       container.style.width = `${viewport - 260}px`;
       await expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth + 1);
       const table = container.querySelector('.ant-table-content') as HTMLElement;
-      if (viewport >= 1664) {
+      if (viewport >= 1920) {
         await expect(table.scrollWidth).toBeLessThanOrEqual(table.clientWidth + 1);
       }
       container.style.width = '';
     }
+    const narrow = canvas.getByRole('region', { name: 'Nodes' });
+    narrow.style.width = '360px';
+    await expect(narrow.scrollWidth).toBeLessThanOrEqual(narrow.clientWidth + 1);
+    narrow.style.width = '';
+    const filter = canvas.getByRole('combobox', { name: 'Status' });
+    fireEvent.mouseDown(filter);
+    chooseStatusFilter(canvasElement.ownerDocument, 'Disabled');
+    await expect(canvas.getByRole('rowheader', { name: 'Standby' })).toBeVisible();
+    await expect(canvas.queryByText('Finland edge')).toBeNull();
+    await expect(
+      within(canvas.getByRole('row', { name: /Standby/ })).getByText('Config sync paused'),
+    ).toBeVisible();
+    fireEvent.mouseDown(filter);
+    chooseStatusFilter(canvasElement.ownerDocument, 'All statuses');
     await userEvent.type(input, 'Frankfurt');
     await expect(canvas.queryByText('Finland edge')).toBeNull();
-    await expect(canvas.getByText('3/5 reporting')).toBeVisible();
+    await expect(canvas.getByRole('rowheader', { name: 'Frankfurt' })).toBeVisible();
     await userEvent.clear(input);
   },
 };
 
-export const RTL: Story = { args: { rtl: true }, globals: { theme: 'light' } };
+export const RTL: Story = {
+  args: { rtl: true },
+  globals: { theme: 'light' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const standby = canvas.getByRole('row', { name: /Standby/ });
+    await expect(within(standby).getByText('Config sync paused')).toBeVisible();
+    await expect(within(standby).queryByText('Config sync pending')).toBeNull();
+  },
+};

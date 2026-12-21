@@ -32,8 +32,11 @@ updates:
     target-branch: "dev"
     schedule:
       interval: "weekly"
-    # Minor and patch bumps arrive as one weekly PR; a major bump keeps its own.
+    # Keep Storybook core and addons in one PR across major bumps to satisfy lockstep peer ranges.
     groups:
+      storybook:
+        patterns: ["storybook", "@storybook/*"]
       npm-minor-patch:
         patterns: ["*"]
+        exclude-patterns: ["storybook", "@storybook/*"]
         update-types: ["minor", "patch"]

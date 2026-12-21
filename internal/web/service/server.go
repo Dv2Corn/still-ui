@@ -1078,6 +1078,30 @@ func (s *ServerService) RestartXrayService() error {
 	return s.restartXrayService(XrayOriginManual)
 }
 
+// DropDepletedSessions coalesces a remote master depletion request on this node (#7411).
+func (s *ServerService) DropDepletedSessions(emails []string) error {
+	return s.DropDepletedSessionsContext(context.Background(), emails)
+}
+
+func (s *ServerService) DropDepletedSessionsContext(ctx context.Context, emails []string) error {
+	err := s.xrayService.DropDepletedSessionsContext(ctx, emails)
+	if err != nil {
+		if !errors.Is(err, ErrDepletionReceiverBusy) && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+			logger.Error("drop depleted xray sessions failed:", err)
+		}
+		return err
+	}
+	return nil
+}
+
+func (s *ServerService) ConfirmDepletionCutoff(emails []string) error {
+	return s.ConfirmDepletionCutoffContext(context.Background(), emails)
+}
+
+func (s *ServerService) ConfirmDepletionCutoffContext(ctx context.Context, emails []string) error {
+	return s.xrayService.dropDepletedSessionsContext(ctx, emails, true)
+}
+
 func (s *ServerService) restartXrayService(origin XrayOrigin) error {
 	err := s.xrayService.RestartXrayFrom(true, origin)
 	if err != nil {
@@ -1888,6 +1912,8 @@ func restoreHostBoundSettingsOn(db *gorm.DB, snap hostBoundSnapshot) {
 			}
 			if err := db.Where("key = ?", key).Delete(&model.Setting{}).Error; err != nil {
 				logger.Warningf("Import: could not drop imported setting %q: %v", key, err)
+			} else {
+				InvalidateSettingKey(key)
 			}
 			continue
 		}
@@ -1995,6 +2021,13 @@ func (s *ServerService) ImportDBContext(ctx context.Context, file multipart.File
 			}
 		}
 	}()
+	history, err := database.ReadInboundMoveRestoreHistory(database.GetDB())
+	if err != nil {
+		return err
+	}
+	if err := history.CheckSQLite(tempPath); err != nil {
+		return err
+	}
 	xrayStopped = true
 	if errStop := s.stopXrayService(XrayOriginDatabaseRestore); errStop != nil {
 		logger.Warningf("Failed to stop Xray before DB import: %v", errStop)
@@ -2430,6 +2463,14 @@ func (s *ServerService) restorePostgresDump(ctx context.Context, file multipart.
 			}
 		}
 	}()
+	moveHistory, err := database.ReadInboundMoveRestoreHistory(database.GetDB())
+	if err != nil {
+		return err
+	}
+	clearHistory, verifyHistory, err := moveHistory.PostgresCommands()
+	if err != nil {
+		return err
+	}
 	if err := lease.WithPostgresWork(database.GetDB(), database.MarkPostgresRestorePending); err != nil {
 		return fmt.Errorf("persist PostgreSQL restore marker: %w", err)
 	}
@@ -2448,9 +2489,19 @@ func (s *ServerService) restorePostgresDump(ctx context.Context, file multipart.
 		keepMaintenance, xrayStopped = true, false
 		return err
 	}
-	cmd := exec.CommandContext(fence.Context, psql, "--no-psqlrc", "--quiet",
+	psqlArgs := []string{
+		"--no-psqlrc", "--quiet",
 		"--single-transaction", "--set=ON_ERROR_STOP=1", "--dbname", dbname,
-		"--command", fence.TransactionFenceSQL(), "--file", sqlFile.Name())
+		"--command", fence.TransactionFenceSQL(),
+	}
+	if clearHistory != "" {
+		psqlArgs = append(psqlArgs, "--command", clearHistory)
+	}
+	psqlArgs = append(psqlArgs, "--file", sqlFile.Name())
+	if verifyHistory != "" {
+		psqlArgs = append(psqlArgs, "--command", verifyHistory)
+	}
+	cmd := exec.CommandContext(fence.Context, psql, psqlArgs...)
 	cmd.Env = env
 	stderr.Reset()
 	cmd.Stderr = &stderr
@@ -2532,6 +2583,13 @@ func (s *ServerService) migrateSQLiteIntoPostgres(file multipart.File, isSQLDump
 			}
 		}
 	}()
+	history, err := database.ReadInboundMoveRestoreHistory(database.GetDB())
+	if err != nil {
+		return err
+	}
+	if err := history.CheckSQLite(dbPath); err != nil {
+		return err
+	}
 	if err := lease.WithPostgresWork(database.GetDB(), database.MarkPostgresRestorePending); err != nil {
 		return fmt.Errorf("persist PostgreSQL restore marker: %w", err)
 	}

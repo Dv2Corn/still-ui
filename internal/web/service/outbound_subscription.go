@@ -16,12 +16,15 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/mhsanaei/3x-ui/v3/internal/amneziawg"
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/link"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/netproxy"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
@@ -403,18 +406,18 @@ func (s *OutboundSubscriptionService) RefreshAllEnabled() (int, error) {
 	return refreshed, nil
 }
 
-// subscriptionFetchClient builds the HTTP client used to fetch a subscription.
-// A configured panel egress proxy dials the loopback SOCKS bridge (xray handles
-// the real egress), so its localhost dial must not be SSRF-blocked. A direct
-// fetch dials the target itself and re-resolves the hostname at dial time, so it
-// goes through the SSRF-guarded dialer, which resolves, checks and dials the same
-// IP atomically — closing the DNS-rebinding gap left by validating the hostname
-// separately from the dial.
-func (s *OutboundSubscriptionService) subscriptionFetchClient(timeout time.Duration, allowInsecure bool) *http.Client {
+// Use the bridge selected for this fetch. Looking it up again during an Xray
+// restart could silently replace it with an unguarded direct connection.
+func subscriptionFetchClient(proxyURL string, timeout time.Duration, allowInsecure bool) (*http.Client, error) {
 	var client *http.Client
-	if s.settingService.PanelEgressProxyURL() != "" {
-		client = s.settingService.NewProxiedHTTPClient(timeout)
+	if proxyURL != "" {
+		var err error
+		client, err = netproxy.NewHTTPClient(proxyURL, timeout)
+		if err != nil {
+			return nil, common.NewError("cannot configure the panel egress proxy for the subscription")
+		}
 	} else {
+		// Direct connections must check the same IP they dial, including on redirects.
 		client = &http.Client{
 			Timeout:   timeout,
 			Transport: &http.Transport{DialContext: netsafe.SSRFGuardedDialContext},
@@ -430,7 +433,7 @@ func (s *OutboundSubscriptionService) subscriptionFetchClient(timeout time.Durat
 			client.Transport = cloned
 		}
 	}
-	return client
+	return client, nil
 }
 
 // subscriptionFetch is what one download of a subscription produces, before it is stored.
@@ -498,7 +501,10 @@ func (s *OutboundSubscriptionService) fetchOutbounds(sub *model.OutboundSubscrip
 		return nil, common.NewError("subscription has no valid URL")
 	}
 
-	client := s.subscriptionFetchClient(30*time.Second, sub.AllowInsecure)
+	client, err := subscriptionFetchClient(s.settingService.PanelEgressProxyURL(), 30*time.Second, sub.AllowInsecure)
+	if err != nil {
+		return nil, err
+	}
 	// The transport lives for this fetch only; left alone, the provider decides how long
 	// the connections it parks stay open.
 	defer client.CloseIdleConnections()
@@ -757,14 +763,12 @@ func assignStableTagsWithExternal(parsed []link.Outbound, identities []string, p
 
 // templateOutboundTags is the set of tags the stored Xray template's own outbounds use.
 func (s *OutboundSubscriptionService) templateOutboundTags() map[string]bool {
+	tpl, _ := s.settingService.GetXrayConfigTemplate()
+	return templateOutboundTags(tpl)
+}
+
+func templateOutboundTags(tpl string) map[string]bool {
 	used := make(map[string]bool)
-	if database.GetDB() == nil {
-		return used
-	}
-	tpl, err := s.settingService.GetXrayConfigTemplate()
-	if err != nil || strings.TrimSpace(tpl) == "" {
-		return used
-	}
 	var cfg xray.Config
 	if err := json.Unmarshal([]byte(tpl), &cfg); err != nil || len(cfg.OutboundConfigs) == 0 {
 		return used
@@ -893,12 +897,16 @@ func (s *OutboundSubscriptionService) ActiveAmneziaWGOutbounds() ([]json.RawMess
 // placed AFTER. Within each group, subscriptions are ordered by Priority (then id)
 // so the admin can control the merged order.
 func (s *OutboundSubscriptionService) activeOutboundsSplit() (prepend []any, appendList []any, err error) {
-	db := database.GetDB()
+	template, _ := s.settingService.GetXrayConfigTemplate()
+	return activeOutboundsSplitOn(database.GetDB(), template)
+}
+
+func activeOutboundsSplitOn(db *gorm.DB, template string) (prepend []any, appendList []any, err error) {
 	var subs []*model.OutboundSubscription
 	if err := db.Where("enabled = ?", true).Order("priority asc, id asc").Find(&subs).Error; err != nil {
 		return nil, nil, err
 	}
-	ownPorts := xrayOwnPorts()
+	ownPorts := xrayPortsFromTemplate(template)
 	for _, sub := range subs {
 		xmcBudget := maxSubscriptionXMCMasks
 		if strings.TrimSpace(sub.LastFetchedOutbounds) == "" {
@@ -930,7 +938,7 @@ func (s *OutboundSubscriptionService) activeOutboundsSplit() (prepend []any, app
 			appendList = append(appendList, arr...)
 		}
 	}
-	usedTags := s.templateOutboundTags()
+	usedTags := templateOutboundTags(template)
 	prepend = dedupeSubscriptionOutboundList(prepend, usedTags)
 	appendList = dedupeSubscriptionOutboundList(appendList, usedTags)
 	return prepend, appendList, nil
@@ -1032,8 +1040,13 @@ outbounds are always injected at runtime in GetXrayConfig.
 // xrayOwnPorts lists the ports of Xray's gRPC API and metrics listeners, which ask
 // for no credentials: being reachable from loopback only is their whole protection.
 func xrayOwnPorts() []string {
-	ports := []string{strconv.Itoa(reservedAPIPort())}
-	metrics, _ := (&XrayMetricsService{}).discoverListen()
+	tmpl, _ := (&SettingService{}).GetXrayConfigTemplate()
+	return xrayPortsFromTemplate(tmpl)
+}
+
+func xrayPortsFromTemplate(tmpl string) []string {
+	ports := []string{strconv.Itoa(templateAPIPort(tmpl))}
+	metrics, _ := templateMetricsListen(tmpl)
 	if _, port, err := net.SplitHostPort(metrics); err == nil {
 		ports = append(ports, port)
 	}

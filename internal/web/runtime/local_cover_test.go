@@ -203,27 +203,25 @@ func TestLocalUpdateAcrossSidecarProtocols(t *testing.T) {
 		}
 	}
 	for _, side := range []model.Protocol{model.MTProto, model.AmneziaWG} {
-		applied, removed, restarts := 0, "", 0
+		applied, restarts := 0, 0
 		local := NewLocal(LocalDeps{
 			APIPort:        func() int { return port },
 			SetNeedRestart: func() { restarts++ },
-			InboundApplied: func(*xray.InboundConfig) { applied++ },
-			InboundRemoved: func(tag string) { removed = tag },
+			InboundApplied: func(*xray.Process) { applied++ },
 		})
 		sidecar := &model.Inbound{Id: 9, Tag: "x9", Protocol: side, Enable: true, Settings: "{}"}
 
-		if err := local.UpdateInbound(ctx, sidecar, vless(true)); err != nil || applied != 1 || removed != "" {
-			t.Fatalf("%s -> vless: err=%v applied=%d removed=%q", side, err, applied, removed)
+		if err := local.UpdateInbound(ctx, sidecar, vless(true)); err != nil || applied != 1 {
+			t.Fatalf("%s -> vless: err=%v applied=%d", side, err, applied)
 		}
 		if err := local.UpdateInbound(ctx, sidecar, vless(false)); err != nil || applied != 1 {
 			t.Fatalf("%s -> disabled vless: err=%v applied=%d", side, err, applied)
 		}
-		if err := local.UpdateInbound(ctx, vless(true), sidecar); err != nil || removed != "x9" || applied != 1 {
-			t.Fatalf("vless -> %s: err=%v removed=%q applied=%d", side, err, removed, applied)
+		if err := local.UpdateInbound(ctx, vless(true), sidecar); err != nil || applied != 2 {
+			t.Fatalf("vless -> %s: err=%v applied=%d", side, err, applied)
 		}
-		removed = ""
-		if err := local.UpdateInbound(ctx, sidecar, sidecar); err != nil || removed != "" || applied != 1 {
-			t.Fatalf("%s -> %s: err=%v removed=%q applied=%d", side, side, err, removed, applied)
+		if err := local.UpdateInbound(ctx, sidecar, sidecar); err != nil || applied != 2 {
+			t.Fatalf("%s -> %s: err=%v applied=%d", side, side, err, applied)
 		}
 		if side == model.AmneziaWG && restarts != 4 {
 			t.Fatalf("awg updates flagged %d restarts, want one per update (4)", restarts)

@@ -150,6 +150,10 @@ export const SCHEMAS: Record<string, unknown> = {
       "happLinkEnable": {
         "type": "boolean"
       },
+      "inboundListOrder": {
+        "example": "id",
+        "type": "string"
+      },
       "ipLimitAllowlist": {
         "type": "string"
       },
@@ -517,7 +521,7 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "subIncyAppAutoDetect": {
-        "description": "Incy client customization settings (app-management). A \"\" value omits\nthe header so the subscriber's own app setting is left alone.",
+        "description": "When true, the Incy app-management headers are sent to subscribers whose\nUser-Agent identifies the Incy app. When false, none of them are sent.",
         "type": "boolean"
       },
       "subIncyBannerBgColor": {
@@ -584,6 +588,7 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "subIncyProfileDescription": {
+        "description": "Incy client customization settings (app-management). A \"\" value omits\nthe header so the subscriber's own app setting is left alone.",
         "type": "string"
       },
       "subIncyResolveDnsDomain": {
@@ -883,6 +888,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "externalTrafficInformInterval",
       "externalTrafficInformURI",
       "happLinkEnable",
+      "inboundListOrder",
       "ipLimitAllowlist",
       "ldapAutoCreate",
       "ldapAutoDelete",
@@ -1270,6 +1276,10 @@ export const SCHEMAS: Record<string, unknown> = {
       "hasWechatWebhookURL": {
         "type": "boolean"
       },
+      "inboundListOrder": {
+        "example": "id",
+        "type": "string"
+      },
       "ipLimitAllowlist": {
         "type": "string"
       },
@@ -1637,7 +1647,7 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "subIncyAppAutoDetect": {
-        "description": "Incy client customization settings (app-management). A \"\" value omits\nthe header so the subscriber's own app setting is left alone.",
+        "description": "When true, the Incy app-management headers are sent to subscribers whose\nUser-Agent identifies the Incy app. When false, none of them are sent.",
         "type": "boolean"
       },
       "subIncyBannerBgColor": {
@@ -1704,6 +1714,7 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "subIncyProfileDescription": {
+        "description": "Incy client customization settings (app-management). A \"\" value omits\nthe header so the subscriber's own app setting is left alone.",
         "type": "string"
       },
       "subIncyResolveDnsDomain": {
@@ -2013,6 +2024,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "hasWarpSecret",
       "hasWechatToken",
       "hasWechatWebhookURL",
+      "inboundListOrder",
       "ipLimitAllowlist",
       "ldapAutoCreate",
       "ldapAutoDelete",
@@ -2425,12 +2437,18 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "result": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/AttachSelectionResult"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
       },
       "running": {
         "example": false,
@@ -2680,13 +2698,25 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": 2,
         "type": "integer"
       },
+      "deleteOutcome": {
+        "type": "string"
+      },
+      "deletePendingReason": {
+        "type": "string"
+      },
       "externalLinks": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/BulkExternalLinksResult"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
       },
       "nodePending": {
         "example": true,
@@ -2723,6 +2753,12 @@ export const SCHEMAS: Record<string, unknown> = {
           "type": "string"
         },
         "type": "array"
+      },
+      "deleteOutcome": {
+        "type": "string"
+      },
+      "deletePendingReason": {
+        "type": "string"
       },
       "errors": {
         "items": {
@@ -2775,6 +2811,12 @@ export const SCHEMAS: Record<string, unknown> = {
       "created": {
         "type": "integer"
       },
+      "deleteOutcome": {
+        "type": "string"
+      },
+      "deletePendingReason": {
+        "type": "string"
+      },
       "nodePending": {
         "example": true,
         "type": "boolean"
@@ -2813,8 +2855,14 @@ export const SCHEMAS: Record<string, unknown> = {
     "type": "object"
   },
   "BulkDeleteResult": {
-    "description": "BulkDeleteResult mirrors BulkAdjustResult: total deleted plus per-email\nskip reasons when an email could not be processed.",
+    "description": "BulkDeleteResult counts committed final deletions. A skipped client can have\nhad some of its original inbound links detached successfully.",
     "properties": {
+      "deleteOutcome": {
+        "type": "string"
+      },
+      "deletePendingReason": {
+        "type": "string"
+      },
       "deleted": {
         "type": "integer"
       },
@@ -2847,6 +2895,12 @@ export const SCHEMAS: Record<string, unknown> = {
   "BulkDetachResult": {
     "description": "BulkDetachResult reports the outcome of a bulk detach across target inbounds.",
     "properties": {
+      "deleteOutcome": {
+        "type": "string"
+      },
+      "deletePendingReason": {
+        "type": "string"
+      },
       "detached": {
         "items": {
           "type": "string"
@@ -2924,6 +2978,12 @@ export const SCHEMAS: Record<string, unknown> = {
     "properties": {
       "changed": {
         "type": "integer"
+      },
+      "deleteOutcome": {
+        "type": "string"
+      },
+      "deletePendingReason": {
+        "type": "string"
       },
       "nodePending": {
         "example": true,
@@ -3069,13 +3129,19 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "integer"
       },
       "reverse": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/ClientReverse"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
         ],
-        "description": "VLESS simple reverse proxy settings",
-        "nullable": true
+        "description": "VLESS simple reverse proxy settings"
       },
       "secret": {
         "example": "ee1234567890abcdef1234567890abcd7777772e636c6f7564666c6172652e636f6d",
@@ -3258,6 +3324,12 @@ export const SCHEMAS: Record<string, unknown> = {
   },
   "ClientNodeApplyResponse": {
     "properties": {
+      "deleteOutcome": {
+        "type": "string"
+      },
+      "deletePendingReason": {
+        "type": "string"
+      },
       "nodePending": {
         "example": true,
         "type": "boolean"
@@ -3697,12 +3769,18 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "integer"
       },
       "traffic": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/ClientTraffic"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
       },
       "updatedAt": {
         "example": 1735100000000,
@@ -3725,6 +3803,28 @@ export const SCHEMAS: Record<string, unknown> = {
       "subId",
       "totalGB",
       "updatedAt"
+    ],
+    "type": "object"
+  },
+  "ClientSubLinkIdentity": {
+    "properties": {
+      "email": {
+        "example": "alice@example.com",
+        "type": "string"
+      },
+      "id": {
+        "example": 1,
+        "type": "integer"
+      },
+      "subId": {
+        "example": "example-sub-id",
+        "type": "string"
+      }
+    },
+    "required": [
+      "email",
+      "id",
+      "subId"
     ],
     "type": "object"
   },
@@ -4207,12 +4307,18 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "integer"
       },
       "result": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/DetachSelectionResult"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
       },
       "running": {
         "type": "boolean"
@@ -5049,13 +5155,19 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "integer"
       },
       "fallbackParent": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/FallbackParentInfo"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
         ],
-        "description": "FallbackParent is populated by the API layer when this inbound is\nattached as a fallback child of a VLESS/Trojan TCP-TLS master.\nThe frontend uses it to rewrite client-share links so they advertise\nthe master's externally reachable endpoint instead of the child's\nloopback listen. Not persisted.",
-        "nullable": true
+        "description": "FallbackParent is populated by the API layer when this inbound is\nattached as a fallback child of a VLESS/Trojan TCP-TLS master.\nThe frontend uses it to rewrite client-share links so they advertise\nthe master's externally reachable endpoint instead of the child's\nloopback listen. Not persisted."
       },
       "id": {
         "description": "Unique identifier",
@@ -5194,6 +5306,68 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
+  "InboundBadgeClient": {
+    "properties": {
+      "comment": {
+        "type": "string"
+      },
+      "email": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "comment",
+      "email"
+    ],
+    "type": "object"
+  },
+  "InboundBadgePage": {
+    "properties": {
+      "available": {
+        "type": "boolean"
+      },
+      "hasMore": {
+        "type": "boolean"
+      },
+      "items": {
+        "items": {
+          "$ref": "#/components/schemas/InboundBadgeClient"
+        },
+        "type": "array"
+      },
+      "observedAt": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "page": {
+        "type": "integer"
+      },
+      "pageSize": {
+        "type": "integer"
+      },
+      "revision": {
+        "type": "string"
+      },
+      "stale": {
+        "type": "boolean"
+      },
+      "total": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "available",
+      "hasMore",
+      "items",
+      "observedAt",
+      "page",
+      "pageSize",
+      "revision",
+      "stale",
+      "total"
+    ],
+    "type": "object"
+  },
   "InboundClientIps": {
     "description": "InboundClientIps stores IP addresses associated with inbound clients for access control.",
     "properties": {
@@ -5258,12 +5432,18 @@ export const SCHEMAS: Record<string, unknown> = {
   "InboundInfoPage": {
     "properties": {
       "inbound": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/Inbound"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
       },
       "peerOffset": {
         "example": 50,
@@ -5280,6 +5460,98 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
+  "InboundMovePreview": {
+    "properties": {
+      "clientCount": {
+        "example": 80,
+        "type": "integer"
+      },
+      "inboundId": {
+        "example": 42,
+        "type": "integer"
+      },
+      "port": {
+        "example": 443,
+        "type": "integer"
+      },
+      "snapshotDigest": {
+        "type": "string"
+      },
+      "sourceAddress": {
+        "example": "192.0.2.1",
+        "type": "string"
+      },
+      "sourceName": {
+        "example": "Master",
+        "type": "string"
+      },
+      "sourceNodeId": {
+        "example": 0,
+        "type": "integer"
+      },
+      "targetAddress": {
+        "example": "192.0.2.2",
+        "type": "string"
+      },
+      "targetName": {
+        "example": "Edge",
+        "type": "string"
+      },
+      "targetNodeId": {
+        "example": 2,
+        "type": "integer"
+      },
+      "wasEnabled": {
+        "example": true,
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "clientCount",
+      "inboundId",
+      "port",
+      "snapshotDigest",
+      "sourceAddress",
+      "sourceName",
+      "sourceNodeId",
+      "targetAddress",
+      "targetName",
+      "targetNodeId",
+      "wasEnabled"
+    ],
+    "type": "object"
+  },
+  "InboundMoveStatus": {
+    "properties": {
+      "inboundId": {
+        "type": "integer"
+      },
+      "operationId": {
+        "type": "string"
+      },
+      "phase": {
+        "type": "string"
+      },
+      "sourceNodeId": {
+        "type": "integer"
+      },
+      "step": {
+        "type": "string"
+      },
+      "targetNodeId": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "inboundId",
+      "operationId",
+      "phase",
+      "sourceNodeId",
+      "step",
+      "targetNodeId"
+    ],
+    "type": "object"
+  },
   "InboundOption": {
     "properties": {
       "awgAllowedIPs": {
@@ -5287,13 +5559,19 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "awgServer": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/ServerSettings"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
         ],
-        "description": "AwgServer carries the full AmneziaWG server block (keys, subnet,\nobfuscation params) so the clients page can render a downloadable\nper-client .conf without a second round trip.",
-        "nullable": true
+        "description": "AwgServer carries the full AmneziaWG server block (keys, subnet,\nobfuscation params) so the clients page can render a downloadable\nper-client .conf without a second round trip."
       },
       "enable": {
         "example": true,
@@ -5354,12 +5632,22 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "boolean"
       },
       "tuicServer": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/TuicServerSettings"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
+      },
+      "wgClientAllowedIPs": {
+        "description": "WgClientAllowedIPs is the exported .conf's [Peer] AllowedIPs (#7343).",
+        "type": "string"
       },
       "wgDns": {
         "type": "string"
@@ -5380,6 +5668,190 @@ export const SCHEMAS: Record<string, unknown> = {
       "ssMethod",
       "tag",
       "tlsFlowCapable"
+    ],
+    "type": "object"
+  },
+  "InboundSummaryCounts": {
+    "description": "InboundSummaryCounts mirrors the current Inbounds rollup. Expiring is a subset of Active.",
+    "properties": {
+      "active": {
+        "type": "integer"
+      },
+      "depleted": {
+        "type": "integer"
+      },
+      "disabled": {
+        "type": "integer"
+      },
+      "expiring": {
+        "type": "integer"
+      },
+      "total": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "active",
+      "depleted",
+      "disabled",
+      "expiring",
+      "total"
+    ],
+    "type": "object"
+  },
+  "InboundSummaryFallback": {
+    "properties": {
+      "masterId": {
+        "type": "integer"
+      },
+      "path": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "masterId",
+      "path"
+    ],
+    "type": "object"
+  },
+  "InboundSummaryRow": {
+    "description": "InboundSummaryRow is independent of the full inbound settings model.\nOnline is nil when an observation is not available or complete.",
+    "properties": {
+      "counts": {
+        "$ref": "#/components/schemas/InboundSummaryCounts"
+      },
+      "down": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "enable": {
+        "type": "boolean"
+      },
+      "excludeFromSub": {
+        "type": "boolean"
+      },
+      "expiryTime": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "fallbackParent": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/InboundSummaryFallback"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
+          }
+        ]
+      },
+      "id": {
+        "example": 1,
+        "type": "integer"
+      },
+      "lastTrafficResetTime": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "listen": {
+        "type": "string"
+      },
+      "network": {
+        "type": "string"
+      },
+      "nextRefreshAt": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "nodeId": {
+        "nullable": true,
+        "type": "integer"
+      },
+      "observedAt": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "online": {
+        "nullable": true,
+        "type": "integer"
+      },
+      "onlineAttribution": {
+        "type": "string"
+      },
+      "originNodeGuid": {
+        "type": "string"
+      },
+      "port": {
+        "type": "integer"
+      },
+      "protocol": {
+        "type": "string"
+      },
+      "remark": {
+        "example": "VLESS-443",
+        "type": "string"
+      },
+      "security": {
+        "type": "string"
+      },
+      "shareAddr": {
+        "type": "string"
+      },
+      "shareAddrStrategy": {
+        "type": "string"
+      },
+      "subSortIndex": {
+        "type": "integer"
+      },
+      "tag": {
+        "type": "string"
+      },
+      "total": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "trafficReset": {
+        "type": "string"
+      },
+      "trafficResetDay": {
+        "type": "integer"
+      },
+      "udpSupported": {
+        "type": "boolean"
+      },
+      "up": {
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "counts",
+      "down",
+      "enable",
+      "excludeFromSub",
+      "expiryTime",
+      "id",
+      "lastTrafficResetTime",
+      "listen",
+      "network",
+      "onlineAttribution",
+      "originNodeGuid",
+      "port",
+      "protocol",
+      "remark",
+      "security",
+      "shareAddr",
+      "shareAddrStrategy",
+      "subSortIndex",
+      "tag",
+      "total",
+      "trafficReset",
+      "trafficResetDay",
+      "udpSupported",
+      "up"
     ],
     "type": "object"
   },
@@ -5742,12 +6214,18 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "telemetry": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/NodeTelemetry"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
       },
       "tlsVerifyMode": {
         "enum": [
@@ -5980,6 +6458,10 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": 8,
         "type": "integer"
       },
+      "onlineComplete": {
+        "nullable": true,
+        "type": "boolean"
+      },
       "onlineCount": {
         "example": 20,
         "type": "integer"
@@ -6167,12 +6649,18 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "telemetry": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/NodeTelemetry"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
       },
       "xrayError": {
         "type": "string"
@@ -6281,6 +6769,38 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
+  "NodeOnlineObservation": {
+    "description": "NodeOnlineObservation is for display only. It carries no live identities.",
+    "properties": {
+      "failure": {
+        "example": "fetch",
+        "type": "string"
+      },
+      "observedAt": {
+        "example": 1735689600000,
+        "format": "int64",
+        "type": "integer"
+      },
+      "status": {
+        "example": "fresh",
+        "type": "string"
+      },
+      "synced": {
+        "example": 5,
+        "type": "integer"
+      },
+      "total": {
+        "example": 9,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "status",
+      "synced",
+      "total"
+    ],
+    "type": "object"
+  },
   "NodeOverview": {
     "properties": {
       "fleet": {
@@ -6291,12 +6811,18 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "nodes": {
         "items": {
-          "allOf": [
+          "anyOf": [
             {
               "$ref": "#/components/schemas/NodeView"
+            },
+            {
+              "enum": [
+                null
+              ],
+              "nullable": true,
+              "type": "object"
             }
-          ],
-          "nullable": true
+          ]
         },
         "type": "array"
       }
@@ -6335,12 +6861,18 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "inbounds": {
         "items": {
-          "allOf": [
+          "anyOf": [
             {
               "$ref": "#/components/schemas/Inbound"
+            },
+            {
+              "enum": [
+                null
+              ],
+              "nullable": true,
+              "type": "object"
             }
-          ],
-          "nullable": true
+          ]
         },
         "type": "array"
       }
@@ -6502,12 +7034,21 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "structure": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/NodeSnapshotStructure"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
+      },
+      "structureRevision": {
+        "type": "string"
       },
       "version": {
         "example": 1,
@@ -6648,6 +7189,20 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": 5,
         "type": "integer"
       },
+      "onlineObservation": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/NodeOnlineObservation"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
+          }
+        ]
+      },
       "onlineTotalCount": {
         "example": 9,
         "type": "integer"
@@ -6683,12 +7238,18 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "telemetry": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/NodeTelemetry"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
       },
       "tlsVerifyMode": {
         "example": "verify",
@@ -7815,6 +8376,10 @@ export const SCHEMAS: Record<string, unknown> = {
   "ServerSettings": {
     "description": "ServerSettings is the \"server\" block of an AmneziaWG inbound's Settings\nJSON: the interface-level configuration shared by every client/peer. The\nlisten port is deliberately not duplicated here — it lives on the inbound\nrow itself (Inbound.Port), like every other protocol.",
     "properties": {
+      "clientAllowedIPs": {
+        "description": "ClientAllowedIPs is the export-only [Peer] AllowedIPs of client configs\n(#7072); blank keeps the full tunnel. Never touches server-side peers.",
+        "type": "string"
+      },
       "contentPaddingAddition": {
         "type": "string"
       },
@@ -8012,12 +8577,18 @@ export const SCHEMAS: Record<string, unknown> = {
       "netIO": {},
       "netTraffic": {},
       "networkInterface": {
-        "allOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/NetworkTrafficSelection"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "nullable": true,
+            "type": "object"
           }
-        ],
-        "nullable": true
+        ]
       },
       "panelGuid": {
         "type": "string"

@@ -40,7 +40,8 @@
 #   su-inst-<image>-from-<tag>  a previous release with inbounds and clients,
 #                            `still-ui update` to this build while a download
 #                            runs through Xray -> same data, login, settings,
-#                            pinned Xray, download complete.
+#                            previous Xray still running, download complete;
+#                            restart-xray switches to the new pinned core.
 #
 # Needs incus with the images: remote, openssl, curl, tar and sha256sum on the
 # host, and internet in the containers (apt). Containers get 2 CPUs and 2 GiB.
@@ -333,8 +334,8 @@ $3" 2>&1); then
 }
 
 # Checks that hold after every successful install or update of this build.
-installed_checks() { # CT LABEL
-    local ct="$1" l="$2"
+installed_checks() { # CT LABEL [RUNNING_XRAY_SHA]
+    local ct="$1" l="$2" running_sha="${3:-$XRAY_SHA}"
     ck "$ct" "$l: still-ui and still-xray are active" 'wait_active still-ui && wait_active still-xray'
     ck "$ct" "$l: the panel answers on its port and base path" 'wait_panel'
     ck "$ct" "$l: the login in install-result.env works" 'res; python3 /srv/seed.py "$(url)" "$XUI_USERNAME" "$XUI_PASSWORD" --check-login'
@@ -360,9 +361,9 @@ installed_checks() { # CT LABEL
                 grep -qx "NoNewPrivileges=yes" /etc/systemd/system/still-xray.service; }; }'
     # An update leaves the running core alone (clients stay connected), so after
     # one it may still run the previous, now deleted, file: hash what runs.
-    ck "$ct" "$l: the only Xray is still-xray's; it and the installed core are the pinned still-ui build" '
+    ck "$ct" "$l: the only Xray is still-xray's; running and installed cores match their releases" '
         p=$(xray_pid) || exit 1; readlink /proc/$p/exe; sha256sum /proc/$p/exe /usr/local/still-ui/bin/xray-linux-amd64
-        [[ $(pgrep -fc "^/usr/local/still-ui/bin/xray-linux") == 1 ]] && [[ $(sha256sum < /proc/$p/exe | cut -d" " -f1) == '"$XRAY_SHA"' ]] &&
+        [[ $(pgrep -fc "^/usr/local/still-ui/bin/xray-linux") == 1 ]] && [[ $(sha256sum < /proc/$p/exe | cut -d" " -f1) == '"$running_sha"' ]] &&
             [[ $(sha256sum < /usr/local/still-ui/bin/xray-linux-amd64 | cut -d" " -f1) == '"$XRAY_SHA"' ]]'
     ck "$ct" "$l: unit, menu and env file come from the archive, each once" '
         tar -xzOf /srv/gh/download/'"$NEW"'/still-ui-linux-amd64.tar.gz still-ui/x-ui.service.debian | cmp - /etc/systemd/system/still-ui.service &&
@@ -396,6 +397,21 @@ fresh_case() { # CT IMAGE
         grep -qF "\"created\": [\"vless-reality\", \"vmess-ws\", \"trojan-tls\", \"mixed\"]" /root/seed.json'
     ck "$ct" "Xray serves the new inbounds, the unauthenticated proxy on 127.0.0.1 only" 'for i in $(seq 1 90); do ss -lnt | grep -q ":24441 " && ss -lnt | grep -q ":24431 " && break; sleep 1; done
         ss -lntH "sport = :24441" | awk "{print \$4}" | grep -qx "127.0.0.1:24441" && [[ $(ss -lntH "sport = :24441" | wc -l) == 1 ]] || { ss -lnt; exit 1; }'
+    ck "$ct" "both unit configs include the API-added inbounds without panel-only client fields" '
+        python3 - <<"PY"
+import json
+fields = {24431: {"email", "flow", "id"}, 24432: {"email", "id"}, 24433: {"email", "password"}}
+for name in ("config.json", "config.last-good.json"):
+    with open("/etc/still-xray/" + name) as f:
+        by_port = {ib.get("port"): ib for ib in json.load(f)["inbounds"]}
+    missing = {24431, 24432, 24433, 24441} - by_port.keys()
+    if missing:
+        raise SystemExit(f"{name} missing ports {sorted(missing)}")
+    for port, expected in fields.items():
+        clients = by_port[port]["settings"]["clients"]
+        if len(clients) != 2 or any(set(c) != expected for c in clients):
+            raise SystemExit(f"{name} unexpected client count or fields on port {port}")
+PY'
 
     # A second install of the same release: same files, same data, no duplicates.
     cx "$ct" "$LIB"'
@@ -470,7 +486,9 @@ fresh_case() { # CT IMAGE
 }
 
 update_case() { # CT IMAGE PREV
-    local ct="$1" image="$2" PREV="$3" prev_version="${3#v}"
+    local ct="$1" image="$2" PREV="$3" prev_version="${3#v}" previous_sha
+    previous_sha=$(tar -xzOf "$dl/$PREV/still-ui-linux-amd64.tar.gz" still-ui/bin/xray-linux-amd64 | sha256sum | cut -d' ' -f1) ||
+        { log "$ct: FAIL reading Xray from the verified $PREV archive"; return 1; }
     CASE_FAILED=0
     log "$ct: preparing $image"
     prepare "$ct" "$image" > "$LOG_DIR/$ct.prepare.log" 2>&1 || { log "$ct: FAIL preparing the container (see $LOG_DIR/$ct.prepare.log)"; return 1; }
@@ -504,7 +522,15 @@ update_case() { # CT IMAGE PREV
         diff /root/t/settings <(/usr/local/still-ui/x-ui setting -show true | grep -E "^(hasDefaultCredential|port|webBasePath):") &&
         sha256sum -c --quiet /root/t/result &&
         { diff /root/t/settings-table <(sqlite3 /etc/still-ui/x-ui.db "select key, value from settings order by key") || true; }'
-    installed_checks "$ct" "updated"
+    installed_checks "$ct" "updated" "$previous_sha"
+    [[ $CASE_FAILED == 0 ]] || return 1
+    ck "$ct" "restart-xray activates the new core without restarting the updated panel" '
+        x=$(cat /root/t/xray-pid); u=$(mainpid still-ui)
+        still-ui restart-xray > /root/rx-update.log 2>&1 || exit 1
+        for i in $(seq 1 20); do [[ $(mainpid still-xray) != "$x" ]] && break; sleep 1; done
+        p=$(xray_pid) || exit 1
+        [[ $p != "$x" && $(mainpid still-ui) == "$u" && $(sha256sum < /proc/$p/exe | cut -d" " -f1) == '"$XRAY_SHA"' ]] && wait_panel'
+    ck "$ct" "the updated core serves the existing inbounds after restart-xray" 'slow_start 3; slow_check 3'
     return "$CASE_FAILED"
 }
 

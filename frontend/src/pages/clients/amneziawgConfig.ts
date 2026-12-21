@@ -2,7 +2,7 @@ import type { HostEndpoint } from '@/lib/hosts/host-link';
 import { formatInboundLabel } from '@/lib/inbounds/label';
 import { preferPublicHost, resolveShareHost } from '@/lib/xray/inbound-link';
 import { clientMtu } from '@/lib/xray/amneziawg-obfuscation';
-import { joinConfLines } from '@/lib/xray/conf-lines';
+import { joinConfLines, peerAllowedIPsLine } from '@/lib/xray/conf-lines';
 import { AmneziaWGKeepAliveRangeSchema } from '@/schemas/primitives/keepalive';
 import type { ClientRecord, InboundOption } from '@/hooks/useClients';
 
@@ -103,7 +103,7 @@ export function buildAmneziaWGClientConfig(
   lines.push('[Peer]', `PublicKey = ${server?.publicKey || ''}`);
   if (client.preSharedKey) lines.push(`PresharedKey = ${client.preSharedKey}`);
   lines.push(
-    `AllowedIPs = ${inbound?.awgAllowedIPs || '0.0.0.0/0, ::/0'}`,
+    peerAllowedIPsLine(server?.clientAllowedIPs?.trim() || inbound?.awgAllowedIPs),
     `Endpoint = ${endpoint}`,
   );
   if (typeof client.keepAlive === 'string') {

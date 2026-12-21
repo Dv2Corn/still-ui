@@ -11,15 +11,41 @@ func (s *XrayService) LocalRuntimeDeps() runtime.LocalDeps {
 		APIPort:          s.GetXrayAPIPort,
 		SetNeedRestart:   s.SetToNeedRestart,
 		RequestReconcile: s.SetToNeedReconcile,
-		InboundApplied: func(inbound *xray.InboundConfig) {
-			if process := currentXrayProcess(); process != nil {
-				process.PutInbound(inbound)
-			}
+		UnitLifecycle:    &lock,
+		InboundApplied:   persistUnitInbounds,
+		InboundMayHaveBeenAdded: func(inbound *xray.InboundConfig) {
+			currentXrayProcess().RecordServedInbound(inbound)
 		},
-		InboundRemoved: func(tag string) {
-			if process := currentXrayProcess(); process != nil {
-				process.DropInbound(tag)
-			}
-		},
+		UserMutationProcess: XrayCredentialEndpoint,
 	}
+}
+
+// A panel restart adopts the unit from disk. A successful direct change
+// already matches the in-memory snapshot, so reconciliation may skip it.
+// The caller holds the Xray lifecycle lock in unit mode.
+func persistUnitInbounds(process *xray.Process) {
+	if process == nil || !xray.UnitMode() {
+		return
+	}
+	if process == currentXrayProcess() && !process.Retired() && process.IsRunning() && !xrayState.hotStateUnconfirmed() {
+		persistHotConfig(process)
+	}
+}
+
+// XrayCredentialEndpoint resolves the process that may receive a mutation on
+// port. A recovery child is observable from launch, before it is published.
+func XrayCredentialEndpoint(port int) *xray.Process {
+	if port <= 0 {
+		return nil
+	}
+	xrayState.mu.RLock()
+	process, launching := xrayState.process, xrayState.launching
+	xrayState.mu.RUnlock()
+	if launching != nil && launching.GetAPIPort() == port {
+		return launching
+	}
+	if process != nil && process.GetAPIPort() == port {
+		return process
+	}
+	return nil
 }

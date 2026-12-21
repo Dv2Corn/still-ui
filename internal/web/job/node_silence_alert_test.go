@@ -126,6 +126,7 @@ func TestNodeSilenceAlert(t *testing.T) {
 				}
 				up.Store(step.probeOK)
 				job.Run()
+				job.workers.Wait()
 				all := events()
 				for _, e := range all[seen:] {
 					if e.Type != eventbus.EventNodeSilent {

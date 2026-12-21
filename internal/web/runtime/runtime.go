@@ -8,7 +8,35 @@ import (
 
 // ClientApplyResult describes an acknowledged mutation. The direct peer retries its own downstream nodes.
 type ClientApplyResult struct {
-	DownstreamPending bool
+	DownstreamPending   bool
+	DeletePendingReason DeletePendingReason
+}
+
+type DeletePendingReason string
+
+const (
+	DeleteDesiredRecordPresent DeletePendingReason = "desired_record_present"
+	DeleteChildPending         DeletePendingReason = "child_delete_pending"
+	DeleteLegacyMembership     DeletePendingReason = "legacy_membership"
+	DeleteRuntimeRemnant       DeletePendingReason = "runtime_remnant"
+	DeleteInventoryUnavailable DeletePendingReason = "verification_unavailable"
+)
+
+func (reason DeletePendingReason) Error() string {
+	switch reason {
+	case DeleteDesiredRecordPresent:
+		return "receiver still has a desired client record"
+	case DeleteChildPending:
+		return "receiver is waiting for a child node delete"
+	case DeleteLegacyMembership:
+		return "receiver retains legacy inbound membership; verify the original identity before repair"
+	case DeleteRuntimeRemnant:
+		return "receiver still sees runtime credentials and is waiting for reconciliation"
+	case DeleteInventoryUnavailable:
+		return "receiver could not verify the runtime inventory"
+	default:
+		return "client delete not yet confirmed by the receiver"
+	}
 }
 
 type Runtime interface {
@@ -40,4 +68,21 @@ type Runtime interface {
 	ResetClientTraffic(ctx context.Context, ib *model.Inbound, email string) error
 	ResetInboundTraffic(ctx context.Context, ib *model.Inbound) error
 	ResetAllTraffics(ctx context.Context) error
+}
+
+// UserAddOp describes one user addition; Replace=false skips legacy SS pre-remove.
+type UserAddOp struct {
+	User    map[string]any
+	Replace bool
+}
+
+// UserBatchRuntime is optionally implemented by local runtimes to batch user RPCs.
+type UserBatchRuntime interface {
+	AddUsers(ctx context.Context, ib *model.Inbound, ops []UserAddOp) []error
+	RemoveUsers(ctx context.Context, ib *model.Inbound, emails []string) []error
+}
+
+// DepletionSessionDropper coalesces remote client-depletion session drops on capable nodes.
+type DepletionSessionDropper interface {
+	DropDepletedSessions(ctx context.Context, emails []string) error
 }

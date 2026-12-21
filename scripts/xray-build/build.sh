@@ -3,10 +3,8 @@
 #
 #   scripts/xray-build/build.sh <output-dir> [amd64 arm64 armv7 armv6 386 ...]
 #
-# Xray-core v26.10.31 with one change in its REALITY library
-# (reality-accept-no-mlkem.patch): a Client Hello without an X25519MLKEM768 key
-# share is accepted again, as it was before Xray 26.9.9. Duplicated key shares
-# are still refused. Everything else is the upstream release. See README.md.
+# Xray-core v26.10.31 with two patches for TCP byte counters and REALITY
+# compatibility. See README.md for details and build instructions.
 #
 # Writes <output-dir>/xray-linux-<arch> and prints its sha256. For amd64 and
 # arm64 the sum must equal the pinned one below, or the script fails: the build
@@ -22,8 +20,8 @@ set -euo pipefail
 XRAY_TAG=v26.10.31
 XRAY_COMMIT=a4a3dff5b20c2faae567b742c172c7b95e75c083
 REALITY_COMMIT=83f621788ca88b83179810b12baa7ae518aacb83
-GO_VERSION=go1.27.4
-GO_IMAGE=golang:1.27.4@sha256:08bcb99a38f85a265f9a93d1d3323e2440eec333380f3ea26ee0dec9264bb41c
+GO_VERSION=go1.27.5
+GO_IMAGE=golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
 # The version string `xray version` prints after the codename. It is part of the
 # binary, so changing it changes the sums below.
 XRAY_BUILD_NAME=sp-ios
@@ -31,9 +29,9 @@ LDFLAGS="-s -w -buildid= -X github.com/xtls/xray-core/core.build=${XRAY_BUILD_NA
 
 # Pinned sums of xray-linux-<arch>, read below through ${!want_var}.
 # shellcheck disable=SC2034
-SHA256_amd64=5f6a61e29c54e744c896eba4d9dabe36d86a64ca96fde1f3a5994d9525da6690
+SHA256_amd64=e1b018ab88778afd27d94e1b09870a2ffee9469bc0e87110f3f289020c46e346
 # shellcheck disable=SC2034
-SHA256_arm64=897d58df8382027670352ba8afea21a36da0243a5537c60e52f839843cd8490a
+SHA256_arm64=662add70e9f49a891c4b5d9d21ca408fa82634f352fb4cd9dc3914db983caa7d
 
 die() { echo "xray-build: $*" >&2; exit 1; }
 
@@ -54,10 +52,11 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 # Sources: the Xray tag (checked against its commit) and the REALITY commit
-# Xray v26.10.31 requires, with the patch applied.
+# Xray v26.10.31 requires, each with its own patch applied.
 git -c advice.detachedHead=false clone -q --depth 1 --branch "$XRAY_TAG" \
     https://github.com/XTLS/Xray-core "$WORK/xray"
 [[ $(git -C "$WORK/xray" rev-parse HEAD) == "$XRAY_COMMIT" ]] || die "tag $XRAY_TAG is not commit $XRAY_COMMIT"
+git -C "$WORK/xray" apply "$HERE/first-write-counter.patch"
 git init -q "$WORK/reality"
 git -C "$WORK/reality" fetch -q --depth 1 https://github.com/XTLS/REALITY "$REALITY_COMMIT"
 git -C "$WORK/reality" -c advice.detachedHead=false checkout -q FETCH_HEAD
@@ -82,6 +81,7 @@ mkdir -p "$WORK/out"
 # shellcheck disable=SC2016 # expanded by the sh that runs it, not here
 GO_SCRIPT='set -e
     go mod tidy >/tmp/xray-tidy.log 2>&1 || { cat /tmp/xray-tidy.log >&2; exit 1; }
+    go test -trimpath -count=1 -run "^TestBufferedTCPWriterCountsFirstFlushAndLaterWritesOnce$" ./common/buf
     for t in $XRAY_TARGETS; do
         goarch=${t%%:*}; rest=${t#*:}; goarm=${rest%%:*}; name=${rest#*:}
         if [ -n "$goarm" ]; then export GOARM="$goarm"; else unset GOARM; fi

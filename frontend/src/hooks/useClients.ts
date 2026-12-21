@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { invalidateInboundQueries } from '@/api/inboundInvalidation';
 import { HttpUtil, Msg } from '@/utils';
 import { parseMsg } from '@/utils/zodValidate';
 import type { GroupBulkScope, GroupClientSelection } from '@/api/groupClients';
@@ -333,7 +334,7 @@ export function useClients(options: UseClientsOptions = {}) {
     markLocalInvalidate();
     return Promise.all([
       queryClient.invalidateQueries({ queryKey: keys.clients.root() }),
-      queryClient.invalidateQueries({ queryKey: keys.inbounds.root() }),
+      invalidateInboundQueries(queryClient),
       queryClient.invalidateQueries({ queryKey: keys.xray.config() }),
     ]);
   }, [queryClient]);
@@ -342,13 +343,16 @@ export function useClients(options: UseClientsOptions = {}) {
     await invalidateAll();
   }, [invalidateAll]);
 
-  const hydrate = useCallback(async (email: string): Promise<ClientHydrate | null> => {
-    if (!email) return null;
-    const msg = await HttpUtil.get(clientManagementPath('get', email));
-    if (!msg?.success || !msg.obj) return null;
-    const validated = parseMsg(msg, ClientHydrateSchema, 'clients/get');
-    return validated.obj;
-  }, []);
+  const hydrate = useCallback(
+    async (email: string, strict = false): Promise<ClientHydrate | null> => {
+      if (!email) return null;
+      const msg = await HttpUtil.get(clientManagementPath('get', email));
+      if (!msg?.success || !msg.obj) return null;
+      const validated = parseMsg(msg, ClientHydrateSchema, 'clients/get', { strict });
+      return validated.obj;
+    },
+    [],
+  );
 
   const createMut = useMutation({
     mutationFn: (payload: unknown) =>
