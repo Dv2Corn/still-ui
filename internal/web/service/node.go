@@ -368,6 +368,9 @@ func (s *NodeService) CreateFromRequest(req *NodeMutationRequest) (*NodeView, er
 	if err := s.Create(n); err != nil {
 		return nil, err
 	}
+	if n.Enable && n.OutboundTag != "" {
+		xrayState.noteConfigChange()
+	}
 	return toNodeView(n), nil
 }
 
@@ -432,6 +435,9 @@ func (s *NodeService) Update(id int, in *model.Node) error {
 	if err := s.saveNodeUpdate(db, id, updates, in.Enable); err != nil {
 		return err
 	}
+	if nodeEgressChanged(existing, in) {
+		xrayState.noteConfigChange()
+	}
 	if mgr := runtime.GetManager(); mgr != nil {
 		mgr.InvalidateNode(id)
 	}
@@ -489,6 +495,9 @@ func (s *NodeService) UpdateFromRequest(id int, req *NodeMutationRequest) error 
 	}
 	if err := s.saveNodeUpdate(db, id, updates, in.Enable); err != nil {
 		return err
+	}
+	if nodeEgressChanged(existing, in) {
+		xrayState.noteConfigChange()
 	}
 	if mgr := runtime.GetManager(); mgr != nil {
 		mgr.InvalidateNode(id)
@@ -732,6 +741,7 @@ func FilterNodeSnapshot(n *model.Node, snap *runtime.TrafficSnapshot) {
 
 func (s *NodeService) Delete(id int) error {
 	// Order the attachment check with snapshot adoption on the shared writer.
+	var hadEgress bool
 	if err := runSerializedTx(func(tx *gorm.DB) error {
 		if err := inboundmove.GuardNodeMutation(tx, id); err != nil {
 			return err
@@ -745,13 +755,14 @@ func (s *NodeService) Delete(id int) error {
 		}
 		var n model.Node
 		// Match the attribution reporter's node-before-attribution order.
-		reporter := tx.Select("guid").Where("id = ?", id)
+		reporter := tx.Select("guid, enable, outbound_tag").Where("id = ?", id)
 		if tx.Name() == database.DialectPostgres {
 			reporter = reporter.Clauses(clause.Locking{Strength: "UPDATE"})
 		}
 		if err := reporter.First(&n).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
+		hadEgress = n.Enable && n.OutboundTag != ""
 		if err := tx.Where("node_id = ?", id).Delete(&model.NodeClientTraffic{}).Error; err != nil {
 			return err
 		}
@@ -782,6 +793,7 @@ func (s *NodeService) Delete(id int) error {
 		return err
 	}
 	clearNodeReplicaRetirementHint(id)
+	clearDeferredDepletionHint(id)
 	invalidateNodeHealthEnrollment(id)
 	if mgr := runtime.GetManager(); mgr != nil {
 		mgr.InvalidateNode(id)
@@ -790,7 +802,16 @@ func (s *NodeService) Delete(id int) error {
 	for _, metric := range NodeMetricKeys {
 		nodeMetrics.drop(nodeMetricKey(id, metric))
 	}
+	if hadEgress {
+		xrayState.noteConfigChange()
+	}
 	return nil
+}
+
+func nodeEgressChanged(existing, next *model.Node) bool {
+	wasActive := existing.Enable && existing.OutboundTag != ""
+	nowActive := next.Enable && next.OutboundTag != ""
+	return wasActive != nowActive || (nowActive && existing.OutboundTag != next.OutboundTag)
 }
 
 func (s *NodeService) SetEnable(id int, enable bool) error {
@@ -807,6 +828,7 @@ func (s *NodeService) SetEnable(id int, enable bool) error {
 	}
 	if changed {
 		invalidateNodeHealthEnrollment(id)
+		xrayState.noteConfigChange()
 	}
 	if mgr := runtime.GetManager(); mgr != nil {
 		mgr.InvalidateNode(id)

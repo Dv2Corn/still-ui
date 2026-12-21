@@ -27,8 +27,10 @@ type LocalDeps struct {
 	APIPort          func() int
 	SetNeedRestart   func()
 	RequestReconcile func()
-	// InboundApplied keeps the applied config in sync with successful adds.
-	InboundApplied          func(*xray.InboundConfig)
+	// UnitLifecycle serializes unit changes and their snapshots with reconciliation.
+	UnitLifecycle sync.Locker
+	// InboundApplied runs after a confirmed add or removal, outside rwMu.
+	InboundApplied          func(*xray.Process)
 	InboundMayHaveBeenAdded func(*xray.InboundConfig)
 	// UserMutationProcess resolves the current owner of the API endpoint
 	// before and after a removal RPC or user mutation, including port reuse.
@@ -72,7 +74,16 @@ func (l *Local) endCredentialMutation() {
 }
 
 func (l *Local) withAPI(fn func(api *xray.XrayAPI) error) error {
-	return l.withExclusiveAPIPort(func(port int) error { return withAPIForPort(port, fn) })
+	return l.withExclusiveAPIPort(func(port int) error {
+		var process *xray.Process
+		if l.deps.UserMutationProcess != nil {
+			process = l.deps.UserMutationProcess(port)
+			if process == nil || process.Retired() {
+				return xray.ErrXrayNotRunning
+			}
+		}
+		return withAPIForProcess(port, process, l.deps.UserMutationProcess, true, fn)
+	})
 }
 
 func (l *Local) withExclusiveAPIPort(fn func(int) error) error {
@@ -84,14 +95,31 @@ func (l *Local) withExclusiveAPIPort(fn func(int) error) error {
 }
 
 func (l *Local) withLockedAPI(fn func(api *xray.XrayAPI) error) error {
-	return withAPIForPort(l.deps.APIPort(), fn)
+	port := l.deps.APIPort()
+	resolve := l.deps.UserMutationProcess
+	var process *xray.Process
+	if resolve != nil {
+		process = resolve(port)
+		if process == nil || process.Retired() {
+			return xray.ErrXrayNotRunning
+		}
+	}
+	return withAPIForProcess(port, process, resolve, true, func(api *xray.XrayAPI) error {
+		if err := fn(api); err != nil {
+			return err
+		}
+		if resolve != nil && (process.Retired() || resolve(port) != process) {
+			return xray.ErrXrayNotRunning
+		}
+		return nil
+	})
 }
 
-func withAPIForPort(port int, fn func(api *xray.XrayAPI) error) error {
+func withAPIForProcess(port int, process *xray.Process, resolve func(int) *xray.Process, retryOnUnavailable bool, fn func(api *xray.XrayAPI) error) error {
 	if port <= 0 {
 		return errors.New("local xray is not running")
 	}
-	api, err := localAPIForPort(port)
+	api, err := localAPIForProcess(port, process)
 	if err != nil {
 		return err
 	}
@@ -99,10 +127,15 @@ func withAPIForPort(port int, fn func(api *xray.XrayAPI) error) error {
 	if status.Code(err) != codes.Unavailable {
 		return err
 	}
-	// A pooled channel keeps grpc-go's reconnect backoff after a core restart and fails fast for
-	// seconds; drop it and dial again, as a client per call did.
+	// Drop a dead pooled channel; only retry when the same non-retired process still owns port.
 	evictLocalAPIClient(api)
-	api, err = localAPIForPort(port)
+	if !retryOnUnavailable {
+		return err
+	}
+	if process != nil && (process.Retired() || (resolve != nil && resolve(port) != process)) {
+		return xray.ErrXrayNotRunning
+	}
+	api, err = localAPIForProcess(port, process)
 	if err != nil {
 		return err
 	}
@@ -121,13 +154,13 @@ func (l *Local) withUserAPI(fn func(api *xray.XrayAPI, target userMutationTarget
 	target := userMutationTarget{port: port, resolve: l.deps.UserMutationProcess}
 	if l.deps.UserMutationProcess != nil {
 		target.process = target.resolve(port)
-		if target.process == nil {
+		if target.process == nil || target.process.Retired() {
 			l.endCredentialMutation()
 			l.rwMu.RUnlock()
 			return xray.ErrXrayNotRunning
 		}
 	}
-	api, err := localAPIForPort(port)
+	api, err := localAPIForProcess(port, target.process)
 	if err != nil {
 		l.endCredentialMutation()
 		l.rwMu.RUnlock()
@@ -165,10 +198,14 @@ func (t userMutationTarget) recordAdd(tag, protocol string, user map[string]any,
 	}
 }
 
+func (t userMutationTarget) ownerChanged() bool {
+	return t.resolve != nil && (t.process == nil || t.process.Retired() || t.resolve(t.port) != t.process)
+}
+
 func (t userMutationTarget) confirmRemoval(tag, email string) func() {
 	confirm := t.process.ConfirmUserRemoval(tag, email)
 	return func() {
-		if t.resolve != nil && t.resolve(t.port) == t.process {
+		if t.resolve != nil && !t.ownerChanged() {
 			confirm()
 		}
 	}
@@ -227,9 +264,77 @@ func (l *Local) AddInbound(_ context.Context, ib *model.Inbound) error {
 	return add()
 }
 
+func (l *Local) withInboundChange(fn func(int, *xray.Process) error) error {
+	if guard := l.deps.UnitLifecycle; guard != nil && xray.UnitMode() {
+		guard.Lock()
+		defer guard.Unlock()
+	}
+	var process *xray.Process
+	err := l.withExclusiveAPIPort(func(port int) error {
+		if resolve := l.deps.UserMutationProcess; resolve != nil {
+			process = resolve(port)
+			if process == nil || process.Retired() {
+				return xray.ErrXrayNotRunning
+			}
+		}
+		return fn(port, process)
+	})
+	if err == nil && l.deps.InboundApplied != nil {
+		l.deps.InboundApplied(process)
+	}
+	return err
+}
+
+// localInboundConfig prepares the same handler for the RPC and the saved unit.
+// The service already filtered disabled clients and normalized each flow.
+func localInboundConfig(ib *model.Inbound) (*xray.InboundConfig, error) {
+	if !xray.UnitMode() {
+		return ib.GenXrayInboundConfig(), nil
+	}
+	inbound := *ib
+	if inbound.Protocol != model.WireGuard && inbound.Settings != "" {
+		var settings map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(inbound.Settings), &settings); err != nil {
+			return nil, err
+		}
+		if raw, ok := settings["clients"]; ok {
+			var clients []model.Client
+			if err := json.Unmarshal(raw, &clients); err != nil {
+				return nil, err
+			}
+			entries := make([]map[string]any, len(clients))
+			for i := range clients {
+				entries[i] = clients[i].XrayClientEntry(inbound.Protocol, clients[i].Flow)
+			}
+			encoded, err := json.Marshal(entries)
+			if err != nil {
+				return nil, err
+			}
+			settings["clients"] = encoded
+			body, err := json.Marshal(settings)
+			if err != nil {
+				return nil, err
+			}
+			inbound.Settings = string(body)
+		}
+	}
+	cfg := &xray.Config{InboundConfigs: []xray.InboundConfig{*inbound.GenXrayInboundConfig()}}
+	xray.MirrorCertificateFiles(cfg)
+	return &cfg.InboundConfigs[0], nil
+}
+
 // PrepareAddInbound snapshots the gRPC request before a caller removes a handler.
 func (l *Local) PrepareAddInbound(ib *model.Inbound) (func() error, error) {
-	config := ib.GenXrayInboundConfig()
+	// A concurrent unit restart prunes unused certificate mirrors. Wait for
+	// it before creating the copies referenced by the prepared handler.
+	if guard := l.deps.UnitLifecycle; guard != nil && xray.UnitMode() {
+		guard.Lock()
+		defer guard.Unlock()
+	}
+	config, err := localInboundConfig(ib)
+	if err != nil {
+		return nil, err
+	}
 	body, err := json.MarshalIndent(config, "", "  ")
 	if err != nil {
 		return nil, err
@@ -239,14 +344,36 @@ func (l *Local) PrepareAddInbound(ib *model.Inbound) (func() error, error) {
 		return nil, err
 	}
 	return func() error {
-		return l.withAPI(func(api *xray.XrayAPI) error {
-			err := add(api)
-			if err == nil && l.deps.InboundApplied != nil {
-				l.deps.InboundApplied(config)
-			} else if l.deps.InboundMayHaveBeenAdded != nil && xray.InboundAddMayHaveApplied(err) {
-				l.deps.InboundMayHaveBeenAdded(config)
-			}
-			return err
+		return l.withInboundChange(func(port int, process *xray.Process) error {
+			resolve := l.deps.UserMutationProcess
+			// An Unavailable reply retries only if the exact same non-retired process still owns port.
+			return withAPIForProcess(port, process, resolve, true, func(api *xray.XrayAPI) error {
+				err := add(api)
+				if err == nil && (resolve == nil || (!process.Retired() && resolve(port) == process)) {
+					if process != nil {
+						process.PutInbound(config)
+					}
+					return nil
+				}
+				if err == nil {
+					process.RecordServedInbound(config)
+					if current := resolve(port); current != process {
+						current.RecordServedInbound(config)
+					}
+					return xray.ErrXrayNotRunning
+				}
+				if xray.InboundAddMayHaveApplied(err) {
+					if process != nil {
+						process.RecordServedInbound(config)
+						if current := resolve(port); current != process {
+							current.RecordServedInbound(config)
+						}
+					} else if l.deps.InboundMayHaveBeenAdded != nil {
+						l.deps.InboundMayHaveBeenAdded(config)
+					}
+				}
+				return err
+			})
 		})
 	}, nil
 }
@@ -273,18 +400,11 @@ func (l *Local) DelInbound(_ context.Context, ib *model.Inbound) error {
 		}
 		return nil
 	}
-	return l.withExclusiveAPIPort(func(port int) error {
+	return l.withInboundChange(func(port int, process *xray.Process) error {
 		resolve := l.deps.UserMutationProcess
-		var process *xray.Process
-		if resolve != nil {
-			process = resolve(port)
-			if process == nil {
-				return xray.ErrXrayNotRunning
-			}
-		}
-		return withAPIForPort(port, func(api *xray.XrayAPI) error {
+		return withAPIForProcess(port, process, resolve, true, func(api *xray.XrayAPI) error {
 			// A retry must still address the original process if the port was reused.
-			if resolve != nil && resolve(port) != process {
+			if resolve != nil && (process.Retired() || resolve(port) != process) {
 				return xray.ErrXrayNotRunning
 			}
 			err := api.DelInbound(ib.Tag)
@@ -292,7 +412,7 @@ func (l *Local) DelInbound(_ context.Context, ib *model.Inbound) error {
 				return err
 			}
 			if resolve != nil {
-				if resolve(port) != process {
+				if process.Retired() || resolve(port) != process {
 					return xray.ErrXrayNotRunning
 				}
 				process.DropInbound(ib.Tag)
@@ -513,11 +633,17 @@ func (l *Local) AddUser(_ context.Context, ib *model.Inbound, userMap map[string
 				if err != nil {
 					return err
 				}
+				if target.process != nil && target.process.Retired() {
+					return xray.ErrXrayNotRunning
+				}
 			}
 			return nil
 		}
 		err := api.AddUser(string(ib.Protocol), ib.Tag, userMap)
 		target.recordAdd(ib.Tag, string(ib.Protocol), userMap, err)
+		if err == nil && target.process != nil && target.process.Retired() {
+			return xray.ErrXrayNotRunning
+		}
 		return err
 	})
 }
@@ -548,8 +674,12 @@ func (l *Local) AddUsers(ctx context.Context, ib *model.Inbound, ops []UserAddOp
 	}
 	return l.withUserAPIBatch(len(ops), func(api *xray.XrayAPI, target userMutationTarget) []error {
 		results := api.AddUsers(string(ib.Protocol), ib.Tag, xrayOps, localUserBatchConcurrency)
+		retired := target.process != nil && target.process.Retired()
 		for i, op := range ops {
 			target.recordAdd(ib.Tag, string(ib.Protocol), op.User, results[i])
+			if results[i] == nil && retired {
+				results[i] = xray.ErrXrayNotRunning
+			}
 		}
 		return results
 	})
@@ -569,12 +699,24 @@ func (l *Local) RemoveUser(_ context.Context, ib *model.Inbound, email string) e
 		confirmRemoval := target.confirmRemoval(ib.Tag, email)
 		if ib.Protocol == model.WireGuard {
 			err := api.RemoveWireguardUsers(ib.Tag, email)
+			if target.process != nil && target.process.Retired() {
+				if err == nil {
+					return xray.ErrXrayNotRunning
+				}
+				return err
+			}
 			if err == nil {
 				confirmRemoval()
 			}
 			return err
 		}
 		err := api.RemoveUser(ib.Tag, email)
+		if target.process != nil && target.process.Retired() {
+			if err == nil || xray.UserRemovalConfirmed(err) {
+				return xray.ErrXrayNotRunning
+			}
+			return err
+		}
 		if xray.UserRemovalConfirmed(err) {
 			confirmRemoval()
 		}
@@ -608,7 +750,14 @@ func (l *Local) RemoveUsers(ctx context.Context, ib *model.Inbound, emails []str
 			confirmRemovals[i] = target.confirmRemoval(ib.Tag, email)
 		}
 		errs := api.RemoveUsers(ib.Tag, emails, localUserBatchConcurrency)
+		retired := target.process != nil && target.process.Retired()
 		for i, err := range errs {
+			if retired {
+				if err == nil || xray.UserRemovalConfirmed(err) {
+					errs[i] = xray.ErrXrayNotRunning
+				}
+				continue
+			}
 			if xray.UserRemovalConfirmed(err) {
 				confirmRemovals[i]()
 			}

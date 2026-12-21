@@ -1,6 +1,8 @@
 package xray
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
 	"slices"
@@ -29,8 +31,27 @@ type (
 // exhaust the budget, admission must reconcile rather than infer revocation.
 const maxExtraAuthorizationGrants = 65_536
 
+// These identifiers are compared only within this panel process. They are
+// never persisted or used to authenticate a client. Keep the comparison key
+// local to this process so a recorded identifier cannot be reused across runs.
+var authorizationMACKey = func() [32]byte {
+	var key [32]byte
+	if _, err := rand.Read(key[:]); err != nil {
+		panic(err)
+	}
+	return key
+}()
+
+func authorizationFingerprint(value string) [sha256.Size]byte {
+	mac := hmac.New(sha256.New, authorizationMACKey[:])
+	_, _ = mac.Write([]byte(value))
+	var digest [sha256.Size]byte
+	mac.Sum(digest[:0])
+	return digest
+}
+
 func credentialKey(protocol, kind, value string) authorizationKey {
-	return authorizationKey{protocol: protocol, kind: kind, digest: sha256.Sum256([]byte(value))}
+	return authorizationKey{protocol: protocol, kind: kind, digest: authorizationFingerprint(value)}
 }
 
 func userAuthorizationKey(protocol string, user map[string]any) (authorizationKey, bool) {
@@ -71,7 +92,7 @@ func normalizedPeerKey(value string) string {
 }
 
 func peerSelector(public string) [32]byte {
-	return sha256.Sum256([]byte(normalizedPeerKey(public)))
+	return authorizationFingerprint(normalizedPeerKey(public))
 }
 
 func handlerAuthorization(inbound *InboundConfig) inboundAuthorization {

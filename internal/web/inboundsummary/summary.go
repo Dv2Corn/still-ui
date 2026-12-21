@@ -91,7 +91,7 @@ func RollupOnline(enabled bool, memberships []Membership, traffic []Traffic, onl
 // ObserveIndexed gives the next threshold boundary using traffic indexed by case-folded email.
 func ObserveIndexed(enabled bool, memberships []Membership, byEmail map[string]Traffic, online map[string]struct{}, now, expireDiff, trafficDiff int64) (Counts, int, int64) {
 	counts := Counts{Total: len(memberships)}
-	onlineCount := 0
+	activeOnline := make(map[string]struct{})
 	var next int64
 	for _, client := range memberships {
 		stats := byEmail[strings.ToLower(client.Email)]
@@ -113,14 +113,14 @@ func ObserveIndexed(enabled bool, memberships []Membership, byEmail map[string]T
 		case "active":
 			counts.Active++
 			if _, found := online[client.Email]; found {
-				onlineCount++
+				activeOnline[client.Email] = struct{}{}
 			}
 			if expiring {
 				counts.Expiring++
 			}
 		}
 	}
-	return counts, onlineCount, next
+	return counts, len(activeOnline), next
 }
 
 // Classify keeps missing traffic active unless the inbound or membership is disabled.
@@ -131,14 +131,28 @@ func Classify(enabled bool, client Membership, stats Traffic, now, expireDiff, t
 	case !enabled:
 		return "disabled", false
 	}
-	usage := float64(stats.Up) + float64(stats.Down)
-	if (stats.Total > 0 && usage >= float64(stats.Total)) ||
-		(stats.ExpiryTime > 0 && stats.ExpiryTime <= now) {
+	if stats.ExpiryTime > 0 && stats.ExpiryTime <= now {
 		return "depleted", false
+	}
+	lowTraffic := false
+	if stats.Total > 0 {
+		const maxInt64 = 1<<63 - 1
+		const minInt64 = -1 << 63
+		if stats.Down > 0 && stats.Up > maxInt64-stats.Down {
+			return "depleted", false
+		}
+		// A sum below MinInt64 leaves more bytes than any warning threshold.
+		if stats.Down >= 0 || stats.Up >= minInt64-stats.Down {
+			usage := stats.Up + stats.Down
+			if usage >= stats.Total {
+				return "depleted", false
+			}
+			lowTraffic = trafficDiff > 0 && usage > stats.Total-trafficDiff
+		}
 	}
 	if !client.Enabled {
 		return "disabled", false
 	}
 	return "active", (stats.ExpiryTime > 0 && stats.ExpiryTime-now < expireDiff) ||
-		(stats.Total > 0 && float64(stats.Total)-usage < float64(trafficDiff))
+		lowTraffic
 }

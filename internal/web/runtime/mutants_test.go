@@ -2,11 +2,16 @@ package runtime
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/xtls/xray-core/app/proxyman/command"
@@ -161,13 +166,13 @@ func TestLocalInboundCallbacksFollowTheAPIResult(t *testing.T) {
 	applied := 0
 	ok := NewLocal(LocalDeps{
 		APIPort:        func() int { return port },
-		InboundApplied: func(*xray.InboundConfig) { applied++ },
+		InboundApplied: func(*xray.Process) { applied++ },
 	})
 	if err := ok.AddInbound(ctx, ib); err != nil || applied != 1 {
 		t.Fatalf("AddInbound on a working core: err=%v applied=%d, want nil and 1", err, applied)
 	}
-	if err := ok.DelInbound(ctx, ib); err != nil {
-		t.Fatalf("DelInbound on a working core: err=%v, want nil", err)
+	if err := ok.DelInbound(ctx, ib); err != nil || applied != 2 {
+		t.Fatalf("DelInbound on a working core: err=%v applied=%d, want nil and 2", err, applied)
 	}
 
 	// Callbacks are optional.
@@ -183,12 +188,75 @@ func TestLocalInboundCallbacksFollowTheAPIResult(t *testing.T) {
 	applied = 0
 	down := NewLocal(LocalDeps{
 		APIPort:        func() int { return 0 },
-		InboundApplied: func(*xray.InboundConfig) { applied++ },
+		InboundApplied: func(*xray.Process) { applied++ },
 	})
 	if err := down.AddInbound(ctx, ib); err == nil || applied != 0 {
 		t.Fatalf("AddInbound without a core: err=%v applied=%d", err, applied)
 	}
-	if err := down.DelInbound(ctx, ib); err == nil {
-		t.Fatalf("DelInbound without a core: err=%v", err)
+	if err := down.DelInbound(ctx, ib); err == nil || applied != 0 {
+		t.Fatalf("DelInbound without a core: err=%v applied=%d", err, applied)
 	}
+}
+
+func TestUnitLocalInboundSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XUI_XRAY_UNIT", "test-xray")
+	if !xray.UnitMode() {
+		t.Skip("systemd units are Linux only")
+	}
+	t.Setenv("XUI_XRAY_UNIT_FOLDER", dir)
+	cert := filepath.Join(dir, "test.pem")
+	if err := os.WriteFile(cert, []byte("fixture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const settings = `{"clients":[{"email":"client","password":"wanted","id":"other","tgId":12,"subId":"private","comment":"panel"}],"fallbacks":[]}`
+	ib := &model.Inbound{
+		Protocol: model.Trojan, Settings: settings,
+		StreamSettings: fmt.Sprintf(`{"tlsSettings":{"certificates":[{"certificateFile":%q}]}}`, cert),
+	}
+	cfg, err := localInboundConfig(ib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Clients   []map[string]string
+		Fallbacks []any
+	}
+	if err := json.Unmarshal(cfg.Settings, &got); err != nil || len(got.Clients) != 1 || got.Fallbacks == nil {
+		t.Fatalf("unexpected settings: %v", err)
+	}
+	if c := got.Clients[0]; len(c) != 2 || c["email"] != "client" || c["password"] != "wanted" || ib.Settings != settings {
+		t.Fatal("unit client must contain only the core fields, leaving the panel record intact")
+	}
+	if !strings.Contains(string(cfg.StreamSettings), filepath.Join(dir, "certs")+"/") || !strings.Contains(ib.StreamSettings, cert) {
+		t.Fatal("the unit should read its certificate mirror, the panel should keep the source")
+	}
+}
+
+func TestUnitLocalInboundLifecycle(t *testing.T) {
+	t.Setenv("XUI_XRAY_UNIT", "test-xray")
+	if !xray.UnitMode() {
+		t.Skip("systemd units are Linux only")
+	}
+	var lock sync.Mutex
+	held := func() {
+		t.Helper()
+		if lock.TryLock() {
+			lock.Unlock()
+			t.Fatal("unit change escaped the lifecycle lock")
+		}
+	}
+	applied := false
+	l := NewLocal(LocalDeps{
+		APIPort:        func() int { held(); return 1 },
+		UnitLifecycle:  &lock,
+		InboundApplied: func(*xray.Process) { held(); applied = true },
+	})
+	if err := l.withInboundChange(func(int, *xray.Process) error { held(); return nil }); err != nil || !applied {
+		t.Fatalf("unit change was not persisted: %v", err)
+	}
+	if !lock.TryLock() {
+		t.Fatal("lifecycle lock still held")
+	}
+	lock.Unlock()
 }

@@ -92,6 +92,7 @@ func checkMoveSourceListener(ctx context.Context, tag string, detach bool) error
 	}
 	if detach {
 		process.DropInbound(tag)
+		persistUnitInbounds(process)
 	}
 	return nil
 }

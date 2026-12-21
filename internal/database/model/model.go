@@ -390,6 +390,52 @@ func StripInboundXhttpClientFields(streamSettings string) (string, bool) {
 	return string(out), true
 }
 
+// XrayClientEntry selects only the fields used by this protocol. The full
+// config and live changes must both omit panel metadata and credentials for
+// other protocols. WireGuard has its own peer representation.
+func (c *Client) XrayClientEntry(protocol Protocol, flow string) map[string]any {
+	entry := map[string]any{"email": c.Email}
+	switch protocol {
+	case VLESS:
+		if c.ID != "" {
+			entry["id"] = c.ID
+		}
+		if flow != "" {
+			entry["flow"] = flow
+		}
+		if c.Reverse != nil {
+			entry["reverse"] = c.Reverse
+		}
+	case VMESS:
+		if c.ID != "" {
+			entry["id"] = c.ID
+		}
+		if c.Security != "" {
+			entry["security"] = c.Security
+		}
+	case Trojan:
+		if c.Password != "" {
+			entry["password"] = c.Password
+		}
+		if flow != "" {
+			entry["flow"] = flow
+		}
+	case Shadowsocks:
+		if c.Password != "" {
+			entry["password"] = c.Password
+		}
+	case Hysteria:
+		if c.Auth != "" {
+			entry["auth"] = c.Auth
+		}
+	case MASQUE:
+		if c.Password != "" {
+			entry["password"] = c.Password
+		}
+	}
+	return entry
+}
+
 // GenXrayInboundConfig generates an Xray inbound configuration from the Inbound model.
 func (i *Inbound) GenXrayInboundConfig() *xray.InboundConfig {
 	listen := i.Listen

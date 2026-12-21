@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"runtime"
 	"slices"
@@ -248,5 +249,28 @@ func TestFailedStartIsNotReportedAsACrash(t *testing.T) {
 
 	if crashes != 0 || TakeUnitRestart() {
 		t.Fatalf("a start the panel requested was reported as %d crash(es)", crashes)
+	}
+}
+
+func TestUnitAgeRejectsInvalidSystemdTimestamps(t *testing.T) {
+	if age, ok := unitAge(10.5, 8_250_000); !ok || age != 2250*time.Millisecond {
+		t.Fatalf("age = %v, valid = %t", age, ok)
+	}
+	for _, tc := range []struct {
+		uptime float64
+		start  uint64
+	}{
+		{10, 0},
+		{10, 10_000_001},
+		{10, math.MaxUint64},
+		{10, math.MaxInt64/uint64(time.Microsecond) + 1},
+		{-1, 1},
+		{math.NaN(), 1},
+		{math.Inf(1), 1},
+		{1e12, 1},
+	} {
+		if _, ok := unitAge(tc.uptime, tc.start); ok {
+			t.Errorf("accepted uptime %v and start %d", tc.uptime, tc.start)
+		}
 	}
 }

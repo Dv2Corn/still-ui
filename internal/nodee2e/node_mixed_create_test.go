@@ -17,6 +17,29 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
 
+// The panel accepts HTTP requests before it publishes the running core.
+// A create during that window may wait for the next reconciliation cycle.
+func startPanelForLiveCreate(t *testing.T, p *panel) {
+	t.Helper()
+	p.start(p.corePort)
+	eventually(t, settleTimeout, p.name+" has a running Xray before creation", func() (bool, string) {
+		env, err := p.try(http.MethodGet, "/panel/api/server/status", nil)
+		if err != nil {
+			return false, err.Error()
+		}
+		if !env.Success {
+			return false, env.Msg
+		}
+		var status struct {
+			Xray struct{ State string }
+		}
+		if err := json.Unmarshal(env.Obj, &status); err != nil {
+			return false, err.Error()
+		}
+		return status.Xray.State == "running", status.Xray.State
+	})
+}
+
 func TestNodeMixedCreateConverges(t *testing.T) {
 	bin := panelBinary(t)
 	old := os.Getenv("XUI_NODE_E2E_OLD_BINARY")
@@ -28,13 +51,13 @@ func TestNodeMixedCreateConverges(t *testing.T) {
 	master := newPanel(t, bin, "mixed-create-master")
 	receivers := []*panel{newPanel(t, bin, "mixed-current"), newPanel(t, old, "mixed-legacy")}
 	master.allowFixturePayload(payloadPort)
-	master.start()
+	startPanelForLiveCreate(t, master)
 	ports := make(map[*panel][]int)
 	var lostAck atomic.Bool
 	for _, host := range append([]*panel{master}, receivers...) {
 		if host != master {
 			host.allowFixturePayload(payloadPort)
-			host.start()
+			startPanelForLiveCreate(t, host)
 		}
 		for i := range 2 {
 			port := freePort(t)
@@ -135,6 +158,8 @@ func TestNodeMixedCreateConverges(t *testing.T) {
 			}
 			return count == 1 && id != "" && id == credential, fmt.Sprintf("port=%d count=%d", port, count)
 		})
+		// After a restart the panel can serve the stored clients before the core listens.
+		waitMovePort(t, port, true)
 		probeVLESSPayload(t, port, credential, target)
 	}
 	for _, host := range append([]*panel{master}, receivers...) {
@@ -145,7 +170,7 @@ func TestNodeMixedCreateConverges(t *testing.T) {
 
 	legacy := receivers[1]
 	legacy.stop()
-	legacy.start()
+	legacy.start(ports[legacy]...)
 	master.call(http.MethodPost, "/panel/api/clients/add", body)
 	for _, port := range ports[legacy] {
 		verify(legacy, port)
@@ -160,7 +185,7 @@ func TestEnabledAliasDeleteRemovesLiveVLESSUser(t *testing.T) {
 	p := newPanel(t, bin, "enabled-alias-delete")
 	target := newPayloadTarget(t)
 	p.allowFixturePayload(target.Listener.Addr().(*net.TCPAddr).Port)
-	p.start()
+	startPanelForLiveCreate(t, p)
 	port := freePort(t)
 	var inbound inboundView
 	if err := json.Unmarshal(p.call(http.MethodPost, "/panel/api/inbounds/add", vlessInbound("alias", port, nil)), &inbound); err != nil {
@@ -170,6 +195,7 @@ func TestEnabledAliasDeleteRemovesLiveVLESSUser(t *testing.T) {
 	client := vlessClient(email)
 	credential := newUUID(email)
 	p.call(http.MethodPost, "/panel/api/clients/add", map[string]any{"client": client, "inboundIds": []int{inbound.Id}})
+	waitMovePort(t, port, true)
 	probeVLESSPayload(t, port, credential, target)
 	raw := fmt.Sprintf(`{"decryption":"none","clients":[{"Email":%q,"id":%q,"\u0045nable":true}]}`, email, credential)
 	setFixtureInboundSettings(p, inbound.Id, raw)

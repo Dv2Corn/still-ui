@@ -82,7 +82,7 @@ func xrayReleaseServer(t *testing.T, version string, asset []byte) {
 // would, and stops whichever core is current when the test ends.
 // useFreeXrayAPIPort moves the template's API inbound off its default port for tests that
 // serve that gRPC API themselves: a real core on this host may already hold the default.
-func useFreeXrayAPIPort(t *testing.T) {
+func useFreeXrayAPIPort(t *testing.T, reserved ...int) {
 	t.Helper()
 	settings := SettingService{}
 	template, err := settings.GetXrayConfigTemplate()
@@ -95,7 +95,7 @@ func useFreeXrayAPIPort(t *testing.T) {
 	}
 	for i := range cfg.InboundConfigs {
 		if cfg.InboundConfigs[i].Tag == "api" {
-			cfg.InboundConfigs[i].Port = freeLoopbackPort(t)
+			cfg.InboundConfigs[i].Port = freeLoopbackPort(t, reserved...)
 		}
 	}
 	if err := settings.saveSetting("xrayTemplateConfig", string(mustJSON(t, cfg))); err != nil {
@@ -105,6 +105,9 @@ func useFreeXrayAPIPort(t *testing.T) {
 
 func startFakeCore(t *testing.T) *xray.Process {
 	t.Helper()
+	if prev := currentXrayProcess(); prev != nil && prev.IsRunning() {
+		_ = prev.Stop()
+	}
 	cfg, err := (&XrayService{}).GetXrayConfig()
 	if err != nil {
 		t.Fatalf("GetXrayConfig: %v", err)
@@ -113,6 +116,7 @@ func startFakeCore(t *testing.T) *xray.Process {
 	if err := p.Start(); err != nil {
 		t.Fatalf("start fake core: %v", err)
 	}
+	waitForTestProcessAPIPort(t, p, p.GetAPIPort())
 	restore := SetXrayProcessForTest(p)
 	t.Cleanup(func() {
 		if current := XrayProcess(); current != nil {
@@ -253,7 +257,7 @@ func TestRestartXrayReportsEarlyExitAfterPreflight(t *testing.T) {
 	}
 	_, first := setupDepletionCoreFixture(t, "preflight-early-exit")
 	candidate := filepath.Join(filepath.Dir(xray.GetBinaryPath()), "candidate")
-	exitsOnStart := strings.Replace(fakeXrayCore("99.0.0", true), "exec sleep 60", "exit 23", 1)
+	exitsOnStart := testxray.CoreScriptWithPreStart("99.0.0", true, "exit 23")
 	if err := os.WriteFile(candidate, []byte(exitsOnStart), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +266,7 @@ func TestRestartXrayReportsEarlyExitAfterPreflight(t *testing.T) {
 	}
 	svc := XrayService{}
 	err := svc.RestartXrayFrom(true, XrayOriginWatchdog)
-	if err == nil || !strings.Contains(err.Error(), "exited during startup") {
+	if err == nil || (!strings.Contains(err.Error(), "exited during startup") && !strings.Contains(err.Error(), "did not start")) {
 		t.Fatalf("an unsuccessful startup was not reported: %v", err)
 	}
 	if svc.IsXrayRunning() || first.IsRunning() {
@@ -458,14 +462,14 @@ func prepareXrayRecoveryTest(t *testing.T) (*model.Inbound, *xray.Process) {
 		t.Fatal(err)
 	}
 	template.InboundConfigs = append(template.InboundConfigs, xray.InboundConfig{
-		Tag: "recovery-added-inbound", Port: freeLoopbackPort(t), Protocol: "vless",
+		Tag: "recovery-added-inbound", Port: freeLoopbackPort(t, inbound.Port, first.GetAPIPort()), Protocol: "vless",
 		Listen: []byte(`"127.0.0.1"`), Settings: []byte(`{"clients":[],"decryption":"none"}`),
 	})
 	if err := svc.settingService.saveSetting("xrayTemplateConfig", string(mustJSON(t, template))); err != nil {
 		t.Fatal(err)
 	}
 	candidate := filepath.Join(filepath.Dir(xray.GetBinaryPath()), "candidate")
-	rejectAddition := strings.Replace(fakeXrayCore("99.0.0", true), "exec sleep 60", `if grep -q 'recovery-added-inbound' "$2"; then exit 23; fi; exec sleep 60`, 1)
+	rejectAddition := testxray.CoreScriptWithPreStart("99.0.0", true, `if grep -q 'recovery-added-inbound' "$2"; then exit 23; fi`)
 	if err := os.WriteFile(candidate, []byte(rejectAddition), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -483,7 +487,7 @@ func testRestartXrayRecovery(t *testing.T, beforeCommit func(int, string), wantS
 		svc.beforeRecoveryCommit = func() { beforeCommit(inbound.Id, recoveryTestEmail) }
 	}
 	err := svc.RestartXrayFrom(true, XrayOriginWatchdog)
-	if err == nil || !strings.Contains(err.Error(), "exited during startup") {
+	if err == nil || (!strings.Contains(err.Error(), "exited during startup") && !strings.Contains(err.Error(), "did not start")) {
 		t.Fatalf("candidate restart should still report the failure: %v", err)
 	}
 	if wantStale {
