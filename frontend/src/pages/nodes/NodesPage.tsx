@@ -26,6 +26,7 @@ import NodeSummary from './NodeSummary';
 import NodeFormModal from './NodeFormModal';
 import NodeTrafficModal from './NodeTrafficModal';
 import NodeInviteModal from './NodeInviteModal';
+import SharedRoutingModal from './SharedRoutingModal';
 import { setMessageInstance } from '@/utils/messageBus';
 import { HttpUtil } from '@/utils';
 import type { PanelUpdateInfo } from '../index/PanelUpdateModal';
@@ -73,6 +74,7 @@ export default function NodesPage() {
   const restartLocks = useRef(new Set<number>());
   const [mtlsOpen, setMtlsOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [routingOpen, setRoutingOpen] = useState(false);
   const [trustCa, setTrustCa] = useState('');
   const [copyingCa, setCopyingCa] = useState(false);
   const [savingTrustCa, setSavingTrustCa] = useState(false);
@@ -330,6 +332,7 @@ export default function NodesPage() {
                         onAdd={onAdd}
                         onInvite={() => setInviteOpen(true)}
                         onMtls={() => setMtlsOpen(true)}
+                        onRouting={() => setRoutingOpen(true)}
                         onEdit={onEdit}
                         onDelete={onDelete}
                         onProbe={onProbe}
@@ -347,6 +350,8 @@ export default function NodesPage() {
             </Spin>
           </Layout.Content>
         </Layout>
+
+        {routingOpen && <SharedRoutingModal nodes={nodes} onClose={() => setRoutingOpen(false)} />}
 
         <NodeFormModal
           open={formOpen}

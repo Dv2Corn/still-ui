@@ -3,13 +3,13 @@ package service
 import (
 	"encoding/json"
 	"errors"
-	"net"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/testport"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
 
@@ -72,13 +72,7 @@ func mustJSON(t *testing.T, v any) []byte {
 func freeLoopbackPort(t *testing.T, reserved ...int) int {
 	t.Helper()
 	for {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		// Hold rejected ports until return so the OS cannot offer the same one again.
-		defer l.Close()
-		if port := l.Addr().(*net.TCPAddr).Port; !slices.Contains(reserved, port) {
+		if port := testport.TCP(t); !slices.Contains(reserved, port) {
 			return port
 		}
 	}

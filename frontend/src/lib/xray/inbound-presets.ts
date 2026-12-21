@@ -38,7 +38,7 @@ function realitySettings(): Record<string, unknown> {
     ...reality,
     target: '',
     serverNames: [],
-    shortIds: RandomUtil.randomShortIds().split(','),
+    shortIds: RandomUtil.randomShortIds(),
     settings: {
       ...client,
       fingerprint: RU_MOBILE_FINGERPRINT,

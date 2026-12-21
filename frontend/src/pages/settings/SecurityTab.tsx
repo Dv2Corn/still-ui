@@ -21,6 +21,7 @@ import { ClipboardManager, HttpUtil, IntlUtil, RandomUtil } from '@/utils';
 import { onNumber } from '@/utils/onNumber';
 import type { AllSetting } from '@/models/setting';
 import { SettingListItem } from '@/components/ui';
+import { useDatepicker } from '@/hooks/useDatepicker';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { catTabLabel } from './catTabLabel';
 import TwoFactorModal from './TwoFactorModal';
@@ -47,6 +48,7 @@ interface SecurityTabProps {
   allSetting: AllSetting;
   updateSetting: (patch: Partial<AllSetting>) => void;
   saveSetting: (payload: Partial<AllSetting> & Record<string, unknown>) => Promise<unknown>;
+  confirmLeave?: (action: () => void | Promise<void>) => void;
 }
 
 const UNIX_MILLISECONDS_THRESHOLD = 100_000_000_000;
@@ -86,10 +88,16 @@ async function fetchApiTokenRows(): Promise<ApiTokenRow[] | null> {
   return Array.isArray(msg.obj) ? msg.obj : [];
 }
 
-export default function SecurityTab({ allSetting, updateSetting, saveSetting }: SecurityTabProps) {
+export default function SecurityTab({
+  allSetting,
+  updateSetting,
+  saveSetting,
+  confirmLeave,
+}: SecurityTabProps) {
   const { t } = useTranslation();
   const uid = useId();
   const { isMobile } = useMediaQuery();
+  const { datepicker } = useDatepicker();
   const [modal, modalContextHolder] = Modal.useModal();
   const [messageApi, messageContextHolder] = message.useMessage();
 
@@ -146,7 +154,7 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
     [user],
   );
 
-  function onUpdateUserClick() {
+  function startUpdateUser() {
     if (allSetting.twoFactorEnable) {
       openTfa({
         title: t('pages.settings.security.twoFactorModalChangeCredentialsTitle'),
@@ -158,7 +166,15 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
         },
       });
     } else {
-      sendUpdateUser();
+      void sendUpdateUser();
+    }
+  }
+
+  function onUpdateUserClick() {
+    if (confirmLeave) {
+      confirmLeave(startUpdateUser);
+    } else {
+      startUpdateUser();
     }
   }
 
@@ -255,7 +271,7 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
 
   function formatTokenDate(ts: number): string {
     if (!ts) return '';
-    return IntlUtil.formatDate(apiTokenCreatedAtMilliseconds(ts));
+    return IntlUtil.formatDate(apiTokenCreatedAtMilliseconds(ts), datepicker);
   }
 
   const scopeMeta: Record<ApiTokenScope, { label: string; description: string; color: string }> = {

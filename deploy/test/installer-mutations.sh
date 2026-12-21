@@ -313,11 +313,11 @@ mutate "menu: uninstall purges PostgreSQL for SQLite panels" x-ui.sh uninstall \
 mutate "menu: legacy accepts any text" x-ui.sh legacy_version \
     'if [[ ! "$tag_version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then' 'if false; then' \
     'x-ui.sh: legacy accepts only a version number and runs the latest installer with it'
-mutate "menu: settings asks for the IP forever without a terminal" x-ui.sh check_config \
-    'if ! read -rp "Please enter your server'"'"'s public IPv4 address: " server_ip && [[ -z "$server_ip" ]]; then' 'read -rp "Please enter your server'"'"'s public IPv4 address: " server_ip; if false; then' \
+mutate "menu: settings asks for the IP forever without a terminal" x-ui.sh prompt_server_ipv4 \
+    'answer || [[ -n "$answer" ]]; do' 'answer || true; do' \
     'x-ui.sh: '"'"'still-ui settings'"'"' without internet and without a terminal finishes'
-mutate "menu: settings drops an address on a last line without newline" x-ui.sh check_config \
-    'server_ip && [[ -z "$server_ip" ]]; then' 'server_ip; then' \
+mutate "menu: settings drops an address on a last line without newline" x-ui.sh prompt_server_ipv4 \
+    'answer || [[ -n "$answer" ]]; do' 'answer; do' \
     'x-ui.sh: '"'"'still-ui settings'"'"' without internet and without a terminal finishes'
 mutate "menu: short sums accepted in SHA256SUMS" x-ui.sh still_sha256_of ' && length($1) == 64' '' \
     'x-ui.sh: SHA256SUMS lookup takes only well-formed sums (text and binary mode)'

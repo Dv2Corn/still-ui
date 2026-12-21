@@ -379,12 +379,47 @@ func trackUnlimitedHwid(db *gorm.DB, subID string, req HwidRequest, policy hwidP
 	return !limited
 }
 
-// HwidDeviceHoldsSlotForSubID is SELECT-only: EnforceHwidForSubID's verdict for a device that
-// takes no new slot, so a page view never registers the browser as a device.
-func (s *ClientService) HwidDeviceHoldsSlotForSubID(subID string, hwid string) (bool, error) {
+// ConfigAccessForSubPage checks an existing slot without registering a
+// browser or refreshing its last_seen. A ban outlives both expiry and limits.
+func (s *ClientService) ConfigAccessForSubPage(subID, hwid string) (SubConfigAccess, error) {
 	subID = strings.TrimSpace(subID)
 	if subID == "" {
-		return true, nil
+		return SubConfigsAll, nil
+	}
+	db := database.GetDB()
+	policy, err := loadHwidPolicy(db)
+	if err != nil {
+		return SubConfigsNone, err
+	}
+	limit, err := effectiveHwidLimitForSubID(db, subID, policy.defaultLimit)
+	if err != nil {
+		return SubConfigsNone, err
+	}
+	hwidHash := noIDHwidHash
+	if hwid = strings.TrimSpace(hwid); len(hwid) >= minHwidLength {
+		hwidHash = hashHwid(hwid)
+	} else if limit <= 0 || policy.noID == HwidNoIdAllow {
+		return SubConfigsAll, nil
+	} else if policy.noID != HwidNoIdShared {
+		return manualImportAccess()
+	}
+	var row model.ClientHwid
+	result := db.Select("blocked", "last_seen").Where("sub_id = ? AND hwid_hash = ?", subID, hwidHash).Limit(1).Find(&row)
+	if result.Error != nil || row.Blocked {
+		return SubConfigsNone, result.Error
+	}
+	if limit <= 0 || (result.RowsAffected > 0 && row.LastSeen >= policy.staleBefore) {
+		return SubConfigsAll, nil
+	}
+	return manualImportAccess()
+}
+
+// HwidLimitActiveForSubID is SELECT-only and shares the gate's limit query: true
+// means EnforceHwidForSubID hands this subscription to registered devices only.
+func (s *ClientService) HwidLimitActiveForSubID(subID string) (bool, error) {
+	subID = strings.TrimSpace(subID)
+	if subID == "" {
+		return false, nil
 	}
 	db := database.GetDB()
 	policy, err := loadHwidPolicy(db)
@@ -392,18 +427,41 @@ func (s *ClientService) HwidDeviceHoldsSlotForSubID(subID string, hwid string) (
 		return false, err
 	}
 	limit, err := effectiveHwidLimitForSubID(db, subID, policy.defaultLimit)
-	if err != nil || limit <= 0 {
-		return err == nil, err
+	return limit > 0, err
+}
+
+// SubConfigAccess is which of a subscription's configs a reader without a registered
+// device, such as the sub page or the Telegram bot, may be given. The zero value gives none.
+type SubConfigAccess int
+
+const (
+	SubConfigsNone SubConfigAccess = iota
+	SubConfigsHandImport
+	SubConfigsAll
+)
+
+// ConfigAccessWithoutDevice decides access for readers such as the Telegram bot: a device-limited
+// subscription gives none, or with subHwidManualImportOnPage the hand-imported ones; an error gives none.
+func (s *ClientService) ConfigAccessWithoutDevice(subID string) (SubConfigAccess, error) {
+	limited, err := s.HwidLimitActiveForSubID(subID)
+	if err != nil {
+		return SubConfigsNone, err
 	}
-	hwidHash := noIDHwidHash
-	if hwid = strings.TrimSpace(hwid); len(hwid) >= minHwidLength {
-		hwidHash = hashHwid(hwid)
-	} else if policy.noID != HwidNoIdShared {
-		return policy.noID == HwidNoIdAllow, nil
+	if !limited {
+		return SubConfigsAll, nil
 	}
-	var held int64
-	err = policy.liveHwids(db).Model(&model.ClientHwid{}).Where("sub_id = ? AND hwid_hash = ?", subID, hwidHash).Count(&held).Error
-	return held > 0, err
+	return manualImportAccess()
+}
+
+func manualImportAccess() (SubConfigAccess, error) {
+	manualImport, err := (&SettingService{}).GetSubHwidManualImportOnPage()
+	if err != nil {
+		return SubConfigsNone, err
+	}
+	if manualImport {
+		return SubConfigsHandImport, nil
+	}
+	return SubConfigsNone, nil
 }
 
 // HwidSlotStatusForSubID is SELECT-only: it must never write client_hwids or

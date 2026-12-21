@@ -36,6 +36,7 @@ export class AllSetting {
   subShowIdentityOnAllLinks = false;
   subInfoNodeEnable = false;
   subHwidRejectWithConfig = false;
+  subHwidManualImportOnPage = false;
   subHostSortMode: SubHostSortMode = 'inbound-first';
   subProbeOrder: SubProbeOrder = 'off';
   subProbeMinAgents = 0;
@@ -219,6 +220,8 @@ export class AllSetting {
   outboundDownThreshold = 3;
   nodeDownThreshold = 1;
   nodeSilenceMinutes = 30;
+  clientTrafficAlertMB = 5000;
+  clientTrafficAlertMinutes = 30;
   hasTgBotToken = false;
   hasTwoFactorToken = false;
   hasLdapPassword = false;

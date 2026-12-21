@@ -49,6 +49,8 @@ export const AllSettingSchema = z.object({
   backupKeep: z.number().int().min(1).max(1000),
   backupSchedule: z.string(),
   backupTelegram: z.boolean(),
+  clientTrafficAlertMB: z.number().int().min(0).max(104857600),
+  clientTrafficAlertMinutes: z.number().int().min(0).max(1440),
   connLogDestination: z.enum(['full', 'domain', 'none']),
   connLogEnable: z.boolean(),
   connLogMaxSizeMB: z.number().int().min(16).max(1048576),
@@ -174,6 +176,7 @@ export const AllSettingSchema = z.object({
   subHwidDefaultLimit: z.number().int().min(0).max(1000),
   subHwidExpireDays: z.number().int().min(0).max(3650),
   subHwidLimitNotice: z.string(),
+  subHwidManualImportOnPage: z.boolean(),
   subHwidNoIdNotice: z.string(),
   subHwidNoIdPolicy: z.string(),
   subHwidRejectWithConfig: z.boolean(),
@@ -293,6 +296,8 @@ export const AllSettingViewSchema = z.object({
   backupKeep: z.number().int().min(1).max(1000),
   backupSchedule: z.string(),
   backupTelegram: z.boolean(),
+  clientTrafficAlertMB: z.number().int().min(0).max(104857600),
+  clientTrafficAlertMinutes: z.number().int().min(0).max(1440),
   connLogDestination: z.enum(['full', 'domain', 'none']),
   connLogEnable: z.boolean(),
   connLogMaxSizeMB: z.number().int().min(16).max(1048576),
@@ -428,6 +433,7 @@ export const AllSettingViewSchema = z.object({
   subHwidDefaultLimit: z.number().int().min(0).max(1000),
   subHwidExpireDays: z.number().int().min(0).max(3650),
   subHwidLimitNotice: z.string(),
+  subHwidManualImportOnPage: z.boolean(),
   subHwidNoIdNotice: z.string(),
   subHwidNoIdPolicy: z.string(),
   subHwidRejectWithConfig: z.boolean(),
@@ -1376,6 +1382,7 @@ export const InboundOptionSchema = z.object({
   ssMethod: z.string(),
   tag: z.string(),
   tlsFlowCapable: z.boolean(),
+  tlsServerName: z.string().optional(),
   tuicServer: z.lazy(() => TuicServerSettingsSchema).nullable().optional(),
   wgClientAllowedIPs: z.string().optional(),
   wgDns: z.string().optional(),
@@ -1432,6 +1439,15 @@ export const InboundSummaryRowSchema = z.object({
 });
 export type InboundSummaryRow = z.infer<typeof InboundSummaryRowSchema>;
 
+export const InboundTagChangeCheckSchema = z.object({
+  loopbackRefs: z.number().int(),
+  reason: z.string(),
+  routingRefs: z.number().int(),
+  unchanged: z.boolean(),
+  valid: z.boolean(),
+});
+export type InboundTagChangeCheck = z.infer<typeof InboundTagChangeCheckSchema>;
+
 export const InboundTrafficSummarySchema = z.object({
   down: z.number().int(),
   enable: z.boolean(),
@@ -1463,6 +1479,48 @@ export const MLKEM768ResponseSchema = z.object({
   seed: z.string(),
 });
 export type MLKEM768Response = z.infer<typeof MLKEM768ResponseSchema>;
+
+export const MasterRoutingSchema = z.object({
+  hash: z.string(),
+  masterGuid: z.string(),
+  rules: z.string(),
+  updatedAt: z.number().int(),
+});
+export type MasterRouting = z.infer<typeof MasterRoutingSchema>;
+
+export const MasterRoutingAckSchema = z.object({
+  hash: z.string(),
+});
+export type MasterRoutingAck = z.infer<typeof MasterRoutingAckSchema>;
+
+export const MixedProxyAccountSchema = z.object({
+  number: z.number().int(),
+  pass: z.string(),
+  user: z.string(),
+});
+export type MixedProxyAccount = z.infer<typeof MixedProxyAccountSchema>;
+
+export const MixedProxyEndpointSchema = z.object({
+  address: z.string(),
+  links: z.array(z.lazy(() => MixedProxyLinkSchema)),
+});
+export type MixedProxyEndpoint = z.infer<typeof MixedProxyEndpointSchema>;
+
+export const MixedProxyLinkSchema = z.object({
+  account: z.number().int(),
+  http: z.string(),
+  plain: z.string(),
+  socks5: z.string(),
+  socks5h: z.string(),
+  telegram: z.string(),
+});
+export type MixedProxyLink = z.infer<typeof MixedProxyLinkSchema>;
+
+export const MixedProxyLinksSchema = z.object({
+  accounts: z.array(z.lazy(() => MixedProxyAccountSchema)),
+  endpoints: z.array(z.lazy(() => MixedProxyEndpointSchema)),
+});
+export type MixedProxyLinks = z.infer<typeof MixedProxyLinksSchema>;
 
 export const MsgSchema = z.object({
   msg: z.string(),
@@ -1530,7 +1588,10 @@ export const NodeSchema = z.object({
   pinnedCertSha256: z.string(),
   port: z.number().int().min(1).max(65535),
   remark: z.string(),
+  routingError: z.string(),
+  routingHash: z.string(),
   scheme: z.enum(['http', 'https']),
+  sharedRouting: z.boolean(),
   status: z.string(),
   telemetry: z.lazy(() => NodeTelemetrySchema).nullable().optional(),
   tlsVerifyMode: z.enum(['verify', 'skip', 'pin', 'mtls']),
@@ -1676,9 +1737,16 @@ export const NodeSnapshotAttachmentSchema = z.object({
 });
 export type NodeSnapshotAttachment = z.infer<typeof NodeSnapshotAttachmentSchema>;
 
+export const NodeSnapshotInboundRefSchema = z.object({
+  id: z.number().int(),
+  token: z.string(),
+});
+export type NodeSnapshotInboundRef = z.infer<typeof NodeSnapshotInboundRefSchema>;
+
 export const NodeSnapshotStructureSchema = z.object({
   attachments: z.array(z.lazy(() => NodeSnapshotAttachmentSchema)),
-  inbounds: z.array(z.lazy(() => InboundSchema).nullable()),
+  inboundRefs: z.array(z.lazy(() => NodeSnapshotInboundRefSchema)).optional(),
+  inbounds: z.array(z.lazy(() => InboundSchema)).nullable(),
 });
 export type NodeSnapshotStructure = z.infer<typeof NodeSnapshotStructureSchema>;
 
@@ -1753,7 +1821,10 @@ export const NodeViewSchema = z.object({
   pinnedCertSha256: z.string(),
   port: z.number().int(),
   remark: z.string(),
+  routingError: z.string(),
+  routingHash: z.string(),
   scheme: z.string(),
+  sharedRouting: z.boolean(),
   status: z.string(),
   telemetry: z.lazy(() => NodeTelemetrySchema).nullable().optional(),
   tlsVerifyMode: z.string(),
@@ -1774,6 +1845,23 @@ export const NodeViewSchema = z.object({
   xrayVersion: z.string(),
 });
 export type NodeView = z.infer<typeof NodeViewSchema>;
+
+export const OpenVPNFindingSchema = z.object({
+  capability: z.string(),
+  code: z.string().optional(),
+  directive: z.string().optional(),
+  line: z.number().int(),
+});
+export type OpenVPNFinding = z.infer<typeof OpenVPNFindingSchema>;
+
+export const OpenVPNPreflightReportSchema = z.object({
+  entries: z.array(z.lazy(() => OpenVPNFindingSchema)),
+  inspected: z.boolean(),
+  terminal: z.lazy(() => OpenVPNFindingSchema).nullable().optional(),
+  truncated: z.boolean(),
+  validated: z.boolean(),
+});
+export type OpenVPNPreflightReport = z.infer<typeof OpenVPNPreflightReportSchema>;
 
 export const OutboundTrafficsSchema = z.object({
   down: z.number().int(),
@@ -2059,6 +2147,13 @@ export const SettingSchema = z.object({
   value: z.string(),
 });
 export type Setting = z.infer<typeof SettingSchema>;
+
+export const SharedRoutingSchema = z.object({
+  hash: z.string(),
+  nodeIds: z.array(z.number().int()),
+  rules: z.unknown(),
+});
+export type SharedRouting = z.infer<typeof SharedRoutingSchema>;
 
 export const StatusSchema = z.object({
   amneziawg: z.unknown(),

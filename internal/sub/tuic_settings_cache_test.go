@@ -60,7 +60,7 @@ func TestTuicRawSubscriptionSurvivesSettingsCache(t *testing.T) {
 				ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
 				ctx.Request = httptest.NewRequest(http.MethodGet, "http://sub.example.test/sub/tuic-sub", nil)
 				ctx.Params = gin.Params{{Key: "subid", Value: "tuic-sub"}}
-				page, ok := controller.buildSubPageData(ctx)
+				page, ok := controller.buildSubPageData(ctx, true)
 				if !ok || len(page.Result) != 2 || !strings.HasPrefix(page.Result[0], "tuic://") {
 					t.Fatalf("browser page lost TUIC: %+v", page.Result)
 				}
