@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"sync"
@@ -86,6 +87,49 @@ func disableClientInInbound(t *testing.T, inbound *model.Inbound, email string) 
 	}
 	if err := db.Model(&model.ClientRecord{}).Where("email = ?", email).Update("enable", false).Error; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestUnitRestartCoversPendingSessionDrop(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("systemd units are Linux only")
+	}
+	setupConflictDB(t)
+	resetXrayAdmissionGlobals(t)
+	dir := t.TempDir()
+	t.Setenv("XUI_XRAY_UNIT", "still-xray-test")
+	t.Setenv("XUI_XRAY_UNIT_FOLDER", dir)
+	t.Setenv("XUI_BIN_FOLDER", dir)
+	t.Setenv("PATH", dir)
+	const systemctl = `#!/bin/sh
+case "$1" in
+  show) echo ActiveState=active; echo MainPID=12345 ;;
+  restart|reset-failed) exit 0 ;;
+  *) exit 1 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "systemctl"), []byte(systemctl), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(xray.GetBinaryPath(), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &xray.Config{}
+	previous := xray.NewProcess(cfg)
+	t.Cleanup(SetXrayProcessForTest(previous))
+	target := markSessionDropPending()
+	svc := &XrayService{}
+	lock.Lock()
+	err := svc.restartXrayFromLocked(true, XrayOriginManual, "", false, target, cfg)
+	lock.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !svc.IsXrayRunning() || currentXrayProcess() == previous {
+		t.Fatal("unit did not replace the previous core")
+	}
+	if sessionDropStillUncovered(target) || pendingXraySessionDrop.Load() {
+		t.Fatal("depletion tick would restart the replacement unit to drop sessions of the old core")
 	}
 }
 

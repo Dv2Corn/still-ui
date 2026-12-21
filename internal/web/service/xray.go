@@ -2561,6 +2561,7 @@ func (s *XrayService) restartXrayFromLockedWithStopSeq(isForce bool, origin, tri
 		if err := s.restartXrayUnit(process, xrayConfig, isForce); err != nil {
 			return err
 		}
+		markSessionDropCovered(preDropGen)
 		return publishTuicRelayReadiness(xrayConfig)
 	}
 	process = xray.NewProcess(xrayConfig)
