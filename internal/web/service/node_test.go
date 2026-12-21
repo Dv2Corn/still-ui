@@ -1,7 +1,9 @@
 package service
 
 import (
-	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
 )
 
@@ -259,11 +262,12 @@ func TestFilterNodeSnapshotKeepsAdoptedAlias(t *testing.T) {
 	}
 }
 
-// The probe builds a transport per call; what it parks would stay open for as long
-// as the node, an untrusted peer, keeps the connection.
 func TestFetchCertFingerprintLeavesNoIdleConnection(t *testing.T) {
 	var open atomic.Int32
-	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	var requested atomic.Bool
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		requested.Store(true)
+	}))
 	server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
 		switch state {
 		case http.StateNew:
@@ -276,9 +280,19 @@ func TestFetchCertFingerprintLeavesNoIdleConnection(t *testing.T) {
 	t.Cleanup(server.Close)
 	u, _ := url.Parse(server.URL)
 	port, _ := strconv.Atoi(u.Port())
-	node := &model.Node{Scheme: "https", Address: u.Hostname(), Port: port, AllowPrivateAddress: true}
-	if _, err := (&NodeService{}).FetchCertFingerprint(context.Background(), node); err != nil {
-		t.Fatalf("FetchCertFingerprint: %v", err)
+	node := &model.Node{Scheme: "https", Address: u.Hostname(), Port: port}
+	svc := &NodeService{}
+	if _, err := svc.FetchCertFingerprint(t.Context(), node); !errors.Is(err, netsafe.ErrPrivateAddressBlocked) {
+		t.Fatalf("private node without opt-in: %v", err)
+	}
+	node.AllowPrivateAddress = true
+	got, err := svc.FetchCertFingerprint(t.Context(), node)
+	sum := sha256.Sum256(server.Certificate().Raw)
+	if want := base64.StdEncoding.EncodeToString(sum[:]); err != nil || got != want {
+		t.Fatalf("self-signed certificate fingerprint = %q, %v, want %q", got, err, want)
+	}
+	if requested.Load() {
+		t.Fatal("fingerprint probe sent an HTTP request")
 	}
 	deadline := time.Now().Add(2 * time.Second)
 	for open.Load() != 0 && time.Now().Before(deadline) {

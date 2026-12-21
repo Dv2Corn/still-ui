@@ -97,6 +97,19 @@ func TestStructuralFingerprintDetectsCertificateRenewalAtSamePath(t *testing.T) 
 	}
 }
 
+func TestFingerprintKeepsPanelRelativeTLSPath(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	t.Setenv("XRAY_LOCATION_CERT", t.TempDir())
+	const name = "certificate.pem"
+	if err := os.WriteFile(name, []byte("panel certificate"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if fingerprintMaterial(name) != fingerprintMaterial(filepath.Join(dir, name)) {
+		t.Fatal("relative TUIC certificate was not read from the panel's working directory")
+	}
+}
+
 func TestFingerprints(t *testing.T) {
 	inst1 := Instance{
 		Id:                1,

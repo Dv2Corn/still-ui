@@ -187,20 +187,52 @@ func checkCertFileKeys(v any, check func(string) error) error {
 	return nil
 }
 
+var errInvalidTLSFile = errors.New("expected a nonempty, bounded regular file")
+
+// resolveTLSFile follows the configured renewal link (often live/ to archive/)
+// once per read, then confines the lookup and open to the target's directory.
+// The caller owns the returned root.
+func resolveTLSFile(path string) (*os.Root, string, error) {
+	if path == "" {
+		return nil, "", fs.ErrNotExist
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return nil, "", err
+	}
+	dir, name := filepath.Split(resolved)
+	if name == "." || !filepath.IsLocal(name) {
+		return nil, "", errInvalidTLSFile
+	}
+	if dir == "" {
+		dir = "."
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, "", err
+	}
+	info, err := root.Lstat(name)
+	if err != nil || !boundedCertFile(info) {
+		root.Close()
+		if err != nil {
+			return nil, "", err
+		}
+		return nil, "", errInvalidTLSFile
+	}
+	return root, name, nil
+}
+
 // CheckCertFile refuses a path that exists but is a device, FIFO or oversized file; a
 // missing one is left to the reader, whose open fails at once.
 func CheckCertFile(path string) error {
-	if path == "" {
+	root, _, err := resolveTLSFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	info, err := os.Stat(path)
 	if err != nil {
-		return nil
-	}
-	if !boundedCertFile(info) {
 		return common.NewErrorf("certificate file %q must be a regular file of at most %d bytes", path, maxCertFileBytes)
 	}
-	return nil
+	return root.Close()
 }
 
 // ReadInboundTLSFile resolves a TLS credential as Xray does, with bounded reads
@@ -213,17 +245,24 @@ func ReadInboundTLSFile(path string) ([]byte, error) {
 	return readInboundTLSFile(path)
 }
 
+// ReadPanelTLSFile reads a credential relative to the panel's working directory
+// when the configured path is relative, as required by native listeners.
+func ReadPanelTLSFile(path string) ([]byte, error) {
+	return readInboundTLSFile(path)
+}
+
 func readInboundTLSFile(path string) ([]byte, error) {
-	info, err := os.Stat(path)
+	root, name, err := resolveTLSFile(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, errors.New("file is missing on this host")
+	case errors.Is(err, errInvalidTLSFile):
+		return nil, errInvalidTLSFile
 	case err != nil:
 		return nil, errors.New("file is unreadable on this host")
-	case !boundedCertFile(info):
-		return nil, errors.New("expected a nonempty, bounded regular file")
 	}
-	file, err := openInboundTLSFile(path)
+	defer root.Close()
+	file, err := openInboundTLSFile(root, name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, errors.New("file is missing on this host")
 	}
@@ -232,16 +271,16 @@ func readInboundTLSFile(path string) ([]byte, error) {
 	}
 	defer file.Close()
 	// Check the opened file as well, since a renewal may have replaced the name.
-	info, err = file.Stat()
+	info, err := file.Stat()
 	if err != nil || !boundedCertFile(info) {
-		return nil, errors.New("expected a nonempty, bounded regular file")
+		return nil, errInvalidTLSFile
 	}
 	pem, err := io.ReadAll(io.LimitReader(file, maxCertFileBytes+1))
 	if err != nil {
 		return nil, errors.New("file is unreadable on this host")
 	}
 	if len(pem) == 0 || len(pem) > maxCertFileBytes {
-		return nil, errors.New("expected a nonempty, bounded regular file")
+		return nil, errInvalidTLSFile
 	}
 	return pem, nil
 }

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -74,8 +73,8 @@ func (inst Instance) StructuralFingerprint() string {
 
 func fingerprintMaterial(value string) string {
 	material := []byte(value)
-	if value != "" && !strings.Contains(value, "-----BEGIN ") && xray.CheckCertFile(value) == nil {
-		if file, err := os.ReadFile(value); err == nil {
+	if value != "" && !strings.Contains(value, "-----BEGIN ") {
+		if file, err := xray.ReadPanelTLSFile(value); err == nil {
 			material = file
 		}
 	}

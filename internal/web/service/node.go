@@ -63,9 +63,8 @@ type HeartbeatPatch struct {
 
 type NodeService struct{}
 
-// FetchCertFingerprint connects to the node over HTTPS without verifying the
-// certificate and returns the leaf certificate's SHA-256 as base64, so the UI
-// can offer a "fetch and pin current certificate" action.
+// FetchCertFingerprint shows the requested host's leaf fingerprint for manual pinning.
+// No HTTP request or node credentials are sent, even when the certificate is trusted.
 func (s *NodeService) FetchCertFingerprint(ctx context.Context, n *model.Node) (string, error) {
 	addr, err := netsafe.NormalizeHost(n.Address)
 	if err != nil {
@@ -81,35 +80,27 @@ func (s *NodeService) FetchCertFingerprint(ctx context.Context, n *model.Node) (
 	if n.Port <= 0 || n.Port > 65535 {
 		return "", common.NewError("node port must be 1-65535")
 	}
-	probeURL := &url.URL{
-		Scheme: scheme,
-		Host:   net.JoinHostPort(addr, strconv.Itoa(n.Port)),
-		Path:   normalizeBasePath(n.BasePath) + "panel/api/server/status",
-	}
-	req, err := http.NewRequestWithContext(
-		netsafe.ContextWithAllowPrivate(ctx, n.AllowPrivateAddress),
-		http.MethodGet, probeURL.String(), nil)
+	ctx = netsafe.ContextWithAllowPrivate(ctx, n.AllowPrivateAddress)
+	conn, err := netsafe.SSRFGuardedDialContext(ctx, "tcp", net.JoinHostPort(addr, strconv.Itoa(n.Port)))
 	if err != nil {
 		return "", err
 	}
-	client := &http.Client{
-		Transport: &http.Transport{
-			DialContext:     netsafe.SSRFGuardedDialContext,
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // lgtm[go/disabled-certificate-check]
-		},
-		// The pin must be the certificate of the host asked, not of wherever it redirects.
-		CheckRedirect: runtime.NoCrossHostRedirect,
-	}
-	defer client.CloseIdleConnections()
-	resp, err := client.Do(req)
+	client := tls.Client(conn, &tls.Config{ServerName: addr})
+	defer client.Close()
+	err = client.HandshakeContext(ctx)
+	certs := client.ConnectionState().PeerCertificates
 	if err != nil {
-		return "", err
+		// A self-signed node can still present its certificate for the admin to compare.
+		verifyErr, ok := errors.AsType[*tls.CertificateVerificationError](err)
+		if !ok {
+			return "", err
+		}
+		certs = verifyErr.UnverifiedCertificates
 	}
-	defer resp.Body.Close()
-	if resp.TLS == nil || len(resp.TLS.PeerCertificates) == 0 {
+	if len(certs) == 0 {
 		return "", common.NewError("node did not present a TLS certificate")
 	}
-	sum := sha256.Sum256(resp.TLS.PeerCertificates[0].Raw)
+	sum := sha256.Sum256(certs[0].Raw)
 	return base64.StdEncoding.EncodeToString(sum[:]), nil
 }
 
