@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"os"
 	"os/exec"
@@ -515,8 +516,22 @@ func binaryReplacedSince(st unitState) bool {
 	if err != nil {
 		return false
 	}
-	sinceStart := time.Duration(uptime*float64(time.Second)) - time.Duration(st.StartMono)*time.Microsecond
-	return fileChangedAt(info).After(time.Now().Add(-sinceStart).Add(time.Second))
+	sinceStart, ok := unitAge(uptime, st.StartMono)
+	return ok && fileChangedAt(info).After(time.Now().Add(-sinceStart).Add(time.Second))
+}
+
+// systemd reports microseconds, /proc/uptime reports seconds. Neither input
+// may overflow a duration or place the unit start after the uptime sample.
+func unitAge(uptime float64, startMicros uint64) (time.Duration, bool) {
+	ns := uptime * float64(time.Second)
+	if math.IsNaN(ns) || ns < 0 || ns >= float64(math.MaxInt64) || startMicros == 0 || startMicros > math.MaxInt64/uint64(time.Microsecond) {
+		return 0, false
+	}
+	age := time.Duration(ns) - time.Duration(startMicros)*time.Microsecond
+	if age < 0 {
+		return 0, false
+	}
+	return age, true
 }
 
 // CoreRestartNeeded names the core binary installed while the unit's core kept running the
