@@ -173,7 +173,11 @@ function saveSidebarPinned(pinned: boolean) {
   } catch {}
 }
 
-export default function AppSidebar() {
+export interface AppSidebarProps {
+  confirmLeave?: (action: () => void | Promise<void>) => void;
+}
+
+export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
   const { t } = useTranslation();
   const { mode, isDark, isUltra, cycleTheme: advanceTheme } = useTheme();
   const { open: openCommandPalette } = useCommandPalette();
@@ -186,6 +190,29 @@ export default function AppSidebar() {
   const [hovered, setHovered] = useState(() => hoveredAcrossRemounts);
   const [pinned, setPinned] = useState(readSidebarPinned);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerTriggerRef = useRef<HTMLButtonElement>(null);
+  const drawerCloseRef = useRef<HTMLButtonElement>(null);
+  const restoreDrawerFocus = useRef(false);
+
+  const dismissDrawer = () => {
+    restoreDrawerFocus.current = true;
+    setDrawerOpen(false);
+  };
+
+  const afterDrawerChange = (open: boolean) => {
+    if (open) {
+      // Focus can still be on the trigger when the animation ends. Respect
+      // any control the user has already moved to inside the drawer.
+      const active = document.activeElement;
+      if (active === drawerTriggerRef.current || active?.contains(drawerCloseRef.current)) {
+        drawerCloseRef.current?.focus({ preventScroll: true });
+      }
+    } else if (restoreDrawerFocus.current) {
+      restoreDrawerFocus.current = false;
+      drawerTriggerRef.current?.focus({ preventScroll: true });
+    }
+  };
+
   const railCollapsed = !hovered && !pinned;
   const railStyle = useMemo(
     () => ({ '--sider-rail': `${pinned ? SIDER_WIDTH : RAIL_WIDTH}px` }) as CSSProperties,
@@ -334,8 +361,12 @@ export default function AppSidebar() {
 
   const openSubmenu = settingsActive ? '/settings' : xrayActive ? '/xray' : null;
   const [openKeys, setOpenKeys] = useState<string[]>(() => (openSubmenu ? [openSubmenu] : []));
-  if (openSubmenu && !openKeys.includes(openSubmenu)) {
-    setOpenKeys([...openKeys, openSubmenu]);
+  const [prevOpenSubmenu, setPrevOpenSubmenu] = useState(openSubmenu);
+  if (openSubmenu !== prevOpenSubmenu) {
+    setPrevOpenSubmenu(openSubmenu);
+    if (openSubmenu && !openKeys.includes(openSubmenu)) {
+      setOpenKeys([...openKeys, openSubmenu]);
+    }
   }
 
   const toMenuItems = useCallback(
@@ -364,16 +395,23 @@ export default function AppSidebar() {
   );
 
   const openLink = useCallback(
-    async (key: string) => {
+    (key: string) => {
       if (key === LOGOUT_KEY) {
-        endPanelSession();
-        await HttpUtil.post('/logout');
-        window.location.href = window.X_UI_BASE_PATH || '/';
+        const logout = async () => {
+          endPanelSession();
+          await HttpUtil.post('/logout');
+          window.location.href = window.X_UI_BASE_PATH || '/';
+        };
+        if (confirmLeave) {
+          confirmLeave(logout);
+        } else {
+          void logout();
+        }
         return;
       }
       navigate(key);
     },
-    [navigate],
+    [confirmLeave, navigate],
   );
 
   const onMenuClick = useCallback<NonNullable<MenuProps['onClick']>>(
@@ -465,7 +503,9 @@ export default function AppSidebar() {
           mode="inline"
           selectedKeys={[selectedKey]}
           openKeys={railCollapsed ? undefined : openKeys}
-          onOpenChange={(keys) => setOpenKeys(keys as string[])}
+          onOpenChange={(keys) => {
+            if (!railCollapsed) setOpenKeys(keys as string[]);
+          }}
           className="sider-nav"
           items={toMenuItems(navItems)}
           onClick={onMenuClick}
@@ -487,6 +527,9 @@ export default function AppSidebar() {
         placement="left"
         closable={false}
         open={drawerOpen}
+        aria-label={t('commandPalette.navigation')}
+        focusable={{ focusTriggerAfterClose: false }}
+        afterOpenChange={afterDrawerChange}
         rootClassName={currentTheme}
         size="min(82vw, 320px)"
         styles={{
@@ -494,7 +537,7 @@ export default function AppSidebar() {
           body: { padding: 0, display: 'flex', flexDirection: 'column', height: '100%' },
           header: { display: 'none' },
         }}
-        onClose={() => setDrawerOpen(false)}
+        onClose={dismissDrawer}
       >
         <div className="drawer-header">
           <div className="brand-block">
@@ -512,10 +555,11 @@ export default function AppSidebar() {
               ariaLabel={themeLabel}
             />
             <button
+              ref={drawerCloseRef}
               className="drawer-close"
               type="button"
               aria-label={t('close')}
-              onClick={() => setDrawerOpen(false)}
+              onClick={dismissDrawer}
             >
               <CloseOutlined aria-hidden />
             </button>
@@ -571,10 +615,15 @@ export default function AppSidebar() {
 
       <header className="mobile-topbar">
         <button
+          ref={drawerTriggerRef}
           className="drawer-handle"
           type="button"
           aria-label={t('menu.openMenu')}
-          onClick={() => setDrawerOpen(true)}
+          aria-haspopup="dialog"
+          onClick={() => {
+            restoreDrawerFocus.current = false;
+            setDrawerOpen(true);
+          }}
         >
           <MenuOutlined aria-hidden />
         </button>

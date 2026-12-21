@@ -24,9 +24,16 @@ import (
 func allowLoopbackProvider(t *testing.T) {
 	t.Helper()
 	previous := subscriptionHTTPClient
-	transport := previous.Transport.(*http.Transport).Clone()
-	transport.DialContext = (&net.Dialer{}).DialContext
-	subscriptionHTTPClient = &http.Client{Timeout: previous.Timeout, Transport: transport}
+	base := previous.Transport.(*ssrfAwareProxyTransport)
+	direct := base.direct.Clone()
+	direct.DialContext = (&net.Dialer{}).DialContext
+	subscriptionHTTPClient = &http.Client{
+		Timeout: previous.Timeout,
+		Transport: &ssrfAwareProxyTransport{
+			direct:  direct,
+			proxied: base.proxied.Clone(),
+		},
+	}
 	t.Cleanup(func() { subscriptionHTTPClient = previous })
 }
 
@@ -465,24 +472,29 @@ func TestDoFetchSubscriptionLinksUsesTheHostProxy(t *testing.T) {
 	}
 }
 
-// The proxied client has no SSRF guard, so a provider redirecting to a host the proxy skips
-// (loopback, NO_PROXY) must be refused rather than dialled directly from the panel.
-func TestProxiedFetchRefusesARedirectThatLeavesTheProxy(t *testing.T) {
+// A proxied fetch cannot switch to a direct connection through a redirect.
+func TestDoFetchSubscriptionLinksGuardsUnproxiedRedirectFromProxiedHost(t *testing.T) {
 	var internalHits atomic.Int32
-	internal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	internalTarget := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		internalHits.Add(1)
-		_, _ = w.Write([]byte("vless://uuid@example.com:443#internal"))
+		_, _ = w.Write([]byte("vless://uuid@example.com:443#leaked"))
 	}))
-	defer internal.Close()
+	defer internalTarget.Close()
+
+	var proxyHits atomic.Int32
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, internal.URL+"/secret", http.StatusFound)
+		proxyHits.Add(1)
+		http.Redirect(w, r, internalTarget.URL+"/secret", http.StatusFound)
 	}))
 	defer proxy.Close()
-	proxyURL, _ := url.Parse(proxy.URL)
+	proxyURL, err := url.Parse(proxy.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	previous := subscriptionProxy
-	// As http.ProxyFromEnvironment does, the proxy covers the provider but not loopback.
 	subscriptionProxy = func(r *http.Request) (*url.URL, error) {
-		if r.URL.Hostname() == "provider.example" {
+		if strings.EqualFold(r.URL.Hostname(), "provider.example") {
 			return proxyURL, nil
 		}
 		return nil, nil
@@ -491,10 +503,27 @@ func TestProxiedFetchRefusesARedirectThatLeavesTheProxy(t *testing.T) {
 
 	links, err := doFetchSubscriptionLinks("http://provider.example/sub")
 	if !errors.Is(err, errRedirectBypassesProxy) || links != nil {
-		t.Fatalf("fetch = %v, %v; want %v", links, err, errRedirectBypassesProxy)
+		t.Fatalf("doFetchSubscriptionLinks = (%v, %v), want a refused proxy bypass", links, err)
 	}
-	if got := internalHits.Load(); got != 0 {
-		t.Fatalf("loopback service got %d requests through the provider's redirect, want 0", got)
+	if proxyHits.Load() != 1 {
+		t.Fatalf("proxy hits = %d, want 1", proxyHits.Load())
+	}
+	if internalHits.Load() != 0 {
+		t.Fatalf("internal loopback target received %d request(s), want 0", internalHits.Load())
+	}
+}
+
+func TestDoFetchSubscriptionLinksFailsClosedOnProxyError(t *testing.T) {
+	proxyErr := errors.New("invalid proxy configuration")
+	previous := subscriptionProxy
+	subscriptionProxy = func(*http.Request) (*url.URL, error) {
+		return nil, proxyErr
+	}
+	t.Cleanup(func() { subscriptionProxy = previous })
+
+	links, err := doFetchSubscriptionLinks("http://provider.example/sub")
+	if !errors.Is(err, proxyErr) {
+		t.Fatalf("doFetchSubscriptionLinks = (%v, %v), want %v", links, err, proxyErr)
 	}
 }
 

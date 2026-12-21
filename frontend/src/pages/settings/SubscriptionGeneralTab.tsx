@@ -121,6 +121,17 @@ export default function SubscriptionGeneralTab({
               </SettingListItem>
               <SettingListItem
                 paddings="small"
+                title={t('pages.settings.subHwidManualImportOnPage')}
+                description={t('pages.settings.subHwidManualImportOnPageDesc')}
+              >
+                <Switch
+                  aria-label={t('pages.settings.subHwidManualImportOnPage')}
+                  checked={allSetting.subHwidManualImportOnPage}
+                  onChange={(v) => updateSetting({ subHwidManualImportOnPage: v })}
+                />
+              </SettingListItem>
+              <SettingListItem
+                paddings="small"
                 title={t('pages.settings.subHostSortMode')}
                 description={t('pages.settings.subHostSortModeDesc')}
               >

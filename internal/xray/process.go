@@ -153,8 +153,10 @@ type process struct {
 	version string
 	// stillBuild is true when the binary's `-version` line names the still-ui
 	// build (StillBuildName); the panel warns before replacing it.
-	stillBuild bool
-	apiPort    int
+	stillBuild          bool
+	execIdentity        string
+	execIdentityChecked bool
+	apiPort             int
 
 	// onlineClients is the set of emails active on THIS panel's own xray
 	// within the online grace window. It is derived from local Xray and sidecar
@@ -242,6 +244,7 @@ type process struct {
 
 	// unit is set when the core runs as its own systemd unit instead of as this child.
 	unit                  *unitControl
+	adoptedUnit           bool // immutable: this core was already running when we attached
 	adoptedRelayPasswords map[string]string
 	// installedVersion is set when the unit's core still runs another binary than the one installed.
 	installedVersion    string
@@ -479,6 +482,42 @@ func (p *process) IsStillBuild() bool {
 	return p.stillBuild
 }
 
+// ExecutableIdentity returns the SHA-256 digest of the exact running child executable.
+func (p *Process) ExecutableIdentity() string {
+	if p == nil {
+		return ""
+	}
+	p.mu.RLock()
+	cmd, done, pid := p.cmd, p.done, p.pid
+	checked, cached := p.execIdentityChecked, p.execIdentity
+	p.mu.RUnlock()
+	if cmd == nil || done == nil || pid <= 0 {
+		return ""
+	}
+	select {
+	case <-done:
+		return ""
+	default:
+	}
+	if checked {
+		return cached
+	}
+	identity := readRunningExecutableIdentity(pid)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.cmd != cmd || p.done != done || p.pid != pid {
+		return ""
+	}
+	select {
+	case <-done:
+		return ""
+	default:
+	}
+	p.execIdentity = identity
+	p.execIdentityChecked = true
+	return identity
+}
+
 // GetAPIPort returns the API port used by the Xray process.
 func (p *Process) GetAPIPort() int {
 	p.mu.RLock()
@@ -678,16 +717,20 @@ func (p *Process) editInbounds(edit func([]InboundConfig) []InboundConfig) {
 // keeping it in step after a hot apply (Start only writes it on a cold start).
 func (p *Process) PersistConfig() error {
 	p.mu.RLock()
-	data, err := json.MarshalIndent(p.config, "", "  ")
-	path := p.configPath
+	cfg, path, version, stillBuild := p.config, p.configPath, p.version, p.stillBuild
+	unit := path == "" && p.unit != nil
+	// A child receives bridge credentials on stdin. The independent service
+	// starts from this protected file, including after a crash. Redacting it
+	// here would silently replace its OpenVPN outbounds with blackholes.
+	if !unit {
+		cfg = cfg.Redacted()
+	}
+	data, err := json.MarshalIndent(cfg, "", "  ")
 	p.mu.RUnlock()
 	if err != nil {
 		return common.NewErrorf("Failed to generate XRAY configuration files: %v", err)
 	}
-	if path == "" && p.unit != nil {
-		p.mu.RLock()
-		cfg, version, stillBuild := p.config, p.version, p.stillBuild
-		p.mu.RUnlock()
+	if unit {
 		return writeUnitConfig(cfg, data, version, stillBuild)
 	}
 	if path == "" {
@@ -1242,6 +1285,20 @@ func checkConfig(binaryPath string, cfg *Config, diagnostics bool) error {
 	if err != nil {
 		return err
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), xrayCheckTimeout)
+	defer cancel()
+	if cfg.OpenVPN != nil {
+		cmd := exec.CommandContext(ctx, binaryPath, "run", "-test", "-c", "stdin:")
+		cmd.Stdin = bytes.NewReader(data)
+		if !diagnostics {
+			return cmd.Run()
+		}
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("%w: %s", err, bytes.TrimSpace(cfg.OpenVPN.SanitizeOutput(out)))
+		}
+		return nil
+	}
 	// CreateTemp creates the file as 0600; the config holds client credentials.
 	file, err := os.CreateTemp(filepath.Dir(binaryPath), ".config-check-*.json")
 	if err != nil {
@@ -1255,8 +1312,6 @@ func checkConfig(binaryPath string, cfg *Config, diagnostics bool) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), xrayCheckTimeout)
-	defer cancel()
 	cmd := exec.CommandContext(ctx, binaryPath, "run", "-test", "-c", file.Name())
 	if !diagnostics {
 		return cmd.Run()
@@ -1315,6 +1370,8 @@ func (p *process) StartFenced(fence func(launch func() error) error) (err error)
 		return errors.New("xray is already running")
 	}
 	p.mu.Lock()
+	p.execIdentity = ""
+	p.execIdentityChecked = false
 	p.liveAuthorization = nil
 	p.authorizationGrants = 0
 	p.authorizationLimit = 0
@@ -1351,10 +1408,25 @@ func (p *process) StartFenced(fence func(launch func() error) error) (err error)
 		configPath = p.configPath
 	}
 	launch := func() error {
-		if err := writeFileAtomic(configPath, data, 0o600); err != nil {
-			return common.NewErrorf("Failed to write configuration file: %v", err)
+		argument := configPath
+		snapshot := data
+		if p.config.OpenVPN != nil {
+			var err error
+			snapshot, err = json.MarshalIndent(p.config.Redacted(), "", "  ")
+			if err != nil {
+				return err
+			}
+			argument = "stdin:"
 		}
-		cmd := exec.CommandContext(context.Background(), GetBinaryPath(), "-c", configPath)
+		if p.config.OpenVPN == nil || p.managed {
+			if err := writeFileAtomic(configPath, snapshot, 0o600); err != nil {
+				return common.NewErrorf("Failed to write configuration file: %v", err)
+			}
+		}
+		cmd := exec.CommandContext(context.Background(), GetBinaryPath(), "-c", argument)
+		if argument == "stdin:" {
+			cmd.Stdin = bytes.NewReader(data)
+		}
 		cmd.Stdout = p.logWriter
 		cmd.Stderr = p.logWriter
 		return p.startCommand(cmd)
@@ -1433,6 +1505,8 @@ func (p *process) startCommand(cmd *exec.Cmd) error {
 	p.cmd = cmd
 	p.done = done
 	p.pid = cmd.Process.Pid
+	p.execIdentity = ""
+	p.execIdentityChecked = false
 	p.processState = nil
 	p.exitErr = nil
 	p.intentionalStop.Store(false)

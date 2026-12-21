@@ -125,7 +125,7 @@ func startFakeCore(t *testing.T) *xray.Process {
 		_ = p.Stop()
 		restore()
 		// restore() keeps the hold-back reason that a refused restart sets.
-		xrayState.holdBack("")
+		xrayState.setMismatchCause("")
 	})
 	return p
 }
@@ -189,6 +189,7 @@ func TestUpdateXray(t *testing.T) {
 			if err := os.WriteFile(binary, []byte(installed), 0o755); err != nil {
 				t.Fatal(err)
 			}
+			useFreeXrayAPIPort(t)
 			running := startFakeCore(t)
 			if tc.conflict {
 				for _, tag := range []string{"first", "second"} {

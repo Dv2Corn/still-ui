@@ -24,12 +24,7 @@ func buildClientUAPIConfig(inst amneziawg.OutboundInstance, opts DeviceOptions) 
 		fmt.Fprintf(&b, "listen_port=%d\n", inst.ListenPort)
 	}
 	b.WriteString("replace_peers=true\n")
-
-	// Rows saved before these bounds existed would allocate without limit per handshake.
-	if err := amneziawg.ValidateHandshakePreamble(inst.Obfuscation); err != nil {
-		return "", err
-	}
-	if err := writeDeviceObfuscationLines(&b, inst.Obfuscation, opts); err != nil {
+	if err := writeObfuscationLines(&b, inst.Obfuscation, opts); err != nil {
 		return "", err
 	}
 

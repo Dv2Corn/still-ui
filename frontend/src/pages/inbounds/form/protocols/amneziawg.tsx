@@ -1,11 +1,28 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFormContext, useWatch } from 'react-hook-form';
-import { Alert, Button, Form, Input, InputNumber, Space, Switch, Typography } from 'antd';
+import {
+  Alert,
+  Button,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Segmented,
+  Space,
+  Switch,
+  Typography,
+} from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 
 import { FormField } from '@/components/form/rhf';
 import { useAmneziawgKernelReadiness } from '@/api/queries/useAmneziawgKernelReadiness';
+import {
+  AWG_CLIENT_VERSIONS,
+  type AwgClientVersion,
+  awgClientVersion,
+  generateAwgObfuscation,
+} from '@/lib/xray/amneziawg-obfuscation';
 import type { AwgSignaturePacketResponse } from '@/generated/types';
 import { HttpUtil } from '@/utils';
 
@@ -15,16 +32,18 @@ const MOBILE_MTU = 1280;
 interface AmneziawgFieldsProps {
   awgPubKey: string;
   regenInboundAwg: () => void;
-  regenInboundAwgObfuscation: () => void;
+  /** The inbound is already saved, so its clients hold configs with the current parameters. */
+  editing: boolean;
 }
 
 export default function AmneziawgFields({
   awgPubKey,
   regenInboundAwg,
-  regenInboundAwgObfuscation,
+  editing,
 }: AmneziawgFieldsProps) {
   const { t } = useTranslation();
   const uid = useId();
+  const [modal, modalContextHolder] = Modal.useModal();
   const kernelModeOn = useWatch({ name: 'settings.server.kernelMode' });
   const nodeId = useWatch({ name: 'nodeId' }) as number | null | undefined;
   const remoteTarget = typeof nodeId === 'number';
@@ -47,6 +66,26 @@ export default function AmneziawgFields({
       setPresetLoading(null);
     }
   };
+  const clientVersion = awgClientVersion(useWatch({ name: 'settings.server' }));
+  const regenerateObfuscation = (version: AwgClientVersion) => {
+    const apply = () => {
+      for (const [field, value] of Object.entries(generateAwgObfuscation(version))) {
+        setValue(`settings.server.${field}`, value, { shouldDirty: true });
+      }
+    };
+    if (!editing) {
+      apply();
+      return;
+    }
+    modal.confirm({
+      title: t('pages.xray.amneziawg.regenerateConfirmTitle'),
+      content: t('pages.xray.amneziawg.regenerateConfirmContent'),
+      okText: t('regenerate'),
+      okType: 'danger',
+      cancelText: t('cancel'),
+      onOk: apply,
+    });
+  };
   const { data: readiness } = useAmneziawgKernelReadiness(!remoteTarget);
   const hostReady = remoteTarget || readiness?.ready !== false;
   // The master can probe only its local host; a remote node checks on apply.
@@ -57,6 +96,7 @@ export default function AmneziawgFields({
   const toggleDisabled = !hostReady && !savedKernelMode;
   return (
     <>
+      {modalContextHolder}
       <Form.Item htmlFor={`${uid}-privateKey`} label={t('pages.xray.amneziawg.privateKey')}>
         <Space.Compact block>
           <FormField name={['settings', 'server', 'privateKey']} noStyle>
@@ -152,19 +192,40 @@ export default function AmneziawgFields({
       </FormField>
       <Form.Item
         label={t('pages.xray.amneziawg.obfuscation')}
-        extra={t('pages.xray.amneziawg.presetHint')}
+        extra={
+          <>
+            <span id={`${uid}-clientVersionHint`}>
+              {t('pages.xray.amneziawg.clientVersionHint')}
+            </span>{' '}
+            {t('pages.xray.amneziawg.presetHint')}
+          </>
+        }
       >
         <Space wrap>
-          <Button icon={<ReloadOutlined aria-hidden />} onClick={regenInboundAwgObfuscation}>
+          <Segmented<AwgClientVersion>
+            aria-label={t('pages.xray.amneziawg.clientVersion')}
+            aria-describedby={`${uid}-clientVersionHint`}
+            value={clientVersion}
+            disabled={presetLoading !== null}
+            onChange={regenerateObfuscation}
+            options={[...AWG_CLIENT_VERSIONS]}
+          />
+          <Button
+            icon={<ReloadOutlined aria-hidden />}
+            disabled={presetLoading !== null}
+            onClick={() => regenerateObfuscation(clientVersion)}
+          >
             {t('pages.xray.amneziawg.regenerateObfuscation')}
           </Button>
           <Button
+            disabled={clientVersion === '1.0' || presetLoading !== null}
             loading={presetLoading === 'quic'}
             onClick={() => void applySignaturePreset('quic')}
           >
             {t('pages.xray.amneziawg.presetQuic')}
           </Button>
           <Button
+            disabled={clientVersion === '1.0' || presetLoading !== null}
             loading={presetLoading === 'dns'}
             onClick={() => void applySignaturePreset('dns')}
           >
