@@ -1044,7 +1044,7 @@ func localizeNoiseScripts(stream *conf.StreamConfig) {
 // childLuaScriptPath resolves a relative Lua script the way the xray child does: it shares the
 // panel's working directory, then looks in its own bin folder instead of the panel's.
 func childLuaScriptPath(script string) string {
-	if script == "" || filepath.IsAbs(script) {
+	if !filepath.IsLocal(script) || !strings.EqualFold(filepath.Ext(script), ".lua") {
 		return script
 	}
 	if _, err := filesystem.ResolveLuaFile(script); err == nil {
@@ -1054,11 +1054,17 @@ func childLuaScriptPath(script string) string {
 	if err != nil {
 		return script
 	}
-	inBin := filepath.Join(binDir, script)
-	if _, err := os.Stat(inBin); err != nil {
+	// IsLocal checks only the name. Let os.Root reject links that leave the bin folder.
+	root, err := os.OpenRoot(binDir)
+	if err != nil {
 		return script
 	}
-	return inBin
+	defer root.Close()
+	name := filepath.Clean(script)
+	if info, err := root.Stat(name); err != nil || !info.Mode().IsRegular() {
+		return script
+	}
+	return filepath.Join(binDir, name)
 }
 
 func ensureXrayAssetLocation() {

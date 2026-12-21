@@ -45,13 +45,23 @@ func TestDatabaseRestoreDrainsAnInFlightNodePoll(t *testing.T) {
 	// Isolate both API and inbound ports so parallel test packages cannot collide on 62789 or 21023.
 	apiPort := freeJobLoopbackPort(t)
 	inboundPort := freeJobLoopbackPort(t)
-	if tpl, err := (&service.SettingService{}).GetXrayConfigTemplate(); err == nil && strings.Contains(tpl, "62789") {
-		updated := strings.Replace(tpl, "62789", strconv.Itoa(apiPort), 1)
-		if err := database.GetDB().Model(&model.Setting{}).Where("key = ?", "xrayTemplateConfig").Update("value", updated).Error; err != nil {
-			t.Fatal(err)
-		}
-		service.InvalidateSettingKey("xrayTemplateConfig")
+	// A fresh database can use the built-in template without a settings row.
+	// An UPDATE alone would then leave the fake core on the shared API port.
+	const key = "xrayTemplateConfig"
+	service.InvalidateSettingKey(key)
+	tpl, err := (&service.SettingService{}).GetXrayConfigTemplate()
+	if err != nil {
+		t.Fatal(err)
 	}
+	if !strings.Contains(tpl, "62789") {
+		t.Fatal("expected the default Xray API port in the restore fixture")
+	}
+	updated := strings.Replace(tpl, "62789", strconv.Itoa(apiPort), 1)
+	if err := database.GetDB().Where(model.Setting{Key: key}).
+		Assign(model.Setting{Value: updated}).FirstOrCreate(&model.Setting{}).Error; err != nil {
+		t.Fatal(err)
+	}
+	service.InvalidateSettingKey(key)
 	restored := &model.Inbound{Tag: "restored", Port: inboundPort, Protocol: model.VLESS, Settings: `{"clients":[],"decryption":"none"}`, StreamSettings: `{"network":"tcp"}`, Sniffing: "{}"}
 	if err := database.GetDB().Create(restored).Error; err != nil {
 		t.Fatal(err)

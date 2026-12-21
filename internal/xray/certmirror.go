@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -29,8 +30,12 @@ func certMirrorFolder() string { return filepath.Join(config.GetXrayUnitFolder()
 
 // certMirrorPath is stable per source path, so a renewed file never changes the config itself.
 func certMirrorPath(source string) string {
+	base := filepath.Base(source)
+	if base == "." || !filepath.IsLocal(base) || !fs.ValidPath(base) {
+		return ""
+	}
 	sum := sha256.Sum256([]byte(source))
-	return filepath.Join(certMirrorFolder(), hex.EncodeToString(sum[:6])+"-"+filepath.Base(source))
+	return filepath.Join(certMirrorFolder(), hex.EncodeToString(sum[:6])+"-"+base)
 }
 
 // MirrorCertificateFiles points the TLS certificate and key files of cfg's inbounds at copies
@@ -102,19 +107,21 @@ func mirrorCertificatePair(cert map[string]any) bool {
 }
 
 // syncCertMirror refreshes mirror from source and reports whether its content changed.
-func syncCertMirror(source, mirror string) (bool, error) {
-	// The source is re-read on every certificate check and may have changed since it was saved.
-	if err := CheckCertFile(source); err != nil {
-		return false, err
+func syncCertMirror(source, expected string) (bool, error) {
+	// A renewal must still point at this source's copy under the current unit folder.
+	mirror := certMirrorPath(source)
+	if mirror == "" || mirror != expected {
+		return false, fs.ErrInvalid
 	}
-	data, err := os.ReadFile(source)
+	// Keep relative sources relative to the panel, including on renewal.
+	data, err := readInboundTLSFile(source)
 	if err != nil {
 		return false, err
 	}
 	certMirrors.Lock()
 	certMirrors.source[mirror] = source
 	certMirrors.Unlock()
-	if current, err := os.ReadFile(mirror); err == nil && bytes.Equal(current, data) {
+	if current, err := readInboundTLSFile(mirror); err == nil && bytes.Equal(current, data) {
 		return false, nil
 	}
 	if err := makeUnitFolder(certMirrorFolder()); err != nil {

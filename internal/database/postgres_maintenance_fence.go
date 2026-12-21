@@ -2,10 +2,12 @@ package database
 
 import (
 	"context"
-	"database/sql/driver"
 	"errors"
 	"fmt"
+	"sync/atomic"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
@@ -102,33 +104,42 @@ func (l *MaintenanceLease) withPostgresWork(db *gorm.DB, requireExclusive bool, 
 	if err != nil {
 		return err
 	}
-	pool, err := db.DB()
-	if err != nil {
-		return err
+	dialect, ok := db.Dialector.(*postgres.Dialector)
+	if !ok || dialect.DSN == "" {
+		return ErrMaintenanceUnavailable
 	}
-	raw, err := pool.Conn(fence.Context)
-	if err != nil {
-		return err
-	}
-	defer raw.Close()
-	// Populate both GORM's default and statement connection. Its default
-	// transaction callbacks reset the statement to the default connection.
-	fenced, err := gorm.Open(postgres.New(postgres.Config{Conn: raw}), &gorm.Config{
+	// A canceled transaction can asynchronously close a pinned *sql.Conn
+	// while we issue the unlock. Let database/sql serialize that rollback
+	// with cleanup on a private pool. Never reconnect without the fence.
+	var opened atomic.Bool
+	once := stdlib.OptionBeforeConnect(func(context.Context, *pgx.ConnConfig) error {
+		if !opened.CompareAndSwap(false, true) {
+			return ErrMaintenanceUnavailable
+		}
+		return nil
+	})
+	fenced, err := gorm.Open(postgres.New(postgres.Config{
+		DSN: dialect.DSN, OptionOpenDB: []stdlib.OptionOpenDB{once},
+	}), &gorm.Config{
 		Logger: db.Logger, NamingStrategy: db.NamingStrategy, DisableAutomaticPing: true,
 		DisableForeignKeyConstraintWhenMigrating: db.DisableForeignKeyConstraintWhenMigrating,
 	})
 	if err != nil {
 		return err
 	}
+	pool, err := fenced.DB()
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	pool.SetMaxOpenConns(1)
 	conn := fenced.WithContext(fence.Context)
-	discard := func() { _ = raw.Raw(func(any) error { return driver.ErrBadConn }) }
 	take, release := "SELECT pg_try_advisory_lock_shared(?)", "SELECT pg_advisory_unlock_shared(?)"
 	if fence.exclusive {
 		take, release = "SELECT pg_try_advisory_lock(?)", "SELECT pg_advisory_unlock(?)"
 	}
 	var locked bool
 	if err := conn.Raw(take, postgresMaintenanceWorkKey).Scan(&locked).Error; err != nil {
-		discard()
 		return err
 	}
 	if !locked {
@@ -140,8 +151,6 @@ func (l *MaintenanceLease) withPostgresWork(db *gorm.DB, requireExclusive bool, 
 		var released bool
 		unlockErr := conn.WithContext(ctx).Raw(release, postgresMaintenanceWorkKey).Scan(&released).Error
 		if unlockErr != nil || !released {
-			// Never return a session that might retain its fence to the app pool.
-			discard()
 			err = errors.Join(err, ErrMaintenanceUnavailable, unlockErr)
 		}
 	}()
