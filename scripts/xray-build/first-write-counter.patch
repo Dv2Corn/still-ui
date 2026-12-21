@@ -1,0 +1,87 @@
+diff --git a/common/buf/writer.go b/common/buf/writer.go
+index f14d83c..e3a585b 100644
+--- a/common/buf/writer.go
++++ b/common/buf/writer.go
+@@ -19,4 +19,13 @@ type BufferToBytesWriter struct {
+ }
+-
++
++// Write counts direct writes, including the first flush of a BufferedWriter.
++func (w *BufferToBytesWriter) Write(p []byte) (int, error) {
++	n, err := w.Writer.Write(p)
++	if w.counter != nil {
++		w.counter.Add(int64(n))
++	}
++	return n, err
++}
++
+ // WriteMultiBuffer implements Writer. This method takes ownership of the given buffer.
+ func (w *BufferToBytesWriter) WriteMultiBuffer(mb MultiBuffer) error {
+diff --git a/common/buf/writer_counter_test.go b/common/buf/writer_counter_test.go
+new file mode 100644
+index 0000000..3860e1f
+--- /dev/null
++++ b/common/buf/writer_counter_test.go
+@@ -0,0 +1,62 @@
++package buf_test
++
++import (
++	"io"
++	"net"
++	"testing"
++	"time"
++
++	"github.com/xtls/xray-core/app/stats"
++	"github.com/xtls/xray-core/common/buf"
++	"github.com/xtls/xray-core/transport/internet/stat"
++)
++
++func TestBufferedTCPWriterCountsFirstFlushAndLaterWritesOnce(t *testing.T) {
++	listener, err := net.Listen("tcp4", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer listener.Close()
++	client, err := net.DialTimeout("tcp4", listener.Addr().String(), 2*time.Second)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer client.Close()
++	server, err := listener.Accept()
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer server.Close()
++	if err := client.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
++		t.Fatal(err)
++	}
++	counter := new(stats.Counter)
++	writer := buf.NewBufferedWriter(buf.NewWriter(&stat.CounterConnection{Connection: server, WriteCounter: counter}))
++	if _, err := writer.Write([]byte("ab")); err != nil {
++		t.Fatal(err)
++	}
++	if got := counter.Value(); got != 0 {
++		t.Fatalf("counted %d bytes before flush", got)
++	}
++	writer.SetFlushNext()
++	if err := writer.WriteMultiBuffer(buf.MultiBuffer{buf.FromBytes([]byte("first"))}); err != nil {
++		t.Fatal(err)
++	}
++	if got := counter.Value(); got != 7 {
++		t.Fatalf("first flush counted %d bytes, want 7", got)
++	}
++	if _, err := writer.Write([]byte("c")); err != nil {
++		t.Fatal(err)
++	}
++	if err := writer.WriteMultiBuffer(buf.MultiBuffer{buf.FromBytes([]byte("d")), buf.FromBytes([]byte("ef"))}); err != nil {
++		t.Fatal(err)
++	}
++	const want = "abfirstcdef"
++	got := make([]byte, len(want))
++	if _, err := io.ReadFull(client, got); err != nil || string(got) != want {
++		t.Fatalf("received %q, want %q (err=%v)", got, want, err)
++	}
++	if n := counter.Value(); n != int64(len(want)) {
++		t.Fatalf("counted %d bytes, want %d", n, len(want))
++	}
++}

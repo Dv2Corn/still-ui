@@ -3,12 +3,24 @@
 Since 1.4.0, still-ui ships its own build of the Xray core instead of the
 official release archive. It is upstream
 [Xray-core v26.10.31](https://github.com/XTLS/Xray-core/releases/tag/v26.10.31)
-with one change in the REALITY library it uses
-([XTLS/REALITY@83f6217](https://github.com/XTLS/REALITY/commit/83f621788ca88b83179810b12baa7ae518aacb83)):
-[`reality-accept-no-mlkem.patch`](reality-accept-no-mlkem.patch), one hunk in
-`tls.go`. Nothing else differs from the upstream release.
+with two local patches.
 
-## What the patch changes, and why
+## TCP byte counters
+
+[`first-write-counter.patch`](first-write-counter.patch) counts bytes written
+directly through Xray's `BufferToBytesWriter`. The first buffered TCP response
+can take this path and bypass the counter used by `WriteMultiBuffer`. On short
+connections that can leave the inbound downlink counter at zero.
+
+The patch adds the number of bytes accepted by the underlying writer. The
+build runs a loopback test that checks the first flush and subsequent single
+and multi-buffer writes against the bytes received.
+
+## REALITY compatibility
+
+[`reality-accept-no-mlkem.patch`](reality-accept-no-mlkem.patch) changes one
+hunk in `tls.go` in
+[XTLS/REALITY@83f6217](https://github.com/XTLS/REALITY/commit/83f621788ca88b83179810b12baa7ae518aacb83).
 
 Since Xray 26.9.9, a REALITY server accepts a TLS Client Hello only if it
 carries an X25519MLKEM768 key share. Every other Client Hello gets the real
@@ -38,9 +50,9 @@ that do send X25519MLKEM768 are served exactly as before.
 
 | | |
 | --- | --- |
-| Xray-core | tag `v26.10.31`, commit `a4a3dff5b20c2faae567b742c172c7b95e75c083` |
+| Xray-core | tag `v26.10.31`, commit `a4a3dff5b20c2faae567b742c172c7b95e75c083` + counter patch |
 | REALITY | commit `83f621788ca88b83179810b12baa7ae518aacb83` + the patch |
-| Go | 1.27.4, image `golang:1.27.4@sha256:08bcb99a38f85a265f9a93d1d3323e2440eec333380f3ea26ee0dec9264bb41c` |
+| Go | 1.27.5, image `golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb` |
 | Flags | `CGO_ENABLED=0`, `-trimpath -ldflags "-s -w -buildid= -X github.com/xtls/xray-core/core.build=sp-ios"` |
 
 The `-X …core.build=sp-ios` part only sets the build name that `xray version`
@@ -58,13 +70,13 @@ Expected sha256:
 
 | File | sha256 |
 | --- | --- |
-| `xray-linux-amd64` | `5f6a61e29c54e744c896eba4d9dabe36d86a64ca96fde1f3a5994d9525da6690` |
-| `xray-linux-arm64` | `897d58df8382027670352ba8afea21a36da0243a5537c60e52f839843cd8490a` |
+| `xray-linux-amd64` | `e1b018ab88778afd27d94e1b09870a2ffee9469bc0e87110f3f289020c46e346` |
+| `xray-linux-arm64` | `662add70e9f49a891c4b5d9d21ca408fa82634f352fb4cd9dc3914db983caa7d` |
 
 The script fails if a build gives another sum. The arm64 binary is
 cross-compiled with the same amd64 Go image, so the host does not change it.
 `xray version` prints `Xray 26.10.31 (Xray, Penetrates Everything.) sp-ios
-(go1.27.4 linux/amd64)`.
+(go1.27.5 linux/amd64)`.
 
 `scripts/still-release.sh` runs `build.sh` for every arch it packages, and the
 Dockerfile runs it in its `xray` stage (armv7, armv6 and 386 images get the same
