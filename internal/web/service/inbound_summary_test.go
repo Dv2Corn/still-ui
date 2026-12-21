@@ -101,6 +101,15 @@ func TestInboundSummaryBackfillsSharedTrafficAndUsesFreshOverlay(t *testing.T) {
 	}
 }
 
+func TestInboundBadgeClientsRejectInvalidPageSizeBeforeQuery(t *testing.T) {
+	for _, size := range []int{-1, 0, inbounddetails.MaxPageSize + 1} {
+		q := inbounddetails.Query{Category: inbounddetails.All, Page: 1, PageSize: size}
+		if _, err := (&InboundService{}).GetInboundBadgeClients(t.Context(), 1, 1, q); err == nil || err.Error() != "invalid page size" {
+			t.Fatalf("page size %d: %v", size, err)
+		}
+	}
+}
+
 func TestInboundBadgeClientsFoldMemberAndStoredTraffic(t *testing.T) {
 	initInboundSummaryTestDB(t)
 	db := database.GetDB()

@@ -973,7 +973,11 @@ func (s *Server) relayUDPResponses(
 	if !associations.attachResponseStop(assocID, association, stop) {
 		return
 	}
-	buf := make([]byte, s.maxUdpRelayPacketSize+263)
+	size := s.maxUdpRelayPacketSize
+	if size <= 0 || size > maxSafeUdpRelayPacketSize {
+		return
+	}
+	buf := make([]byte, size+263)
 	var nextPktID uint16
 	for {
 		srcAddr, respPayload, err := sess.relay.Receive(buf)

@@ -24,6 +24,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/link"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/netproxy"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
@@ -405,18 +406,18 @@ func (s *OutboundSubscriptionService) RefreshAllEnabled() (int, error) {
 	return refreshed, nil
 }
 
-// subscriptionFetchClient builds the HTTP client used to fetch a subscription.
-// A configured panel egress proxy dials the loopback SOCKS bridge (xray handles
-// the real egress), so its localhost dial must not be SSRF-blocked. A direct
-// fetch dials the target itself and re-resolves the hostname at dial time, so it
-// goes through the SSRF-guarded dialer, which resolves, checks and dials the same
-// IP atomically — closing the DNS-rebinding gap left by validating the hostname
-// separately from the dial.
-func (s *OutboundSubscriptionService) subscriptionFetchClient(timeout time.Duration, allowInsecure bool) *http.Client {
+// Use the bridge selected for this fetch. Looking it up again during an Xray
+// restart could silently replace it with an unguarded direct connection.
+func subscriptionFetchClient(proxyURL string, timeout time.Duration, allowInsecure bool) (*http.Client, error) {
 	var client *http.Client
-	if s.settingService.PanelEgressProxyURL() != "" {
-		client = s.settingService.NewProxiedHTTPClient(timeout)
+	if proxyURL != "" {
+		var err error
+		client, err = netproxy.NewHTTPClient(proxyURL, timeout)
+		if err != nil {
+			return nil, common.NewError("cannot configure the panel egress proxy for the subscription")
+		}
 	} else {
+		// Direct connections must check the same IP they dial, including on redirects.
 		client = &http.Client{
 			Timeout:   timeout,
 			Transport: &http.Transport{DialContext: netsafe.SSRFGuardedDialContext},
@@ -432,7 +433,7 @@ func (s *OutboundSubscriptionService) subscriptionFetchClient(timeout time.Durat
 			client.Transport = cloned
 		}
 	}
-	return client
+	return client, nil
 }
 
 // subscriptionFetch is what one download of a subscription produces, before it is stored.
@@ -500,7 +501,10 @@ func (s *OutboundSubscriptionService) fetchOutbounds(sub *model.OutboundSubscrip
 		return nil, common.NewError("subscription has no valid URL")
 	}
 
-	client := s.subscriptionFetchClient(30*time.Second, sub.AllowInsecure)
+	client, err := subscriptionFetchClient(s.settingService.PanelEgressProxyURL(), 30*time.Second, sub.AllowInsecure)
+	if err != nil {
+		return nil, err
+	}
 	// The transport lives for this fetch only; left alone, the provider decides how long
 	// the connections it parks stay open.
 	defer client.CloseIdleConnections()
