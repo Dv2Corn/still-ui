@@ -210,7 +210,11 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	}
 
 	if webDomain != "" {
-		engine.Use(middleware.DomainValidatorMiddleware(webDomain))
+		trustedProxyCIDRs := service.DefaultTrustedProxyCIDRs
+		if value, err := s.settingService.GetTrustedProxyCIDRs(); err == nil && strings.TrimSpace(value) != "" {
+			trustedProxyCIDRs = value
+		}
+		engine.Use(middleware.DomainValidatorMiddleware(webDomain, trustedProxyCIDRs))
 	}
 
 	secret, err := s.settingService.GetSecret()
@@ -397,10 +401,7 @@ func (s *Server) startTask(restartXray, forceXrayRestart bool, loc *time.Locatio
 		s.xrayService.CheckCertificates()
 	})
 
-	go func() {
-		time.Sleep(time.Second * 5)
-		_, _ = s.cron.AddJob(cadenceXrayTraffic, xrayTrafficJob)
-	}()
+	s.startXrayTraffic(xrayTrafficJob)
 
 	// Reconcile mtproto (mtg) sidecars and scrape their traffic
 	mtJob := job.NewMtprotoJob()
@@ -424,6 +425,9 @@ func (s *Server) startTask(restartXray, forceXrayRestart bool, loc *time.Locatio
 
 	s.nodeTrafficJob = job.NewNodeTrafficSyncJob()
 	_, _ = s.cron.AddJob(cadenceNodeTraffic, s.nodeTrafficJob)
+
+	// The cadence is the job's own period: its window counts checks, not seconds.
+	_, _ = s.cron.AddJob("@every "+job.ClientTrafficAlertPeriod.String(), job.NewClientTrafficAlertJob())
 	var moveRunning atomic.Bool
 	_, _ = s.cron.AddFunc("@every 2s", func() {
 		if !moveRunning.CompareAndSwap(false, true) {
@@ -529,6 +533,11 @@ func (s *Server) startTask(restartXray, forceXrayRestart bool, loc *time.Locatio
 			job.NewMemoryReleaseJob().Run()
 		}()
 	}
+}
+
+// startXrayTraffic registers periodic traffic polling immediately without the legacy 5s sleep.
+func (s *Server) startXrayTraffic(trafficJob cron.Job) {
+	_, _ = s.cron.AddJob(cadenceXrayTraffic, trafficJob)
 }
 
 // cpuAlarmWanted reports whether any notifier is configured to receive cpu.high

@@ -208,7 +208,7 @@ func auditQuery(f AuditFilter) *gorm.DB {
 		q = q.Where("actor = ?", f.Actor)
 	}
 	if f.Action != "" {
-		q = q.Where("action LIKE ? ESCAPE '\\'", "%"+escapeLikeLiteral(f.Action)+"%")
+		q = q.Where("action LIKE ? ESCAPE '\\'", "%"+EscapeLikeLiteral(f.Action)+"%")
 	}
 	if f.Outcome != "" {
 		q = q.Where("outcome = ?", f.Outcome)

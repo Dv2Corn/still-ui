@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -43,6 +44,19 @@ var (
 // chatBackupConfigPath is a seam for tests.
 var chatBackupConfigPath = xray.GetConfigPath
 
+// A systemd service reads its live loopback credentials from disk. Export
+// the panel's redacted config instead, even while the core is being adopted.
+func chatBackupConfig() ([]byte, error) {
+	if !xray.UnitMode() {
+		return os.ReadFile(chatBackupConfigPath())
+	}
+	cfg, err := (&XrayService{}).GetRedactedXrayConfig()
+	if err != nil {
+		return nil, err
+	}
+	return json.MarshalIndent(cfg.Redacted(), "", "  ")
+}
+
 // backupRecipientsSet reports whether backup encryption keys are configured; an unreadable or
 // invalid setting is an error, never "no keys".
 func backupRecipientsSet() (bool, error) {
@@ -72,7 +86,7 @@ func PrepareChatBackup(src ChatBackupSource) (*ChatBackup, error) {
 		name = "x-ui.db"
 	}
 	files := []ChatBackupFile{{Name: name, Data: db}}
-	if config, err := os.ReadFile(chatBackupConfigPath()); err == nil && len(config) > 0 {
+	if config, err := chatBackupConfig(); err == nil && len(config) > 0 {
 		// The generated config travels with the DB: a restore from the file would lose it otherwise.
 		files = append(files, ChatBackupFile{Name: "config.json", Data: config})
 	} else if err != nil {

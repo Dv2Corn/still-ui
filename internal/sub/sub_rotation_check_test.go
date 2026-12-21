@@ -191,7 +191,7 @@ func TestSubRotationCheckReachesTheConfiguredSubServer(t *testing.T) {
 			var handler http.Handler = router
 			if domain != "" {
 				gated := gin.New()
-				gated.Use(middleware.DomainValidatorMiddleware(domain))
+				gated.Use(middleware.DomainValidatorMiddleware(domain, ""))
 				gated.Any("/*path", func(c *gin.Context) { router.HandleContext(c) })
 				handler = gated
 			}

@@ -28,7 +28,7 @@ func TestServeDistPageKeepsTheBasePathInsideItsContext(t *testing.T) {
 	router.Use(sessions.Sessions("3x-ui", cookie.NewStore([]byte("01234567890123456789012345678901"))))
 	router.GET("/login", func(c *gin.Context) {
 		c.Set("base_path", base)
-		serveDistPage(c, "login.html")
+		serveDistPage(c, http.StatusOK, "login.html")
 	})
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/login", nil))

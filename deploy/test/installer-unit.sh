@@ -1265,6 +1265,8 @@ t "x-ui.sh: every documented subcommand is dispatched" dispatch_table
 settings_offline() {
     fresh_root
     load "$XUI_SH" check_config || return 1
+    load "$XUI_SH" ip_ssl_ipv4 || return 1
+    load "$XUI_SH" prompt_server_ipv4 || return 1
     load "$XUI_SH" xui_env_file_path || return 1
     LOGI() { echo "$*"; }
     LOGE() { echo "$*"; }
@@ -1274,7 +1276,7 @@ settings_offline() {
     chmod +x "$xui_folder/x-ui"
     # settings_run INPUT: still-ui settings with INPUT as its standard input.
     settings_run() {
-        printf '%s' "$1" | timeout 20 bash -c "$(declare -f check_config xui_env_file_path LOGI LOGE show_menu curl log_call); R='$R' xui_folder='$xui_folder' release=debian; check_config" > "$R/out" 2>&1
+        printf '%s' "$1" | timeout 20 bash -c "$(declare -f check_config ip_ssl_ipv4 prompt_server_ipv4 xui_env_file_path LOGI LOGE show_menu curl log_call); R='$R' xui_folder='$xui_folder' release=debian; check_config" > "$R/out" 2>&1
         eq "$?" 0 "(still-ui settings without a terminal and without internet; 124 = it hung)" || { tail -n 5 "$R/out"; return 1; }
     }
     settings_run '' || return 1

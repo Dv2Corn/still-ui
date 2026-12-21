@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -339,6 +340,18 @@ func (x *XrayAPI) ProbeReadOnly(ctx context.Context, hasStats, hasHandler bool, 
 	return errors.New("Xray API config declares neither StatsService nor HandlerService")
 }
 
+// ResetTrafficForProcess switches the accounting reader to another core.
+// An adopted unit still exposes cumulative counters billed by the previous
+// panel. Each family's first successful response is its new baseline.
+func (x *XrayAPI) ResetTrafficForProcess(process *Process) {
+	if process != nil && !process.adoptedUnit {
+		x.ResetTrafficForManagedProcess()
+		return
+	}
+	x.StatsLastValues = make(map[string]int64)
+	x.statsBaselined = make(map[string]bool, len(statsFamilies))
+}
+
 // ResetTrafficForManagedProcess starts counter tracking at zero for a fresh panel-owned core.
 func (x *XrayAPI) ResetTrafficForManagedProcess() {
 	x.StatsLastValues = make(map[string]int64)
@@ -529,6 +542,11 @@ func buildOutbound(raw []byte) (built *core.OutboundHandlerConfig, err error) {
 	if err := checkUntrustedBuildInput(detour.StreamSetting, raw); err != nil {
 		return nil, err
 	}
+	if strings.EqualFold(detour.Protocol, "vless") && detour.Settings != nil {
+		if err := ValidateVLESSOutboundTestseed(*detour.Settings); err != nil {
+			return nil, err
+		}
+	}
 	localizeNoiseScripts(detour.StreamSetting)
 	return detour.Build()
 }
@@ -605,7 +623,7 @@ func validateHandlerSettings(settings *serial.TypedMessage) error {
 	case *wireguard.DeviceConfig:
 		return validateWireguardClient(config)
 	case *vlessOutbound.Config:
-		return validateVlessEncryption(config)
+		return validateVlessOutbound(config)
 	case *shadowsocks_2022.ClientConfig:
 		return validateShadowsocks2022Key(config)
 	}
@@ -645,9 +663,9 @@ func validateWireguardClient(device *wireguard.DeviceConfig) error {
 	return nil
 }
 
-// validateVlessEncryption mirrors proxy/vless/outbound.New, which parses the padding spec
-// and the X25519 / ML-KEM-768 keys of "encryption" through ClientInstance.Init.
-func validateVlessEncryption(config *vlessOutbound.Config) error {
+// validateVlessOutbound mirrors proxy/vless/outbound.New and XtlsPadding,
+// rejecting unusable encryption keys and zero testseed random bounds (#7693).
+func validateVlessOutbound(config *vlessOutbound.Config) error {
 	if config.Vnext == nil || config.Vnext.User == nil {
 		return nil
 	}
@@ -656,7 +674,13 @@ func validateVlessEncryption(config *vlessOutbound.Config) error {
 		return err
 	}
 	account, ok := user.Account.(*vless.MemoryAccount)
-	if !ok || account.Encryption == "" || account.Encryption == "none" {
+	if !ok {
+		return nil
+	}
+	if err := validateVLESSTestseedValues(account.Testseed); err != nil {
+		return err
+	}
+	if account.Encryption == "" || account.Encryption == "none" {
 		return nil
 	}
 	var keys [][]byte
@@ -1240,23 +1264,11 @@ func buildUserAccount(protocolName string, user map[string]any) (*serial.TypedMe
 		if tag := reverseTag(user["reverse"]); tag != "" {
 			vlessAccount.Reverse = &vless.Reverse{Tag: tag}
 		}
-		if testseedVal, ok := user["testseed"]; ok {
-			if testseedArr, ok := testseedVal.([]any); ok && len(testseedArr) >= 4 {
-				testseed := make([]uint32, len(testseedArr))
-				for i, v := range testseedArr {
-					if num, ok := v.(float64); ok {
-						testseed[i] = uint32(num)
-					}
-				}
-				vlessAccount.Testseed = testseed
-			} else if testseedArr, ok := testseedVal.([]uint32); ok && len(testseedArr) >= 4 {
-				vlessAccount.Testseed = testseedArr
-			}
+		if testseed := parseVLESSTestseed(lookupVLESSTestseedValue(user)); testseed != nil {
+			vlessAccount.Testseed = testseed
 		}
 		if testpreVal, ok := user["testpre"]; ok {
-			if testpre, ok := testpreVal.(float64); ok && testpre > 0 {
-				vlessAccount.Testpre = uint32(testpre)
-			} else if testpre, ok := testpreVal.(uint32); ok && testpre > 0 {
+			if testpre, ok := asUint32(testpreVal); ok && testpre > 0 {
 				vlessAccount.Testpre = testpre
 			}
 		}
@@ -1360,6 +1372,59 @@ func masqueUserPassword(user map[string]any) (string, error) {
 		return pass, err
 	}
 	return getRequiredUserString(user, "password")
+}
+
+// parseVLESSTestseed validates a VLESS testseed for live/hot-diff updates,
+// returning nil when malformed or unsafe for Xray-core's XtlsPadding.
+func parseVLESSTestseed(v any) []uint32 {
+	var seed []uint32
+	switch arr := v.(type) {
+	case []any:
+		if len(arr) < 4 {
+			return nil
+		}
+		seed = make([]uint32, len(arr))
+		for i, elem := range arr {
+			num, ok := asUint32(elem)
+			if !ok {
+				return nil
+			}
+			seed[i] = num
+		}
+	case []uint32:
+		if len(arr) < 4 {
+			return nil
+		}
+		seed = append([]uint32(nil), arr...)
+	default:
+		return nil
+	}
+	if validateVLESSTestseedValues(seed) != nil {
+		return nil
+	}
+	return seed
+}
+
+// asUint32 converts decoded JSON numbers (json.Number from UseNumber or float64)
+// and uint32 values into an exact uint32 without silent truncation or wrap.
+func asUint32(v any) (uint32, bool) {
+	switch n := v.(type) {
+	case json.Number:
+		u, err := strconv.ParseUint(n.String(), 10, 32)
+		if err != nil {
+			return 0, false
+		}
+		return uint32(u), true
+	case float64:
+		if math.IsNaN(n) || math.IsInf(n, 0) || n < 0 || n > math.MaxUint32 || math.Trunc(n) != n {
+			return 0, false
+		}
+		return uint32(n), true
+	case uint32:
+		return n, true
+	default:
+		return 0, false
+	}
 }
 
 // UserAddOp describes a user addition; Replace=false skips legacy SS pre-remove.
@@ -1608,43 +1673,61 @@ func (x *XrayAPI) RemoveUsers(inboundTag string, emails []string, concurrency in
 	return errs
 }
 
+// TrafficCoverage reports which non-baseline local presence families a poll observed.
+type TrafficCoverage struct {
+	Users    bool
+	Inbounds bool
+}
+
+// Complete reports whether both user and inbound non-baseline deltas were observed.
+func (c TrafficCoverage) Complete() bool {
+	return c.Users && c.Inbounds
+}
+
 // GetTraffic queries traffic statistics from the Xray core and reports what
 // accrued since the previous call; the counters themselves are never reset.
 // An untracked core's first response establishes a baseline. Fresh managed
 // cores, new counter names and counters that move backwards count from zero.
 func (x *XrayAPI) GetTraffic() ([]*Traffic, []*ClientTraffic, error) {
+	traffics, clients, _, err := x.getTraffic(context.Background(), false, nil)
+	return traffics, clients, err
+}
+
+// GetTrafficWithCoverage returns cumulative deltas and whether user and inbound families were observed.
+func (x *XrayAPI) GetTrafficWithCoverage() ([]*Traffic, []*ClientTraffic, TrafficCoverage, error) {
 	return x.getTraffic(context.Background(), false, nil)
 }
 
 // GetCompleteTraffic verifies the sample before consuming any counter deltas.
 // If supplied, confirm checks that it was read from the expected core after drain.
 func (x *XrayAPI) GetCompleteTraffic(ctx context.Context, confirm func(context.Context) error) ([]*Traffic, []*ClientTraffic, error) {
-	return x.getTraffic(ctx, true, confirm)
+	traffics, clients, _, err := x.getTraffic(ctx, true, confirm)
+	return traffics, clients, err
 }
 
-func (x *XrayAPI) getTraffic(ctx context.Context, requireComplete bool, confirm func(context.Context) error) ([]*Traffic, []*ClientTraffic, error) {
+func (x *XrayAPI) getTraffic(ctx context.Context, requireComplete bool, confirm func(context.Context) error) ([]*Traffic, []*ClientTraffic, TrafficCoverage, error) {
 	if x.grpcClient == nil {
-		return nil, nil, common.NewError("xray api is not initialized")
+		return nil, nil, TrafficCoverage{}, common.NewError("xray api is not initialized")
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, time.Second*10)
 	defer cancel()
 
 	if x.StatsServiceClient == nil {
-		return nil, nil, common.NewError("xray StatusServiceClient is not initialized")
+		return nil, nil, TrafficCoverage{}, common.NewError("xray StatusServiceClient is not initialized")
 	}
 
 	var responses [len(statsFamilies)]*statsService.QueryStatsResponse
 	var failed []error
 	for i, family := range statsFamilies {
 		if requireComplete && !x.statsBaselined[family] {
-			return nil, nil, fmt.Errorf("no accounting baseline for Xray traffic family %s", family)
+			return nil, nil, TrafficCoverage{}, fmt.Errorf("no accounting baseline for Xray traffic family %s", family)
 		}
 		resp, err := (*x.StatsServiceClient).QueryStats(ctx, &statsService.QueryStatsRequest{Pattern: family, Reset_: false})
 		if err != nil {
 			err = fmt.Errorf("%s: %w", family, err)
 			if requireComplete {
-				return nil, nil, err
+				return nil, nil, TrafficCoverage{}, err
 			}
 			failed = append(failed, err)
 			continue
@@ -1654,14 +1737,14 @@ func (x *XrayAPI) getTraffic(ctx context.Context, requireComplete bool, confirm 
 	if len(failed) == len(statsFamilies) {
 		err := errors.Join(failed...)
 		logger.Debug("Failed to query Xray stats:", err)
-		return nil, nil, err
+		return nil, nil, TrafficCoverage{}, err
 	}
 	if requireComplete && ctx.Err() != nil {
-		return nil, nil, ctx.Err()
+		return nil, nil, TrafficCoverage{}, ctx.Err()
 	}
 	if confirm != nil {
 		if err := confirm(ctx); err != nil {
-			return nil, nil, err
+			return nil, nil, TrafficCoverage{}, err
 		}
 	}
 
@@ -1670,6 +1753,7 @@ func (x *XrayAPI) getTraffic(ctx context.Context, requireComplete bool, confirm 
 	if x.statsBaselined == nil {
 		x.statsBaselined = make(map[string]bool, len(statsFamilies))
 	}
+	var coverage TrafficCoverage
 	var live []*statsService.Stat
 	for i, family := range statsFamilies {
 		resp := responses[i]
@@ -1678,6 +1762,14 @@ func (x *XrayAPI) getTraffic(ctx context.Context, requireComplete bool, confirm 
 		}
 		baselinePass := !x.statsBaselined[family]
 		x.statsBaselined[family] = true
+		if !baselinePass {
+			switch family {
+			case "user>>>":
+				coverage.Users = true
+			case "inbound>>>":
+				coverage.Inbounds = true
+			}
+		}
 		for _, stat := range resp.GetStat() {
 			// The core matches Pattern anywhere in the name; the prefix keeps it to one family.
 			if !strings.HasPrefix(stat.Name, family) {
@@ -1693,10 +1785,12 @@ func (x *XrayAPI) getTraffic(ctx context.Context, requireComplete bool, confirm 
 				lastValue = 0
 			}
 			value := stat.Value - lastValue
-			if matches := trafficRegex.FindStringSubmatch(stat.Name); len(matches) == 4 {
+			if family == "user>>>" {
+				if matches := clientTrafficRegex.FindStringSubmatch(stat.Name); len(matches) == 3 {
+					processClientTraffic(matches, value, emailTrafficMap)
+				}
+			} else if matches := trafficRegex.FindStringSubmatch(stat.Name); len(matches) == 4 {
 				processTraffic(matches, value, tagTrafficMap)
-			} else if matches := clientTrafficRegex.FindStringSubmatch(stat.Name); len(matches) == 3 {
-				processClientTraffic(matches, value, emailTrafficMap)
 			}
 		}
 	}
@@ -1717,7 +1811,7 @@ func (x *XrayAPI) getTraffic(ctx context.Context, requireComplete bool, confirm 
 		x.StatsLastValues = pruned
 	}
 
-	return mapToSlice(tagTrafficMap), mapToSlice(emailTrafficMap), nil
+	return mapToSlice(tagTrafficMap), mapToSlice(emailTrafficMap), coverage, nil
 }
 
 // OnlineIP is one source address of a live connection, with the unix time (seconds)

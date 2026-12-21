@@ -34,50 +34,68 @@ const (
 	subscriptionFailureBackoff = 30 * time.Second
 )
 
-// The provider picks every redirect target, so each hop is resolved, checked and dialed by
-// the SSRF guard; its headers are bounded like its body.
-var subscriptionHTTPClient = &http.Client{
-	Timeout: 6 * time.Second,
-	Transport: &http.Transport{
-		DialContext:            netsafe.SSRFGuardedDialContext,
-		TLSHandshakeTimeout:    5 * time.Second,
-		MaxResponseHeaderBytes: 64 << 10,
-		IdleConnTimeout:        90 * time.Second,
-	},
-}
+type resolvedProxyContextKey struct{}
 
-// subscriptionProxy is the host's proxy setting: the proxy is the operator's and does the
-// dialling, so a proxied fetch goes through it as the default transport did.
-var subscriptionProxy = http.ProxyFromEnvironment
-
-var proxiedSubscriptionHTTPClient = &http.Client{
-	Timeout: 6 * time.Second,
-	Transport: &http.Transport{
-		Proxy:                  proxyEveryHop,
-		TLSHandshakeTimeout:    5 * time.Second,
-		MaxResponseHeaderBytes: 64 << 10,
-		IdleConnTimeout:        90 * time.Second,
-	},
+func resolvedProxyFromContext(r *http.Request) (*url.URL, error) {
+	if u, ok := r.Context().Value(resolvedProxyContextKey{}).(*url.URL); ok && u != nil {
+		return u, nil
+	}
+	return nil, errors.New("proxied transport invoked without a resolved proxy URL")
 }
 
 var errRedirectBypassesProxy = errors.New("redirect to a host the proxy does not cover")
 
-// proxyEveryHop refuses a redirect to a host the proxy skips (loopback, NO_PROXY): this
-// transport has no SSRF guard, so such a hop would be dialled straight from the panel.
-func proxyEveryHop(r *http.Request) (*url.URL, error) {
-	proxyURL, err := subscriptionProxy(r)
-	if err == nil && proxyURL == nil {
-		return nil, errRedirectBypassesProxy
-	}
-	return proxyURL, err
+// Resolve the proxy once per hop. Direct requests use the guarded dialer.
+// A redirect cannot silently move an already proxied fetch onto the panel's network.
+type ssrfAwareProxyTransport struct {
+	direct  *http.Transport
+	proxied *http.Transport
 }
 
-// subscriptionClientFor picks the proxied client when the host's proxy setting covers req.
-func subscriptionClientFor(req *http.Request) *http.Client {
-	if proxyURL, err := subscriptionProxy(req); err == nil && proxyURL != nil {
-		return proxiedSubscriptionHTTPClient
+func (t *ssrfAwareProxyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	proxyURL, err := subscriptionProxy(req)
+	if err != nil {
+		return nil, err
 	}
-	return subscriptionHTTPClient
+	if proxyURL != nil {
+		req = req.WithContext(context.WithValue(req.Context(), resolvedProxyContextKey{}, proxyURL))
+		return t.proxied.RoundTrip(req)
+	}
+	if prev := req.Response; prev != nil && prev.Request != nil {
+		if _, ok := prev.Request.Context().Value(resolvedProxyContextKey{}).(*url.URL); ok {
+			return nil, errRedirectBypassesProxy
+		}
+	}
+	return t.direct.RoundTrip(req)
+}
+
+func (t *ssrfAwareProxyTransport) CloseIdleConnections() {
+	t.direct.CloseIdleConnections()
+	t.proxied.CloseIdleConnections()
+}
+
+// subscriptionProxy is the host's proxy setting: the proxy is the operator's and does the
+// dialling, so a proxied hop goes through it while direct hops stay SSRF-guarded.
+var subscriptionProxy = http.ProxyFromEnvironment
+
+// The provider picks every redirect target, so each hop is resolved, checked and dialed by
+// the SSRF guard unless the host's proxy covers that hop; headers are bounded like the body.
+var subscriptionHTTPClient = &http.Client{
+	Timeout: 6 * time.Second,
+	Transport: &ssrfAwareProxyTransport{
+		direct: &http.Transport{
+			DialContext:            netsafe.SSRFGuardedDialContext,
+			TLSHandshakeTimeout:    5 * time.Second,
+			MaxResponseHeaderBytes: 64 << 10,
+			IdleConnTimeout:        90 * time.Second,
+		},
+		proxied: &http.Transport{
+			Proxy:                  resolvedProxyFromContext,
+			TLSHandshakeTimeout:    5 * time.Second,
+			MaxResponseHeaderBytes: 64 << 10,
+			IdleConnTimeout:        90 * time.Second,
+		},
+	},
 }
 
 // operatorChosePrivateHost reports a URL naming a private address itself: the operator picked
@@ -224,7 +242,7 @@ func doFetchSubscriptionLinks(rawURL string) ([]string, error) {
 	if hwid := service.ExternalSubscriptionHwid(); hwid != "" {
 		req.Header.Set("X-HWID", hwid)
 	}
-	resp, err := subscriptionClientFor(req).Do(req)
+	resp, err := subscriptionHTTPClient.Do(req)
 	if err != nil {
 		return nil, service.WithoutRequestURL(err)
 	}

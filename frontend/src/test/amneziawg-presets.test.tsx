@@ -30,11 +30,7 @@ function Harness({ onForm }: { onForm: (form: UseFormReturn<FormValues>) => void
   return (
     <FormProvider {...form}>
       <Form>
-        <AmneziawgFields
-          awgPubKey="public-key"
-          regenInboundAwg={() => {}}
-          regenInboundAwgObfuscation={() => {}}
-        />
+        <AmneziawgFields awgPubKey="public-key" regenInboundAwg={() => {}} editing />
       </Form>
     </FormProvider>
   );

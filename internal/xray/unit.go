@@ -378,7 +378,7 @@ func (p *process) startUnit() error {
 	out, testErr := testConfigCommand(ctx, candidate)
 	cancel()
 	if testErr != nil {
-		return fmt.Errorf("%w: %s", ErrConfigRejected, lastLines(string(out), 3))
+		return fmt.Errorf("%w: %s", ErrConfigRejected, lastLines(string(p.config.OpenVPN.SanitizeOutput(out)), 3))
 	}
 
 	previous, prevErr := os.ReadFile(unitLastGoodPath())
@@ -474,6 +474,7 @@ func AdoptRunningUnit() *Process {
 	applyUnitMeta(cfg, meta)
 	p := &Process{newProcess(cfg)}
 	p.unit = u
+	p.adoptedUnit = true
 	p.adoptedRelayPasswords = meta.RelayPasswords
 	p.refreshVersion()
 	installed, installedStill := p.GetXrayVersion(), p.IsStillBuild()

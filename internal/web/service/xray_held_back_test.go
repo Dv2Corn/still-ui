@@ -40,11 +40,11 @@ func TestRestartXrayClearsTheRefusalOnceTheCoreRunsTheDesiredConfig(t *testing.T
 		_ = process.Stop()
 		pendingXrayRestart.Store(previousRestart)
 		xrayState.mu.Lock()
-		xrayState.process, xrayState.result, xrayState.heldBack = previousProcess, previousResult, ""
+		xrayState.process, xrayState.result, xrayState.causes = previousProcess, previousResult, heldBackCauses{}
 		xrayState.mu.Unlock()
 	})
 
-	xrayState.holdBack("config refused: port 443 is taken")
+	xrayState.setMismatchCause("config refused: port 443 is taken")
 	if err := svc.RestartXray(false); err != nil {
 		t.Fatalf("RestartXray: %v", err)
 	}
@@ -60,11 +60,11 @@ func TestRestartXrayClearsTheRefusalOnceTheCoreRunsTheDesiredConfig(t *testing.T
 func saveXrayState(t *testing.T) {
 	t.Helper()
 	xrayState.mu.Lock()
-	process, result, heldBack, refused, refusedErr := xrayState.process, xrayState.result, xrayState.heldBack, xrayState.refused, xrayState.refusedErr
+	process, result, heldBack, refused, refusedErr := xrayState.process, xrayState.result, xrayState.causes, xrayState.refused, xrayState.refusedErr
 	xrayState.mu.Unlock()
 	t.Cleanup(func() {
 		xrayState.mu.Lock()
-		xrayState.process, xrayState.result, xrayState.heldBack, xrayState.refused, xrayState.refusedErr = process, result, heldBack, refused, refusedErr
+		xrayState.process, xrayState.result, xrayState.causes, xrayState.refused, xrayState.refusedErr = process, result, heldBack, refused, refusedErr
 		xrayState.mu.Unlock()
 	})
 }
