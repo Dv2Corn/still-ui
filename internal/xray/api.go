@@ -190,10 +190,18 @@ func (x *XrayAPI) IsConnectedFor(proc *Process) bool {
 	if !ok {
 		return false
 	}
-	if proc != nil && (proc.Retired() || (proc.PID() > 0 && !proc.IsRunning())) {
+	if proc != nil && (proc.Retired() || !hasAPITarget(proc, proc.PID())) {
 		return false
 	}
 	return true
+}
+
+// PID-less test processes are allowed, but a systemd unit needs a live MainPID.
+func hasAPITarget(proc *Process, pid int) bool {
+	if pid <= 0 {
+		return proc.unit == nil
+	}
+	return proc.IsRunning()
 }
 
 func (x *XrayAPI) processBoundDialer(proc *Process, gen uint64) func(context.Context, string) (net.Conn, error) {
@@ -202,7 +210,7 @@ func (x *XrayAPI) processBoundDialer(proc *Process, gen uint64) func(context.Con
 			return nil, ErrXrayNotRunning
 		}
 		pid := proc.PID()
-		if pid > 0 && !proc.IsRunning() {
+		if !hasAPITarget(proc, pid) {
 			return nil, ErrXrayNotRunning
 		}
 		x.connMu.Lock()
@@ -258,6 +266,11 @@ func verifyConnectedPeerWithSettle(ctx context.Context, proc *Process, pid int, 
 		}
 		peerOwnershipScans.Add(1)
 		err = VerifyConnectedTCPPeer(pid, localTCP, remoteTCP)
+		if proc.unit != nil && errors.Is(err, os.ErrPermission) {
+			checkCtx, cancel := context.WithDeadline(ctx, deadline)
+			defer cancel()
+			return verifyUnitTCPPeer(checkCtx, proc.unit, pid, localTCP, remoteTCP)
+		}
 		if err == nil || errors.Is(err, ErrSocketOwnershipUnavailable) {
 			return err
 		}

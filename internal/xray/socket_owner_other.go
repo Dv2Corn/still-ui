@@ -3,6 +3,7 @@
 package xray
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/netip"
@@ -88,4 +89,9 @@ func ProcessListeningSockets(pid int) ([]OwnedSocket, error) {
 		}
 	}
 	return out, nil
+}
+
+// Unit mode is Linux-only.
+func verifyUnitTCPPeer(_ context.Context, _ *unitControl, _ int, _, _ *net.TCPAddr) error {
+	return ErrSocketOwnershipUnavailable
 }

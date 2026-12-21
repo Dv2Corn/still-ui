@@ -34,6 +34,13 @@ func processSocketInodes(pid int) (map[uint64]struct{}, error) {
 	inodes := make(map[uint64]struct{}, len(entries))
 	for _, entry := range entries {
 		target, err := os.Readlink(filepath.Join(fdDir, entry.Name()))
+		// DAC_OVERRIDE may allow listing the directory but not reading its links.
+		if errors.Is(err, os.ErrPermission) {
+			if procShowsExit(pid) {
+				return nil, nil
+			}
+			return nil, fmt.Errorf("%w: %w", ErrSocketOwnershipUnavailable, err)
+		}
 		if err != nil {
 			continue
 		}
