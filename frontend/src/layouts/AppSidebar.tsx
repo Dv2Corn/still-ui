@@ -201,9 +201,10 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
 
   const afterDrawerChange = (open: boolean) => {
     if (open) {
-      // The drawer initially focuses its wrapper; do not steal focus if the
-      // user has already moved to another control during the animation.
-      if (document.activeElement?.contains(drawerCloseRef.current)) {
+      // Focus can still be on the trigger when the animation ends. Respect
+      // any control the user has already moved to inside the drawer.
+      const active = document.activeElement;
+      if (active === drawerTriggerRef.current || active?.contains(drawerCloseRef.current)) {
         drawerCloseRef.current?.focus({ preventScroll: true });
       }
     } else if (restoreDrawerFocus.current) {
