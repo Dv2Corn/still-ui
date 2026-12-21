@@ -242,6 +242,14 @@ func (a *SettingController) updateUser(c *gin.Context) {
 	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifyUser"), err)
 }
 
+// The restart response uses zero when a listener port is unknown.
+func panelRestartPort(port int) int32 {
+	if port < 1 || port > 65535 {
+		return 0
+	}
+	return int32(port)
+}
+
 // restartPanel restarts the panel service after a delay.
 func (a *SettingController) restartPanel(c *gin.Context) {
 	answer := entity.PanelRestart{TLS: c.Request.TLS != nil, NextTLS: a.settingService.DirectHTTPSConfigured()}
@@ -254,9 +262,9 @@ func (a *SettingController) restartPanel(c *gin.Context) {
 		return &nodepb.Envelope{
 			Obj: &nodepb.Envelope_PanelRestart{
 				PanelRestart: &nodepb.PanelRestart{
-					Port:     int32(answer.Port),
+					Port:     panelRestartPort(answer.Port),
 					Tls:      answer.TLS,
-					NextPort: int32(answer.NextPort),
+					NextPort: panelRestartPort(answer.NextPort),
 					NextTls:  answer.NextTLS,
 				},
 			},

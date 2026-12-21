@@ -94,10 +94,11 @@ func xrayAssetExists(name string) bool {
 // fetchedOnDemand reports a database that is absent only because nothing has used it yet:
 // the panel knows its upstream and downloads it when a config first names it.
 func fetchedOnDemand(name string) bool {
-	if _, known := geofileAllowlist[name]; !known {
+	entry, known := geofileAllowlist[name]
+	if !known {
 		return false
 	}
-	return geofilesInstallIntoCoreAssets() && !xrayAssetExists(name)
+	return geofilesInstallIntoCoreAssets() && !xrayAssetExists(entry.FileName)
 }
 
 // missingGeofiles lists the databases cfg names that the panel has yet to download.
