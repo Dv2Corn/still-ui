@@ -135,6 +135,8 @@ func TestNodeMixedCreateConverges(t *testing.T) {
 			}
 			return count == 1 && id != "" && id == credential, fmt.Sprintf("port=%d count=%d", port, count)
 		})
+		// After a restart the panel can serve the stored clients before the core listens.
+		waitMovePort(t, port, true)
 		probeVLESSPayload(t, port, credential, target)
 	}
 	for _, host := range append([]*panel{master}, receivers...) {
@@ -170,6 +172,7 @@ func TestEnabledAliasDeleteRemovesLiveVLESSUser(t *testing.T) {
 	client := vlessClient(email)
 	credential := newUUID(email)
 	p.call(http.MethodPost, "/panel/api/clients/add", map[string]any{"client": client, "inboundIds": []int{inbound.Id}})
+	waitMovePort(t, port, true)
 	probeVLESSPayload(t, port, credential, target)
 	raw := fmt.Sprintf(`{"decryption":"none","clients":[{"Email":%q,"id":%q,"\u0045nable":true}]}`, email, credential)
 	setFixtureInboundSettings(p, inbound.Id, raw)
