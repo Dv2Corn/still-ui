@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -233,10 +234,6 @@ func mergeMasterRouting(routerCfg, outbounds json_util.RawMessage, rows []model.
 			break
 		}
 	}
-	merged := make([]any, 0, len(rules)+len(pushed))
-	merged = append(merged, rules[:at]...)
-	merged = append(merged, pushed...)
-	merged = append(merged, rules[at:]...)
-	routing["rules"] = merged
+	routing["rules"] = slices.Insert(rules, at, pushed...)
 	return json.Marshal(routing)
 }

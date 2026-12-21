@@ -26,6 +26,14 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 )
 
+func TestPanelRestartPort(t *testing.T) {
+	for port, want := range map[int]int32{-1: 0, 0: 0, 1: 1, 8443: 8443, 65535: 65535, 65536: 0} {
+		if got := panelRestartPort(port); got != want {
+			t.Errorf("panelRestartPort(%d) = %d, want %d", port, got, want)
+		}
+	}
+}
+
 func TestPanelRestartScopeAndDelayedHook(t *testing.T) {
 	engine, auth := newAPIAuthTestEngine(t)
 	NewSettingController(engine.Group("/panel/api", auth.checkAPIAuth, auth.enforceTokenScope))
