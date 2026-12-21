@@ -127,10 +127,11 @@ type (
 )
 
 // copyPooled copies src into dst with a pooled buffer.
-func copyPooled(dst io.Writer, src io.Reader) {
+func copyPooled(dst io.Writer, src io.Reader) error {
 	buf := relayBuffers.Get().(*[]byte)
 	defer relayBuffers.Put(buf)
-	_, _ = io.CopyBuffer(relayWriter{dst}, relayReader{src}, *buf)
+	_, err := io.CopyBuffer(relayWriter{dst}, relayReader{src}, *buf)
+	return err
 }
 
 // halfCloseIdle bounds how long the surviving direction of a half-closed pair
@@ -179,8 +180,8 @@ func (r *guardedReader) arm() {
 	_ = r.conn.SetReadDeadline(time.Now().Add(halfCloseIdle))
 }
 
-// pipeBothWays copies a and b into each other until BOTH directions end,
-// half-closing each far side in turn so a half-closed peer still gets its reply.
+// pipeBothWays preserves clean half-close replies and closes both endpoints
+// immediately on a hard copy error to unblock outstanding reads and writes.
 func pipeBothWays(a, b net.Conn) {
 	pipeBothWaysIdle(a, b, 0)
 }
@@ -198,15 +199,19 @@ func pipeBothWaysIdle(a, b net.Conn, idle time.Duration) {
 	// copy just signalled EOF to.
 	pipe := func(dst, src *guardedReader) {
 		defer wg.Done()
-		copyPooled(dst.conn, src)
+		err := copyPooled(dst.conn, src)
 		// A quiet pair ends whole: the half-close grace is for a side that finished, not one idle.
-		if idle > 0 && time.Since(time.Unix(0, lastRead.Load())) >= idle {
+		if err != nil || (idle > 0 && time.Since(time.Unix(0, lastRead.Load())) >= idle) {
 			_ = a.Close()
 			_ = b.Close()
 			return
 		}
 		if cw, ok := dst.conn.(closeWriter); ok {
-			_ = cw.CloseWrite()
+			if err := cw.CloseWrite(); err != nil {
+				_ = a.Close()
+				_ = b.Close()
+				return
+			}
 		} else {
 			_ = dst.conn.Close()
 		}
@@ -468,6 +473,7 @@ type UDPRelay struct {
 	// Keyed by the comparable netip.AddrPort, like udpForwardListener's own
 	// session map: src.String() would allocate on every relayed datagram.
 	mu       sync.Mutex
+	closed   bool
 	sessions map[netip.AddrPort]*socks5UDPSession
 	slots    *peerSlots
 }
@@ -484,6 +490,10 @@ func NewUDPRelay(relay SocksRelay, gstack *stack.Stack) *UDPRelay {
 // reusing it for subsequent packets from the same src.
 func (u *UDPRelay) Handle(src, dst netip.AddrPort, email string, payload []byte) {
 	u.mu.Lock()
+	if u.closed {
+		u.mu.Unlock()
+		return
+	}
 	sess, ok := u.sessions[src]
 	u.mu.Unlock()
 
@@ -498,6 +508,12 @@ func (u *UDPRelay) Handle(src, dst netip.AddrPort, email string, payload []byte)
 			return
 		}
 		u.mu.Lock()
+		if u.closed {
+			u.mu.Unlock()
+			fresh.Close()
+			u.slots.release(email)
+			return
+		}
 		// Associating happens off-lock, so a concurrent Handle for the same src
 		// may already have published one; keep it, so the key has a single pump.
 		if existing, dup := u.sessions[src]; dup {
@@ -565,6 +581,7 @@ func (u *UDPRelay) CloseSessions(match func(netip.Addr) bool) {
 func (u *UDPRelay) Close() {
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	u.closed = true
 	for k, s := range u.sessions {
 		s.Close()
 		delete(u.sessions, k)
