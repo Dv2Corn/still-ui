@@ -76,7 +76,7 @@ curl_stub() {
 load_function "$repo_root/update.sh" _fail
 load_function "$repo_root/update.sh" _verify_update_checksum
 load_function "$repo_root/update.sh" _check_update_tag
-curl_bin=curl_stub
+curl_cmd=(curl_stub)
 ARCHIVE="$work/still-ui-linux-amd64.tar.gz"
 
 for mode in ok wrong missing error; do
@@ -105,6 +105,7 @@ check "update.sh accepts no tag (latest release)" 0 "" "$?" "$out"
 
 # --- install.sh --------------------------------------------------------------
 load_function "$repo_root/install.sh" verify_release_checksum
+load_function "$repo_root/install.sh" is_nonempty_regular_file
 load_function "$repo_root/install.sh" require_archive_files
 # shellcheck disable=SC2317,SC2329
 curl() { curl_stub "$@"; }
@@ -125,10 +126,9 @@ unset -f curl
 mkdir -p "$work/pkg/still-ui"
 printf 'bin' > "$work/pkg/still-ui/x-ui"
 printf 'menu' > "$work/pkg/still-ui/x-ui.sh"
-tar -C "$work/pkg" -czf "$ARCHIVE" still-ui
-out=$(require_archive_files "$ARCHIVE" x-ui.sh 2>&1)
+out=$(require_archive_files "$work/pkg" x-ui.sh 2>&1)
 check "install.sh finds x-ui.sh in the archive" 0 "" "$?" "$out"
-out=$(require_archive_files "$ARCHIVE" x-ui.sh x-ui.service.debian 2>&1)
+out=$(require_archive_files "$work/pkg" x-ui.sh x-ui.service.debian 2>&1)
 check "install.sh refuses an archive without its unit" 1 "has no still-ui/x-ui.service.debian" "$?" "$out"
 
 # install.sh, update.sh and the units come from the verified archive only.

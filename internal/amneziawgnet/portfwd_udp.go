@@ -43,6 +43,7 @@ type udpForwardListener struct {
 	pc net.PacketConn
 
 	mu       sync.Mutex
+	closed   bool
 	sessions map[netip.AddrPort]*udpForwardSession
 }
 
@@ -75,6 +76,10 @@ func (l *udpForwardListener) readLoop(gstack *stack.Stack, inboundID int, key po
 		}
 
 		l.mu.Lock()
+		if l.closed {
+			l.mu.Unlock()
+			return
+		}
 		sess, exists := l.sessions[src]
 		l.mu.Unlock()
 
@@ -94,11 +99,25 @@ func (l *udpForwardListener) readLoop(gstack *stack.Stack, inboundID int, key po
 				logger.Warningf("amneziawgnet: port-forward: inbound %d peer %q: dial tunnel %s:%d: %v", inboundID, key.email, addr, key.port, err)
 				continue
 			}
-			sess = &udpForwardSession{conn: conn, email: key.email}
+			fresh := &udpForwardSession{conn: conn, email: key.email}
 			l.mu.Lock()
-			l.sessions[src] = sess
-			l.mu.Unlock()
-			go l.pump(src, sess)
+			if l.closed {
+				l.mu.Unlock()
+				conn.Close()
+				portForwardUDPSlots.release(key.email, src.Addr())
+				return
+			}
+			if existing, dup := l.sessions[src]; dup {
+				l.mu.Unlock()
+				conn.Close()
+				portForwardUDPSlots.release(key.email, src.Addr())
+				sess = existing
+			} else {
+				l.sessions[src] = fresh
+				l.mu.Unlock()
+				sess = fresh
+				go l.pump(src, fresh)
+			}
 		}
 		// buf is reused by the next ReadFrom the instant this loop continues,
 		// so the session's own goroutine can't be handed a slice into it --
@@ -116,7 +135,9 @@ func (l *udpForwardListener) readLoop(gstack *stack.Stack, inboundID int, key po
 func (l *udpForwardListener) pump(src netip.AddrPort, sess *udpForwardSession) {
 	defer func() {
 		l.mu.Lock()
-		delete(l.sessions, src)
+		if l.sessions[src] == sess {
+			delete(l.sessions, src)
+		}
 		l.mu.Unlock()
 		sess.conn.Close()
 		portForwardUDPSlots.release(sess.email, src.Addr())
@@ -137,6 +158,7 @@ func (l *udpForwardListener) pump(src netip.AddrPort, sess *udpForwardSession) {
 // Close tears down every open session and the underlying socket.
 func (l *udpForwardListener) Close() {
 	l.mu.Lock()
+	l.closed = true
 	sessions := l.sessions
 	l.sessions = map[netip.AddrPort]*udpForwardSession{}
 	l.mu.Unlock()
