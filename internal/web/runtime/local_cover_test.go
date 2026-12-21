@@ -207,7 +207,7 @@ func TestLocalUpdateAcrossSidecarProtocols(t *testing.T) {
 		local := NewLocal(LocalDeps{
 			APIPort:        func() int { return port },
 			SetNeedRestart: func() { restarts++ },
-			InboundApplied: func(*xray.InboundConfig) { applied++ },
+			InboundApplied: func(*xray.Process) { applied++ },
 		})
 		sidecar := &model.Inbound{Id: 9, Tag: "x9", Protocol: side, Enable: true, Settings: "{}"}
 
@@ -217,10 +217,10 @@ func TestLocalUpdateAcrossSidecarProtocols(t *testing.T) {
 		if err := local.UpdateInbound(ctx, sidecar, vless(false)); err != nil || applied != 1 {
 			t.Fatalf("%s -> disabled vless: err=%v applied=%d", side, err, applied)
 		}
-		if err := local.UpdateInbound(ctx, vless(true), sidecar); err != nil || applied != 1 {
+		if err := local.UpdateInbound(ctx, vless(true), sidecar); err != nil || applied != 2 {
 			t.Fatalf("vless -> %s: err=%v applied=%d", side, err, applied)
 		}
-		if err := local.UpdateInbound(ctx, sidecar, sidecar); err != nil || applied != 1 {
+		if err := local.UpdateInbound(ctx, sidecar, sidecar); err != nil || applied != 2 {
 			t.Fatalf("%s -> %s: err=%v applied=%d", side, side, err, applied)
 		}
 		if side == model.AmneziaWG && restarts != 4 {
