@@ -25,6 +25,8 @@ export interface AllSetting {
   backupKeep: number;
   backupSchedule: string;
   backupTelegram: boolean;
+  clientTrafficAlertMB: number;
+  clientTrafficAlertMinutes: number;
   connLogDestination: string;
   connLogEnable: boolean;
   connLogMaxSizeMB: number;
@@ -150,6 +152,7 @@ export interface AllSetting {
   subHwidDefaultLimit: number;
   subHwidExpireDays: number;
   subHwidLimitNotice: string;
+  subHwidManualImportOnPage: boolean;
   subHwidNoIdNotice: string;
   subHwidNoIdPolicy: string;
   subHwidRejectWithConfig: boolean;
@@ -268,6 +271,8 @@ export interface AllSettingView {
   backupKeep: number;
   backupSchedule: string;
   backupTelegram: boolean;
+  clientTrafficAlertMB: number;
+  clientTrafficAlertMinutes: number;
   connLogDestination: string;
   connLogEnable: boolean;
   connLogMaxSizeMB: number;
@@ -403,6 +408,7 @@ export interface AllSettingView {
   subHwidDefaultLimit: number;
   subHwidExpireDays: number;
   subHwidLimitNotice: string;
+  subHwidManualImportOnPage: boolean;
   subHwidNoIdNotice: string;
   subHwidNoIdPolicy: string;
   subHwidRejectWithConfig: boolean;
@@ -1276,6 +1282,7 @@ export interface InboundOption {
   ssMethod: string;
   tag: string;
   tlsFlowCapable: boolean;
+  tlsServerName?: string;
   tuicServer?: TuicServerSettings | null;
   wgClientAllowedIPs?: string;
   wgDns?: string;
@@ -1328,6 +1335,14 @@ export interface InboundSummaryRow {
   up: number;
 }
 
+export interface InboundTagChangeCheck {
+  loopbackRefs: number;
+  reason: string;
+  routingRefs: number;
+  unchanged: boolean;
+  valid: boolean;
+}
+
 export interface InboundTrafficSummary {
   down: number;
   enable: boolean;
@@ -1354,6 +1369,42 @@ export interface MLDSA65Response {
 export interface MLKEM768Response {
   client: string;
   seed: string;
+}
+
+export interface MasterRouting {
+  hash: string;
+  masterGuid: string;
+  rules: string;
+  updatedAt: number;
+}
+
+export interface MasterRoutingAck {
+  hash: string;
+}
+
+export interface MixedProxyAccount {
+  number: number;
+  pass: string;
+  user: string;
+}
+
+export interface MixedProxyEndpoint {
+  address: string;
+  links: MixedProxyLink[];
+}
+
+export interface MixedProxyLink {
+  account: number;
+  http: string;
+  plain: string;
+  socks5: string;
+  socks5h: string;
+  telegram: string;
+}
+
+export interface MixedProxyLinks {
+  accounts: MixedProxyAccount[];
+  endpoints: MixedProxyEndpoint[];
 }
 
 export interface Msg {
@@ -1417,7 +1468,10 @@ export interface Node {
   pinnedCertSha256: string;
   port: number;
   remark: string;
+  routingError: string;
+  routingHash: string;
   scheme: string;
+  sharedRouting: boolean;
   status: string;
   telemetry?: NodeTelemetry | null;
   tlsVerifyMode: string;
@@ -1551,9 +1605,15 @@ export interface NodeSnapshotAttachment {
   inboundId: number;
 }
 
+export interface NodeSnapshotInboundRef {
+  id: number;
+  token: string;
+}
+
 export interface NodeSnapshotStructure {
   attachments: NodeSnapshotAttachment[];
-  inbounds: Inbound | null[];
+  inboundRefs?: NodeSnapshotInboundRef[];
+  inbounds: Inbound[] | null;
 }
 
 export interface NodeTelemetry {
@@ -1625,7 +1685,10 @@ export interface NodeView {
   pinnedCertSha256: string;
   port: number;
   remark: string;
+  routingError: string;
+  routingHash: string;
   scheme: string;
+  sharedRouting: boolean;
   status: string;
   telemetry?: NodeTelemetry | null;
   tlsVerifyMode: string;
@@ -1644,6 +1707,21 @@ export interface NodeView {
   xrayError: string;
   xrayState: string;
   xrayVersion: string;
+}
+
+export interface OpenVPNFinding {
+  capability: string;
+  code?: string;
+  directive?: string;
+  line: number;
+}
+
+export interface OpenVPNPreflightReport {
+  entries: OpenVPNFinding[];
+  inspected: boolean;
+  terminal?: OpenVPNFinding | null;
+  truncated: boolean;
+  validated: boolean;
 }
 
 export interface OutboundTraffics {
@@ -1907,6 +1985,12 @@ export interface Setting {
   id: number;
   key: string;
   value: string;
+}
+
+export interface SharedRouting {
+  hash: string;
+  nodeIds: number[];
+  rules: unknown;
 }
 
 export interface Status {

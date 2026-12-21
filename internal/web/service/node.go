@@ -26,9 +26,12 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/json_util"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/wirecodec"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/wirecodec/nodepb"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 
+	"google.golang.org/protobuf/proto"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -59,6 +62,11 @@ type HeartbeatPatch struct {
 	// Xray core health on the node.
 	XrayState string
 	XrayError string
+
+	capsHeader        string
+	capsObserved      bool
+	protoRejected     bool
+	configLimitHeader string
 }
 
 type NodeService struct{}
@@ -731,6 +739,7 @@ func FilterNodeSnapshot(n *model.Node, snap *runtime.TrafficSnapshot) {
 }
 
 func (s *NodeService) Delete(id int) error {
+	routingHolder := s.sharedRoutingHolder(id)
 	// Order the attachment check with snapshot adoption on the shared writer.
 	var hadEgress bool
 	if err := runSerializedTx(func(tx *gorm.DB) error {
@@ -786,6 +795,7 @@ func (s *NodeService) Delete(id int) error {
 	clearNodeReplicaRetirementHint(id)
 	clearDeferredDepletionHint(id)
 	invalidateNodeHealthEnrollment(id)
+	removeSharedRoutingFromDeleted(routingHolder)
 	if mgr := runtime.GetManager(); mgr != nil {
 		mgr.InvalidateNode(id)
 	}
@@ -1043,8 +1053,29 @@ func (s *NodeService) updateHeartbeat(ctx context.Context, id int, sampled *mode
 	if p.Status != "online" || peerChanged {
 		invalidateNodeOnlinePolls(id)
 	}
-	if mgr := runtime.GetManager(); mgr != nil && peerChanged {
-		mgr.InvalidateNodeSnapshot(id)
+	peerRestarted := p.Guid != "" && ((old.Guid != "" && old.Guid != p.Guid) || (p.UptimeSecs > 0 && p.UptimeSecs < old.UptimeSecs))
+	if mgr := runtime.GetManager(); mgr != nil {
+		if peerChanged {
+			mgr.InvalidateNodeSnapshot(id)
+		}
+		// Manual probes also persist telemetry for disabled nodes. Only an
+		// accepted enabled enrollment can publish capability observations.
+		if sampled != nil && old.Enable {
+			if !peerRestarted && p.Status == "online" && p.capsObserved {
+				accepted := old
+				if p.Guid != "" {
+					accepted.Guid = p.Guid
+				}
+				h := make(http.Header, 2)
+				h.Set(wirecodec.CapsHeader, p.capsHeader)
+				if p.configLimitHeader != "" {
+					h.Set(wirecodec.ConfigLimitHeader, p.configLimitHeader)
+				}
+				mgr.RecordNodeCaps(&accepted, h)
+			} else if p.protoRejected {
+				mgr.ClearNodeProtobufSupport(sampled)
+			}
+		}
 	}
 	if p.Status == "online" && (old.Status != "online" || peerChanged || (p.PanelVersion != "" && p.PanelVersion != old.PanelVersion)) {
 		RearmNodeReplicaRetirements(id)
@@ -1413,7 +1444,13 @@ func (s *NodeService) probe(ctx context.Context, n *model.Node, proxyURL string,
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	req.Header.Set("Accept", "application/json")
+	mgr := runtime.GetManager()
+	wantProto := mgr != nil && mgr.NodeSupportsProtobuf(n)
+	if wantProto {
+		req.Header.Set("Accept", wirecodec.MediaTypeProtobuf)
+	} else {
+		req.Header.Set("Accept", "application/json")
+	}
 	if online {
 		req.Header.Set(xray.NodeOnlineHeader, xray.NodeOnlineVersion)
 	}
@@ -1434,65 +1471,141 @@ func (s *NodeService) probe(ctx context.Context, n *model.Node, proxyURL string,
 	patch.LatencyMs = int(time.Since(start) / time.Millisecond)
 
 	if resp.StatusCode != http.StatusOK {
+		if wantProto {
+			caps := resp.Header.Get(wirecodec.CapsHeader)
+			patch.protoRejected = resp.StatusCode == http.StatusNotAcceptable ||
+				resp.StatusCode == http.StatusUnsupportedMediaType ||
+				(caps != "" && !slices.Contains(strings.Split(caps, ","), wirecodec.CapProtobuf))
+		}
 		patch.LastError = fmt.Sprintf("HTTP %d from remote panel", resp.StatusCode)
 		return patch, errors.New(patch.LastError)
 	}
 
-	var envelope struct {
-		Online  json.RawMessage `json:"nodeOnline"`
-		Success bool            `json:"success"`
-		Msg     string          `json:"msg"`
-		Obj     *struct {
-			nodeStatusMetrics
-			Xray struct {
-				Version  string `json:"version"`
-				State    string `json:"state"`
-				ErrorMsg string `json:"errorMsg"`
-			} `json:"xray"`
-			PanelVersion    string `json:"panelVersion"`
-			UpstreamVersion string `json:"upstreamVersion"`
-			PanelGuid       string `json:"panelGuid"`
-		} `json:"obj"`
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxProbeBodyBytes)).Decode(&envelope); err != nil {
-		patch.LastError = "decode response: " + err.Error()
-		return patch, err
-	}
-	if !envelope.Success {
-		patch.LastError = "remote returned success=false: " + envelope.Msg
-		return patch, errors.New(patch.LastError)
-	}
-	// A panel that has not sampled its status yet answers success with a null
-	// obj; saying so beats "success=false: " with nothing after the colon.
-	if envelope.Obj == nil {
-		patch.LastError = "remote panel reported no status yet; it may still be starting up"
-		return patch, errors.New(patch.LastError)
-	}
-	o := envelope.Obj
-	// Checked before any field is copied: a refused answer carries nothing the node reported.
-	if len(o.PanelGuid) > maxPanelGuidLen {
-		patch.LastError = fmt.Sprintf("remote panel reported a %d-byte panelGuid", len(o.PanelGuid))
-		return patch, errors.New(patch.LastError)
-	}
-	patch.SupportsOnline = resp.Header.Get(xray.NodeOnlineHeader) == xray.NodeOnlineVersion
-	if online && patch.SupportsOnline {
-		patch.OnlineReportBytes = len(envelope.Online)
-		if patch.OnlineReportBytes > xray.NodeOnlineMaxReportBytes {
-			return patch, ErrNodePresenceReportTooLarge
+	var (
+		sample             *model.NodeTelemetry
+		unavailableMetrics []string
+		xrayVersion        string
+		xrayState          string
+		xrayError          string
+		panelVersion       string
+		upstreamVersion    string
+		panelGuid          string
+	)
+	supportsOnline := resp.Header.Get(xray.NodeOnlineHeader) == xray.NodeOnlineVersion
+	if wirecodec.IsProtobufMediaType(resp.Header.Get("Content-Type")) {
+		raw, rerr := io.ReadAll(io.LimitReader(resp.Body, maxProbeBodyBytes+1))
+		if rerr != nil {
+			patch.LastError = "decode response: " + rerr.Error()
+			return patch, rerr
 		}
-		if len(envelope.Online) != 0 {
-			var report *xray.NodeOnlineReport
-			if err := json.Unmarshal(envelope.Online, &report); err != nil {
-				return patch, ErrNodePresenceReportMalformed
+		if len(raw) > maxProbeBodyBytes {
+			err := fmt.Errorf("probe response exceeds %d bytes", maxProbeBodyBytes)
+			patch.LastError = "decode response: " + err.Error()
+			return patch, err
+		}
+		pbEnv, perr := nodepb.UnmarshalEnvelopeBounded(raw, nodepb.DefaultEnvelopeLimits)
+		if perr != nil {
+			patch.LastError = "decode response: " + perr.Error()
+			return patch, perr
+		}
+		if !pbEnv.Success {
+			patch.LastError = "remote returned success=false: " + pbEnv.Msg
+			return patch, errors.New(patch.LastError)
+		}
+		pbResp := pbEnv.GetServerStatus()
+		if pbResp == nil || pbResp.Status == nil {
+			patch.LastError = "remote panel reported no status yet; it may still be starting up"
+			return patch, errors.New(patch.LastError)
+		}
+		if n := len(pbResp.Status.PanelGuid); n > maxPanelGuidLen {
+			patch.LastError = fmt.Sprintf("remote panel reported a %d-byte panelGuid", n)
+			return patch, errors.New(patch.LastError)
+		}
+		patch.SupportsOnline = supportsOnline
+		if online && patch.SupportsOnline {
+			if pbResp.NodeOnline == nil {
+				return patch, ErrNodePresenceReportUnavailable
 			}
-			patch.Online = report
+			patch.OnlineReportBytes = proto.Size(pbResp.NodeOnline)
+			if patch.OnlineReportBytes > xray.NodeOnlineMaxReportBytes {
+				return patch, ErrNodePresenceReportTooLarge
+			}
+			patch.Online = runtime.NodeOnlineReportFromProto(pbResp.NodeOnline)
 		}
-		if patch.Online == nil {
-			return patch, ErrNodePresenceReportUnavailable
+		st := pbResp.Status
+		if len(st.UnavailableMetrics) > 0 {
+			unavailableMetrics = append([]string(nil), st.UnavailableMetrics...)
 		}
+		sample = serverStatusTelemetryFromProto(st, time.Now())
+		xrayVersion = st.XrayVersion
+		xrayState = st.XrayState
+		xrayError = st.XrayErrorMsg
+		panelVersion = st.PanelVersion
+		upstreamVersion = st.UpstreamVersion
+		panelGuid = st.PanelGuid
+	} else {
+		var envelope struct {
+			Online  json.RawMessage `json:"nodeOnline"`
+			Success bool            `json:"success"`
+			Msg     string          `json:"msg"`
+			Obj     *struct {
+				nodeStatusMetrics
+				Xray struct {
+					Version  string `json:"version"`
+					State    string `json:"state"`
+					ErrorMsg string `json:"errorMsg"`
+				} `json:"xray"`
+				PanelVersion    string `json:"panelVersion"`
+				UpstreamVersion string `json:"upstreamVersion"`
+				PanelGuid       string `json:"panelGuid"`
+			} `json:"obj"`
+		}
+		if err := json.NewDecoder(io.LimitReader(resp.Body, maxProbeBodyBytes)).Decode(&envelope); err != nil {
+			patch.LastError = "decode response: " + err.Error()
+			return patch, err
+		}
+		if !envelope.Success {
+			patch.LastError = "remote returned success=false: " + envelope.Msg
+			return patch, errors.New(patch.LastError)
+		}
+		// A panel that has not sampled its status yet answers success with a null
+		// obj; saying so beats "success=false: " with nothing after the colon.
+		if envelope.Obj == nil {
+			patch.LastError = "remote panel reported no status yet; it may still be starting up"
+			return patch, errors.New(patch.LastError)
+		}
+		o := envelope.Obj
+		if n := len(o.PanelGuid); n > maxPanelGuidLen {
+			patch.LastError = fmt.Sprintf("remote panel reported a %d-byte panelGuid", n)
+			return patch, errors.New(patch.LastError)
+		}
+		patch.SupportsOnline = supportsOnline
+		if online && patch.SupportsOnline {
+			patch.OnlineReportBytes = len(envelope.Online)
+			if patch.OnlineReportBytes > xray.NodeOnlineMaxReportBytes {
+				return patch, ErrNodePresenceReportTooLarge
+			}
+			if len(envelope.Online) != 0 {
+				var report *xray.NodeOnlineReport
+				if err := json.Unmarshal(envelope.Online, &report); err != nil {
+					return patch, ErrNodePresenceReportMalformed
+				}
+				patch.Online = report
+			}
+			if patch.Online == nil {
+				return patch, ErrNodePresenceReportUnavailable
+			}
+		}
+		unavailableMetrics = o.UnavailableMetrics
+		sample = o.telemetry(time.Now())
+		xrayVersion = o.Xray.Version
+		xrayState = o.Xray.State
+		xrayError = o.Xray.ErrorMsg
+		panelVersion = o.PanelVersion
+		upstreamVersion = o.UpstreamVersion
+		panelGuid = o.PanelGuid
 	}
-	patch.UnavailableMetrics = o.UnavailableMetrics
-	sample := o.telemetry(time.Now())
+	patch.UnavailableMetrics = unavailableMetrics
 	patch.Telemetry = sample
 	if sample.CpuPct != nil {
 		patch.CpuPct = *sample.CpuPct
@@ -1500,12 +1613,12 @@ func (s *NodeService) probe(ctx context.Context, n *model.Node, proxyURL string,
 	if sample.MemTotalBytes != nil && sample.MemUsedBytes != nil {
 		patch.MemPct = float64(*sample.MemUsedBytes) * 100 / float64(*sample.MemTotalBytes)
 	}
-	patch.XrayVersion = o.Xray.Version
-	patch.XrayState = o.Xray.State
-	patch.XrayError = o.Xray.ErrorMsg
-	patch.PanelVersion = o.PanelVersion
-	patch.UpstreamVersion = o.UpstreamVersion
-	patch.Guid = o.PanelGuid
+	patch.XrayVersion = xrayVersion
+	patch.XrayState = xrayState
+	patch.XrayError = xrayError
+	patch.PanelVersion = panelVersion
+	patch.UpstreamVersion = upstreamVersion
+	patch.Guid = panelGuid
 	if sample.UptimeSecs != nil {
 		patch.UptimeSecs = *sample.UptimeSecs
 	}
@@ -1519,6 +1632,9 @@ func (s *NodeService) probe(ctx context.Context, n *model.Node, proxyURL string,
 			patch.UnavailableMetrics = append(patch.UnavailableMetrics, metric.key)
 		}
 	}
+	patch.capsHeader = resp.Header.Get(wirecodec.CapsHeader)
+	patch.configLimitHeader = resp.Header.Get(wirecodec.ConfigLimitHeader)
+	patch.capsObserved = true
 	return patch, nil
 }
 

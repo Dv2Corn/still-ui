@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { AllSetting } from '@/models/setting';
 
 export interface NotificationEventConfig {
   key: string;
@@ -13,6 +14,10 @@ export interface NotificationEventConfig {
     settingValue: (key: string) => number;
     /** Writes another numeric setting. */
     setSetting: (key: string, v: number | null) => void;
+  }) => ReactNode;
+  rule?: (props: {
+    allSetting: AllSetting;
+    updateSetting: (patch: Partial<AllSetting>) => void;
   }) => ReactNode;
 }
 

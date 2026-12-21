@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { ClientRecord, InboundOption } from '@/hooks/useClients';
 import {
   amneziawgConfigFromLink,
+  genAmneziaWGConfigs,
   genAmneziaWGLinks,
-  genInboundLinks,
 } from '@/lib/xray/inbound-link';
 import { buildAmneziaWGClientConfig } from '@/pages/clients/amneziawgConfig';
 import type { Inbound } from '@/schemas/api/inbound';
@@ -40,11 +40,11 @@ describe('AmneziaWG configs carry the backend local-direct AllowedIPs', () => {
 
   it('inbounds page export: configs and vpn:// links use the list, and stay full tunnel without it', () => {
     expect(
-      allowedIPsLines(genInboundLinks({ ...input, amneziaWGAllowedIPs: LOCAL_DIRECT })),
+      allowedIPsLines(genAmneziaWGConfigs({ ...input, amneziaWGAllowedIPs: LOCAL_DIRECT })),
     ).toEqual([LOCAL_DIRECT]);
     const link = genAmneziaWGLinks({ ...input, amneziaWGAllowedIPs: LOCAL_DIRECT });
     expect(allowedIPsLines(amneziawgConfigFromLink(link))).toEqual([LOCAL_DIRECT]);
-    expect(allowedIPsLines(genInboundLinks(input))).toEqual(['0.0.0.0/0, ::/0']);
+    expect(allowedIPsLines(genAmneziaWGConfigs(input))).toEqual(['0.0.0.0/0, ::/0']);
   });
 
   it('clients page download/QR uses the inbound option list, and stays full tunnel without it', () => {

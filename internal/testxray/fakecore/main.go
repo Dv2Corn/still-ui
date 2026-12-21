@@ -59,7 +59,13 @@ func main() {
 		time.Sleep(time.Duration(ms) * time.Millisecond)
 	}
 
-	raw, err := os.ReadFile(*cfgPath)
+	var raw []byte
+	var err error
+	if *cfgPath == "stdin:" {
+		raw, err = io.ReadAll(os.Stdin)
+	} else {
+		raw, err = os.ReadFile(*cfgPath)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(23)
@@ -179,7 +185,11 @@ func main() {
 	if os.Getenv("TESTXRAY_IGNORE_SIGTERM") == "1" {
 		signal.Ignore(syscall.SIGTERM)
 	}
-	select {}
+	// A pure-Go build (darwin) with no accept loop running has no other goroutine,
+	// and the runtime kills a bare select{} there as a deadlock.
+	for {
+		time.Sleep(time.Hour)
+	}
 }
 
 type delayedAcceptListener struct {

@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/eventbus"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 )
 
 var cachedHostname string
@@ -173,6 +174,21 @@ func (t *Tgbot) formatEventMessage(e eventbus.Event) string {
 				"Threshold=="+strconv.Itoa(tgMemory)) + "\n" + t.I18nBot("tgbot.messages.hintMemoryHigh")
 		}
 		return ""
+
+	case eventbus.EventClientTrafficHigh:
+		data, ok := e.Data.(*eventbus.ClientTrafficData)
+		if !ok {
+			return ""
+		}
+		msg := header + "🚦 " + t.I18nBot("tgbot.messages.clientTrafficHigh",
+			"Limit=="+strconv.Itoa(data.LimitMB), "Minutes=="+strconv.Itoa(data.Minutes))
+		for _, client := range data.Clients {
+			msg += "\n" + html.EscapeString(client.Email) + " — " + common.FormatTraffic(client.Bytes)
+		}
+		if data.More > 0 {
+			msg += "\n" + t.I18nBot("tgbot.messages.clientTrafficMore", "Count=="+strconv.Itoa(data.More))
+		}
+		return msg
 
 	case eventbus.EventLoginAttempt:
 		if data, ok := e.Data.(*eventbus.LoginEventData); ok {

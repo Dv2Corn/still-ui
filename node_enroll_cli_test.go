@@ -132,7 +132,7 @@ func enrollPanelDeps(t *testing.T) (nodeEnrollDeps, *int) {
 			gin.SetMode(gin.TestMode)
 			engine := gin.New()
 			if domain, _ := settings.GetWebDomain(); domain != "" {
-				engine.Use(middleware.DomainValidatorMiddleware(domain))
+				engine.Use(middleware.DomainValidatorMiddleware(domain, ""))
 			}
 			engine.Any("/*path", func(c *gin.Context) {
 				token, _ := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")

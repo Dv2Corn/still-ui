@@ -28,6 +28,8 @@ func newGeodataEngine(t *testing.T) *gin.Engine {
 
 	dir := t.TempDir()
 	t.Setenv("XUI_BIN_FOLDER", dir)
+	// A core started by another test may have left its own asset path behind.
+	t.Setenv("XRAY_LOCATION_ASSET", dir)
 	writeGeositeDB(t, dir)
 	writeGeoipDB(t, dir)
 
@@ -213,6 +215,8 @@ func TestGeodataValidate(t *testing.T) {
 			wantTokens: []string{"ext:absent.dat:corp"},
 			wantReason: "fileMissing",
 		},
+		// The panel downloads this database itself when the config is applied.
+		{name: "a database fetched on first use is not reported", kind: "ip", tokens: "ext:geoip_IR.dat:ir"},
 		{
 			name:       "a geoip token in a domain field is reported",
 			kind:       "domain",

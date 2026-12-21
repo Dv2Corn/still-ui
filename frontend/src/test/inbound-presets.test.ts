@@ -2,19 +2,19 @@ import { describe, expect, it } from 'vitest';
 
 import { buildPresetInbound } from '@/lib/xray/inbound-presets';
 import { formValuesToWirePayload, rawInboundToFormValues } from '@/lib/xray/inbound-form-adapter';
-import { inboundFromDb } from '@/lib/xray/inbound-from-db';
-import { genHysteriaLink, genVlessLink } from '@/lib/xray/inbound-link';
+import { canEnableTlsFlow } from '@/lib/xray/protocol-capabilities';
 import { InboundFormSchema } from '@/schemas/forms/inbound-form';
 
 interface PresetStream {
   network: string;
+  security: string;
   xhttpSettings: { path: string; mode: string; xPaddingBytes: string };
   realitySettings: {
     target: string;
     serverNames: string[];
     privateKey: string;
     shortIds: string[];
-    settings: { publicKey: string };
+    settings: { publicKey: string; fingerprint: string };
   };
   tlsSettings: {
     certificates: Array<{ certificateFile: string; keyFile: string }>;
@@ -34,8 +34,10 @@ function savedPreset(
   return { wire, stream: JSON.parse(wire.streamSettings) as PresetStream };
 }
 
+// The backend renders links from these fields. Its wire output is covered by
+// internal/sub/{service_flow,xhttp_reality_e2e_linux,share_link_golden}_test.go.
 describe('mobile-network presets', () => {
-  it('VLESS REALITY preset puts fp=ios into the client link of that inbound', () => {
+  it('VLESS REALITY preset saves the iOS fingerprint and allows Vision', () => {
     const { wire, stream } = savedPreset('ruMobileReality', ({ realitySettings: reality }) => {
       reality.target = 'www.example.com:443';
       reality.serverNames = ['www.example.com'];
@@ -48,37 +50,22 @@ describe('mobile-network presets', () => {
     expect(shortIds.length).toBeGreaterThan(0);
     for (const id of shortIds) expect(id).toMatch(/^(?:[0-9a-f]{2}){1,8}$/);
 
-    const inbound = inboundFromDb({
-      ...wire,
-      settings: {
-        ...JSON.parse(wire.settings),
-        clients: [
-          {
-            id: '8b6f1a1e-6d39-4b0c-9a5e-3c1f0d1c2b3a',
-            email: 'a',
-            flow: 'xtls-rprx-vision',
-          },
-        ],
-      },
-      streamSettings: stream,
-      sniffing: JSON.parse(wire.sniffing),
+    expect(stream.realitySettings).toMatchObject({
+      serverNames: ['www.example.com'],
+      settings: { fingerprint: 'ios' },
     });
-    const link = new URL(
-      genVlessLink({
-        inbound,
-        address: 'vpn.example.test',
-        clientId: '8b6f1a1e-6d39-4b0c-9a5e-3c1f0d1c2b3a',
-        flow: 'xtls-rprx-vision',
+    expect(
+      canEnableTlsFlow({
+        protocol: wire.protocol,
+        settings: JSON.parse(wire.settings),
+        streamSettings: stream,
       }),
-    );
-    expect(link.searchParams.get('fp')).toBe('ios');
-    expect(link.searchParams.get('security')).toBe('reality');
-    expect(link.searchParams.get('flow')).toBe('xtls-rprx-vision');
+    ).toBe(true);
   });
 
   // Vision needs raw TCP: a vision client on this inbound would be refused by the server,
   // so its links must carry no flow; a fixed path would let anyone probe for the inbound.
-  it('VLESS XHTTP REALITY preset links carry the transport and no Vision flow', () => {
+  it('VLESS XHTTP REALITY preset saves the transport and disallows Vision', () => {
     const { wire, stream } = savedPreset('ruMobileXhttp', ({ realitySettings: reality }) => {
       reality.target = 'www.example.com:443';
       reality.serverNames = ['www.example.com'];
@@ -96,35 +83,20 @@ describe('mobile-network presets', () => {
     const again = buildPresetInbound('ruMobileXhttp').streamSettings as PresetStream;
     expect(again.xhttpSettings.path).not.toBe(path);
 
-    const inbound = inboundFromDb({
-      ...wire,
-      settings: {
-        ...JSON.parse(wire.settings),
-        clients: [{ id: '8b6f1a1e-6d39-4b0c-9a5e-3c1f0d1c2b3a', email: 'a', flow: '' }],
-      },
-      streamSettings: stream,
-      sniffing: JSON.parse(wire.sniffing),
+    expect(stream.realitySettings).toMatchObject({
+      serverNames: ['www.example.com'],
+      settings: { fingerprint: 'ios' },
     });
-    const link = new URL(
-      genVlessLink({
-        inbound,
-        address: 'vpn.example.test',
-        clientId: '8b6f1a1e-6d39-4b0c-9a5e-3c1f0d1c2b3a',
-        flow: 'xtls-rprx-vision',
+    expect(
+      canEnableTlsFlow({
+        protocol: wire.protocol,
+        settings: JSON.parse(wire.settings),
+        streamSettings: stream,
       }),
-    );
-    expect(Object.fromEntries(link.searchParams)).toMatchObject({
-      type: 'xhttp',
-      security: 'reality',
-      fp: 'ios',
-      sni: 'www.example.com',
-      path,
-      mode: 'auto',
-    });
-    expect(link.searchParams.get('flow')).toBeNull();
+    ).toBe(false);
   });
 
-  it('Hysteria2 preset listens on UDP 443 without Salamander in the link', () => {
+  it('Hysteria2 preset listens on UDP 443 without Salamander', () => {
     const { wire, stream } = savedPreset('ruMobileHysteria', ({ tlsSettings }) => {
       const cert = tlsSettings.certificates[0];
       cert.certificateFile = '/etc/ssl/certs/h.crt';
@@ -137,22 +109,7 @@ describe('mobile-network presets', () => {
       tlsSettings: { alpn: ['h3'] },
     });
 
-    const inbound = inboundFromDb({
-      ...wire,
-      settings: {
-        ...JSON.parse(wire.settings),
-        clients: [{ auth: 'secret-auth', email: 'a' }],
-      },
-      streamSettings: stream,
-      sniffing: JSON.parse(wire.sniffing),
-    });
-    const link = genHysteriaLink({
-      inbound,
-      address: 'vpn.example.test',
-      clientAuth: 'secret-auth',
-    });
-    expect(link.startsWith('hysteria2://')).toBe(true);
-    expect(new URL(link.replace(/^hysteria2:/, 'http:')).searchParams.get('obfs')).toBeNull();
-    expect(new URL(link.replace(/^hysteria2:/, 'http:')).port).toBe('443');
+    expect(JSON.parse(wire.settings)).toMatchObject({ version: 2 });
+    expect(stream).not.toHaveProperty('finalmask.udp');
   });
 });

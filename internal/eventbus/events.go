@@ -47,6 +47,9 @@ const (
 	EventProbeDown  EventType = "probe.down"
 	EventProbeUp    EventType = "probe.up"
 	EventProbeStale EventType = "probe.stale"
+
+	// Client usage
+	EventClientTrafficHigh EventType = "client.traffic.high"
 )
 
 // Event is the unit of information flowing through the bus.
@@ -104,4 +107,19 @@ type ProbeHealthData struct {
 	Error     string
 	LatencyMs int
 	SilentFor int // minutes without a report, for probe.stale
+}
+
+// ClientTrafficData lists the clients one check found over the traffic limit,
+// heaviest first; More counts those left off the list.
+type ClientTrafficData struct {
+	Clients []ClientTrafficUsage
+	More    int
+	LimitMB int
+	Minutes int
+}
+
+// ClientTrafficUsage is the traffic one client used inside the window.
+type ClientTrafficUsage struct {
+	Email string
+	Bytes int64
 }
