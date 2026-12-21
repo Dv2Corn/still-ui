@@ -113,14 +113,14 @@ func TestBindConflicts(t *testing.T) {
 		},
 		{
 			"xdrive does not bind a local port",
-			`{"listen":"127.0.0.1","port":23889,"protocol":"vless","tag":"a","streamSettings":{"network":"xdrive"}},
-			 {"listen":"127.0.0.1","port":23889,"protocol":"vless","tag":"b","streamSettings":{"network":"tcp"}}`,
+			`{"listen":"127.0.0.1","port":23889,"protocol":"vless","tag":"a","settings":{"clients":[],"decryption":"` + goldenVlessDecryption + `"},"streamSettings":{"network":"xdrive","xdriveSettings":{"service":"local","remoteFolder":"/tmp/drive"}}},
+			 {"listen":"127.0.0.1","port":23889,"protocol":"vless","tag":"b","settings":{"clients":[],"decryption":"none"},"streamSettings":{"network":"tcp"}}`,
 			``, 0,
 		},
 		{
 			"xdrive via method alias does not bind a local port",
-			`{"listen":"127.0.0.1","port":23889,"protocol":"vless","tag":"a","streamSettings":{"method":"xdrive"}},
-			 {"listen":"127.0.0.1","port":23889,"protocol":"vless","tag":"b","streamSettings":{"network":"tcp"}}`,
+			`{"listen":"127.0.0.1","port":23889,"protocol":"vless","tag":"a","settings":{"clients":[],"decryption":"` + goldenVlessDecryption + `"},"streamSettings":{"method":"xdrive","xdriveSettings":{"service":"local","remoteFolder":"/tmp/drive"}}},
+			 {"listen":"127.0.0.1","port":23889,"protocol":"vless","tag":"b","settings":{"clients":[],"decryption":"none"},"streamSettings":{"network":"tcp"}}`,
 			``, 0,
 		},
 		{

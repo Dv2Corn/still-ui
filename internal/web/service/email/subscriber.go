@@ -176,7 +176,7 @@ func (s *Subscriber) formatMessage(e eventbus.Event) (subject, body string) {
 			title := i18n("tgbot.messages.clientTrafficHigh",
 				"Limit=="+strconv.Itoa(data.LimitMB), "Minutes=="+strconv.Itoa(data.Minutes))
 			subject = host + " " + title
-			content := kv(i18n("email.labelStatus"), `<span style="color:orange">`+i18n("email.statusHigh")+`</span>`)
+			content := statusLine("orange", i18n("email.statusHigh"))
 			for _, client := range data.Clients {
 				content += kv(html.EscapeString(client.Email), common.FormatTraffic(client.Bytes))
 			}
