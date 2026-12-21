@@ -2807,7 +2807,10 @@
         "header": "Odstránenie upraví aj smerovanie:",
         "ruleRemoved": "Pravidlo {label} sa odstráni (nezostal žiadny cieľ)",
         "ruleModified": "Pravidlo {label} zostane zachované (použije {keeps})",
-        "balancerRemoved": "Vyvažovanie {tag} sa odstráni (nezostali žiadne ciele)"
+        "balancerRemoved": "Vyvažovanie {tag} sa odstráni (nezostali žiadne ciele)",
+        "targetRemoved": "Vyvažovač {owner} stratí cieľ {tag}",
+        "fallbackRemoved": "Vyvažovač {owner} stratí záložný výstup {tag}",
+        "dialerRemoved": "Výstup {owner} sa už nebude pripájať cez {tag}"
       },
       "balancer": {
         "balancerStrategy": "Spôsob výberu",

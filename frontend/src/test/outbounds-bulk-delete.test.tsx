@@ -115,6 +115,40 @@ function outboundTags(value: XraySettingsValue): string[] {
 }
 
 describe('OutboundsTab bulk delete', () => {
+  it('previews changes to the default route, surviving balancers and proxy chains', async () => {
+    const control = renderTab({
+      outbounds: [
+        { tag: 'proxy-a', protocol: 'vmess' },
+        { tag: 'proxy-b', protocol: 'vmess' },
+        { tag: 'direct', protocol: 'freedom' },
+        {
+          tag: 'chain',
+          protocol: 'vmess',
+          streamSettings: { sockopt: { dialerProxy: 'proxy-b' } },
+        },
+      ],
+      routing: {
+        rules: [],
+        balancers: [{ tag: 'pool', selector: ['proxy-a', 'direct'], fallbackTag: 'proxy-b' }],
+      },
+    } as unknown as XraySettingsValue);
+    fireEvent.click(checkboxOf('proxy-a'));
+    fireEvent.click(checkboxOf('proxy-b'));
+    const dialog = await openBulkDialog();
+    const preview = within(dialog);
+    expect(preview.getByText('Default Outbound — proxy-a → direct')).toBeTruthy();
+    expect(preview.getByText('Balancer pool loses target proxy-a')).toBeTruthy();
+    expect(preview.getByText('Balancer pool loses fallback proxy-b')).toBeTruthy();
+    expect(preview.getByText('Outbound chain will no longer connect through proxy-b')).toBeTruthy();
+    expect(control.apply).not.toHaveBeenCalled();
+    fireEvent.click(dialogButton(dialog, 'Delete'));
+    await waitFor(() => expect(outboundTags(control.current)).toEqual(['direct', 'chain']));
+    expect(control.current.routing!.balancers).toEqual([
+      { tag: 'pool', selector: ['direct'], fallbackTag: '' },
+    ]);
+    expect(control.current.outbounds![1].streamSettings).toEqual({ sockopt: {} });
+  });
+
   it('deletes the selected outbounds in one atomic draft update', async () => {
     const control = renderTab();
 

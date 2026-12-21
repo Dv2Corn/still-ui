@@ -291,9 +291,8 @@ export default function BalancersTab({
       );
       return;
     }
-    const impact = templateSettings
-      ? planBalancerDeletion(templateSettings, idx)
-      : { rules: [], balancers: [], observatory: false, burst: false };
+    if (!templateSettings) return;
+    const impact = planBalancerDeletion(templateSettings, idx);
     modal.confirm({
       title: `${t('delete')} ${t('pages.xray.Balancers')} #${idx + 1}?`,
       content: <DeletionImpactList impact={impact} />,

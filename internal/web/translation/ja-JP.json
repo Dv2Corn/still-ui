@@ -2678,7 +2678,10 @@
         "header": "これを削除するとルーティングも更新されます:",
         "ruleRemoved": "ルール {label} — 削除（送信先が残っていません）",
         "ruleModified": "ルール {label} — 保持（現在は {keeps} を使用）",
-        "balancerRemoved": "バランサー {tag} — 削除（対象が残っていません）"
+        "balancerRemoved": "バランサー {tag} — 削除（対象が残っていません）",
+        "targetRemoved": "バランサー {owner} からターゲット {tag} が削除されます",
+        "fallbackRemoved": "バランサー {owner} からフォールバック {tag} が削除されます",
+        "dialerRemoved": "アウトバウンド {owner} は {tag} を経由しなくなります"
       },
       "balancer": {
         "balancerStrategy": "戦略",

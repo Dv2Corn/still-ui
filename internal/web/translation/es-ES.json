@@ -2678,7 +2678,10 @@
         "header": "Al eliminar esto también se actualiza tu enrutamiento:",
         "ruleRemoved": "Regla {label} — eliminada (sin destino restante)",
         "ruleModified": "Regla {label} — conservada (ahora usa {keeps})",
-        "balancerRemoved": "Balanceador {tag} — eliminado (sin destinos restantes)"
+        "balancerRemoved": "Balanceador {tag} — eliminado (sin destinos restantes)",
+        "targetRemoved": "El balanceador {owner} perderá el destino {tag}",
+        "fallbackRemoved": "El balanceador {owner} perderá la salida de respaldo {tag}",
+        "dialerRemoved": "La salida {owner} dejará de conectarse a través de {tag}"
       },
       "balancer": {
         "balancerStrategy": "Estrategia",

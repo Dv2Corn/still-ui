@@ -32,6 +32,8 @@ export interface BalancerImpact {
 export interface DeletionImpact {
   rules: RuleImpact[];
   balancers: BalancerImpact[];
+  references: { field: 'selector' | 'fallbackTag' | 'dialerProxy'; owner: string; tag: string }[];
+  defaultOutbound?: { from: string; to: string };
   observatory: boolean;
   burst: boolean;
 }
@@ -39,6 +41,7 @@ export interface DeletionImpact {
 const emptyImpact = (): DeletionImpact => ({
   rules: [],
   balancers: [],
+  references: [],
   observatory: false,
   burst: false,
 });
@@ -125,6 +128,7 @@ function applyCleanup(
   tt: XraySettingsValue,
   removedOutbounds: Set<string>,
   removedBalancers: Set<string>,
+  preview?: DeletionImpact,
 ): void {
   if (tt.routing && Array.isArray(tt.routing.rules)) {
     const next: RuleObject[] = [];
@@ -143,13 +147,19 @@ function applyCleanup(
 
   if (tt.routing && Array.isArray(tt.routing.balancers)) {
     const survivors: BalancerObject[] = [];
-    for (const balancer of tt.routing.balancers) {
+    for (const [index, balancer] of tt.routing.balancers.entries()) {
       if (!balancer) continue;
       if (removedBalancers.has(balancer.tag)) continue;
+      const owner = balancer.tag || `#${index + 1}`;
       if (removedOutbounds.size > 0 && Array.isArray(balancer.selector)) {
-        balancer.selector = balancer.selector.filter((s) => !removedOutbounds.has(s));
+        balancer.selector = balancer.selector.filter((tag) => {
+          if (!removedOutbounds.has(tag)) return true;
+          preview?.references.push({ field: 'selector', owner, tag });
+          return false;
+        });
       }
       if (typeof balancer.fallbackTag === 'string' && removedOutbounds.has(balancer.fallbackTag)) {
+        preview?.references.push({ field: 'fallbackTag', owner, tag: balancer.fallbackTag });
         balancer.fallbackTag = '';
       }
       survivors.push(balancer);
@@ -158,10 +168,9 @@ function applyCleanup(
   }
 
   if (removedOutbounds.size > 0 && Array.isArray(tt.outbounds)) {
-    tt.outbounds = tt.outbounds.filter(
-      (o) => !(typeof o?.tag === 'string' && removedOutbounds.has(o.tag)),
-    );
-    for (const outbound of tt.outbounds) {
+    const first = outboundTagAt(tt, 0);
+    tt.outbounds = tt.outbounds.filter((outbound, index) => {
+      if (typeof outbound?.tag === 'string' && removedOutbounds.has(outbound.tag)) return false;
       const sockopt = (outbound as { streamSettings?: { sockopt?: { dialerProxy?: string } } })
         ?.streamSettings?.sockopt;
       if (
@@ -169,42 +178,41 @@ function applyCleanup(
         typeof sockopt.dialerProxy === 'string' &&
         removedOutbounds.has(sockopt.dialerProxy)
       ) {
+        preview?.references.push({
+          field: 'dialerProxy',
+          owner: outboundTagAt(tt, index) || `#${index + 1}`,
+          tag: sockopt.dialerProxy,
+        });
         delete sockopt.dialerProxy;
       }
+      return true;
+    });
+    if (preview && removedOutbounds.has(first)) {
+      preview.defaultOutbound = { from: first, to: outboundTagAt(tt, 0) };
     }
   }
 
   syncObservatories(tt);
 }
 
-function observersRemovedBy(
+function planCleanup(
   tt: XraySettingsValue,
   removedOutbounds: Set<string>,
   removedBalancers: Set<string>,
-): { observatory: boolean; burst: boolean } {
-  const hadObservatory = !!tt.observatory;
-  const hadBurst = !!tt.burstObservatory;
-  if (!hadObservatory && !hadBurst) return { observatory: false, burst: false };
+): DeletionImpact {
+  const impact = emptyImpact();
+  impact.rules = ruleImpacts(tt, removedOutbounds, removedBalancers);
   const clone = JSON.parse(JSON.stringify(tt)) as XraySettingsValue;
-  applyCleanup(clone, removedOutbounds, removedBalancers);
-  return {
-    observatory: hadObservatory && !clone.observatory,
-    burst: hadBurst && !clone.burstObservatory,
-  };
+  applyCleanup(clone, removedOutbounds, removedBalancers, impact);
+  impact.observatory = !!tt.observatory && !clone.observatory;
+  impact.burst = !!tt.burstObservatory && !clone.burstObservatory;
+  return impact;
 }
 
 export function planBalancerDeletion(tt: XraySettingsValue, index: number): DeletionImpact {
   const tag = balancerTagAt(tt, index);
   if (!tag) return emptyImpact();
-  const removedOutbounds = new Set<string>();
-  const removedBalancers = new Set([tag]);
-  const obs = observersRemovedBy(tt, removedOutbounds, removedBalancers);
-  return {
-    rules: ruleImpacts(tt, removedOutbounds, removedBalancers),
-    balancers: [],
-    observatory: obs.observatory,
-    burst: obs.burst,
-  };
+  return planCleanup(tt, new Set<string>(), new Set([tag]));
 }
 
 export function applyBalancerDeletion(tt: XraySettingsValue, index: number): void {
@@ -232,14 +240,9 @@ export function planOutboundsDeletion(tt: XraySettingsValue, indices: number[]):
   const removedOutbounds = outboundTagsAt(tt, indices);
   if (removedOutbounds.size === 0) return emptyImpact();
   const cascaded = balancersEmptiedBy(tt, removedOutbounds);
-  const removedBalancers = new Set(cascaded);
-  const obs = observersRemovedBy(tt, removedOutbounds, removedBalancers);
-  return {
-    rules: ruleImpacts(tt, removedOutbounds, removedBalancers),
-    balancers: cascaded.map((bTag) => ({ tag: bTag, reason: 'selectorEmptied' as const })),
-    observatory: obs.observatory,
-    burst: obs.burst,
-  };
+  const impact = planCleanup(tt, removedOutbounds, new Set(cascaded));
+  impact.balancers = cascaded.map((tag) => ({ tag, reason: 'selectorEmptied' }));
+  return impact;
 }
 
 export function applyOutboundsDeletion(tt: XraySettingsValue, indices: number[]): void {

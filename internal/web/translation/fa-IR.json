@@ -2678,7 +2678,10 @@
         "header": "حذف این مورد مسیریابی شما را هم به‌روز می‌کند:",
         "ruleRemoved": "قاعده {label} — حذف شد (مقصدی باقی نماند)",
         "ruleModified": "قاعده {label} — حفظ شد (اکنون از {keeps} استفاده می‌کند)",
-        "balancerRemoved": "بالانسر {tag} — حذف شد (هدفی باقی نماند)"
+        "balancerRemoved": "بالانسر {tag} — حذف شد (هدفی باقی نماند)",
+        "targetRemoved": "بالانسر {owner} هدف {tag} را از دست می‌دهد",
+        "fallbackRemoved": "بالانسر {owner} خروجی جایگزین {tag} را از دست می‌دهد",
+        "dialerRemoved": "خروجی {owner} دیگر از طریق {tag} متصل نخواهد شد"
       },
       "balancer": {
         "balancerStrategy": "استراتژی",

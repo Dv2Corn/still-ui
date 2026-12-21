@@ -240,11 +240,13 @@ describe('outbound deletion', () => {
     expect((tt.outbounds || []).map((o) => o?.tag)).toEqual(['direct']);
   });
 
-  it('removes a referenced outbound with no rules and reports an empty impact', () => {
+  it('reports losing the last default outbound even when there are no rules', () => {
     const tt = tpl({ outbounds: [{ tag: 'lonely' }], routing: { rules: [], balancers: [] } });
     expect(planOutboundDeletion(tt, 0)).toEqual({
       rules: [],
       balancers: [],
+      references: [],
+      defaultOutbound: { from: 'lonely', to: '' },
       observatory: false,
       burst: false,
     });
@@ -457,14 +459,16 @@ describe('deleting several outbounds at once', () => {
       });
 
     const partial = make();
-    expect(planOutboundsDeletion(partial, [0]).balancers).toEqual([]);
+    const partialImpact = planOutboundsDeletion(partial, [0]);
+    expect(partialImpact.balancers).toEqual([]);
+    expect(partialImpact.references).toEqual([{ field: 'selector', owner: 'pool', tag: 'a' }]);
     applyOutboundsDeletion(partial, [0]);
     expect(partial.routing!.balancers).toEqual([{ tag: 'pool', selector: ['b'] }]);
 
     const both = make();
-    expect(planOutboundsDeletion(both, [0, 1]).balancers).toEqual([
-      { tag: 'pool', reason: 'selectorEmptied' },
-    ]);
+    const bothImpact = planOutboundsDeletion(both, [0, 1]);
+    expect(bothImpact.references).toEqual([]);
+    expect(bothImpact.balancers).toEqual([{ tag: 'pool', reason: 'selectorEmptied' }]);
     applyOutboundsDeletion(both, [0, 1]);
     expect(both.routing!.balancers).toEqual([]);
     expect(both.routing!.rules).toEqual([]);

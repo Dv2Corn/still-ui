@@ -2678,7 +2678,10 @@
         "header": "Bunu silmek yönlendirmenizi de günceller:",
         "ruleRemoved": "Kural {label} — kaldırıldı (hedef kalmadı)",
         "ruleModified": "Kural {label} — korundu (artık {keeps} kullanıyor)",
-        "balancerRemoved": "Dengeleyici {tag} — kaldırıldı (hedef kalmadı)"
+        "balancerRemoved": "Dengeleyici {tag} — kaldırıldı (hedef kalmadı)",
+        "targetRemoved": "{owner} dengeleyicisi {tag} hedefini kaybedecek",
+        "fallbackRemoved": "{owner} dengeleyicisi {tag} yedek çıkışını kaybedecek",
+        "dialerRemoved": "{owner} çıkışı artık {tag} üzerinden bağlanmayacak"
       },
       "balancer": {
         "balancerStrategy": "Strateji",

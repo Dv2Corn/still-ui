@@ -367,9 +367,8 @@ export default function OutboundsTab({
 
   function confirmDelete(idx: number) {
     const target = originalOutboundIndex(rowsRef.current, idx);
-    const impact = templateSettings
-      ? planOutboundDeletion(templateSettings, target)
-      : { rules: [], balancers: [], observatory: false, burst: false };
+    if (!templateSettings) return;
+    const impact = planOutboundDeletion(templateSettings, target);
     modal.confirm({
       title: `${t('delete')} ${t('pages.xray.Outbounds')} #${idx + 1}?`,
       content: <DeletionImpactList impact={impact} />,

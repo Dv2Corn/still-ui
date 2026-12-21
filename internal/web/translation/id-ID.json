@@ -2678,7 +2678,10 @@
         "header": "Menghapus ini juga memperbarui perutean Anda:",
         "ruleRemoved": "Aturan {label} — dihapus (tidak ada tujuan tersisa)",
         "ruleModified": "Aturan {label} — dipertahankan (kini memakai {keeps})",
-        "balancerRemoved": "Balancer {tag} — dihapus (tidak ada target tersisa)"
+        "balancerRemoved": "Balancer {tag} — dihapus (tidak ada target tersisa)",
+        "targetRemoved": "Balancer {owner} akan kehilangan target {tag}",
+        "fallbackRemoved": "Balancer {owner} akan kehilangan jalur cadangan {tag}",
+        "dialerRemoved": "Outbound {owner} tidak akan lagi terhubung melalui {tag}"
       },
       "balancer": {
         "balancerStrategy": "Strategi",

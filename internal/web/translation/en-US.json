@@ -2807,7 +2807,10 @@
         "header": "Deleting this also updates your routing:",
         "ruleRemoved": "Rule {label} — removed (no destination left)",
         "ruleModified": "Rule {label} — kept (now uses {keeps})",
-        "balancerRemoved": "Balancer {tag} — removed (no targets left)"
+        "balancerRemoved": "Balancer {tag} — removed (no targets left)",
+        "targetRemoved": "Balancer {owner} loses target {tag}",
+        "fallbackRemoved": "Balancer {owner} loses fallback {tag}",
+        "dialerRemoved": "Outbound {owner} will no longer connect through {tag}"
       },
       "balancer": {
         "balancerStrategy": "Strategy",

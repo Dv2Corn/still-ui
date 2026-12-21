@@ -2678,7 +2678,10 @@
         "header": "Удаление также обновит маршрутизацию:",
         "ruleRemoved": "Правило {label} — удалено (не осталось назначения)",
         "ruleModified": "Правило {label} — сохранено (теперь использует {keeps})",
-        "balancerRemoved": "Балансировщик {tag} — удалён (не осталось целей)"
+        "balancerRemoved": "Балансировщик {tag} — удалён (не осталось целей)",
+        "targetRemoved": "Балансировщик {owner} потеряет выход {tag}",
+        "fallbackRemoved": "Балансировщик {owner} потеряет резервный выход {tag}",
+        "dialerRemoved": "Выход {owner} больше не будет подключаться через {tag}"
       },
       "balancer": {
         "balancerStrategy": "Стратегия",

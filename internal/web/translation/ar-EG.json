@@ -2678,7 +2678,10 @@
         "header": "حذف هذا سيُحدِّث التوجيه أيضًا:",
         "ruleRemoved": "القاعدة {label} — أُزيلت (لا توجد وجهة متبقية)",
         "ruleModified": "القاعدة {label} — مُحتفَظ بها (تستخدم الآن {keeps})",
-        "balancerRemoved": "الموازن {tag} — أُزيل (لا توجد أهداف متبقية)"
+        "balancerRemoved": "الموازن {tag} — أُزيل (لا توجد أهداف متبقية)",
+        "targetRemoved": "سيفقد الموازن {owner} الوجهة {tag}",
+        "fallbackRemoved": "سيفقد الموازن {owner} المخرج الاحتياطي {tag}",
+        "dialerRemoved": "لن يتصل المخرج {owner} عبر {tag} بعد الآن"
       },
       "balancer": {
         "balancerStrategy": "استراتيجية الموازن",
