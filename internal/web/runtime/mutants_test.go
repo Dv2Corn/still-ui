@@ -206,12 +206,14 @@ func TestUnitLocalInboundSnapshot(t *testing.T) {
 	}
 	t.Setenv("XUI_XRAY_UNIT_FOLDER", dir)
 	cert := filepath.Join(dir, "test.pem")
-	if err := os.WriteFile(cert, []byte("fixture"), 0600); err != nil {
+	if err := os.WriteFile(cert, []byte("fixture"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	const settings = `{"clients":[{"email":"client","password":"wanted","id":"other","tgId":12,"subId":"private","comment":"panel"}],"fallbacks":[]}`
-	ib := &model.Inbound{Protocol: model.Trojan, Settings: settings,
-		StreamSettings: fmt.Sprintf(`{"tlsSettings":{"certificates":[{"certificateFile":%q}]}}`, cert)}
+	ib := &model.Inbound{
+		Protocol: model.Trojan, Settings: settings,
+		StreamSettings: fmt.Sprintf(`{"tlsSettings":{"certificates":[{"certificateFile":%q}]}}`, cert),
+	}
 	cfg, err := localInboundConfig(ib)
 	if err != nil {
 		t.Fatal(err)
