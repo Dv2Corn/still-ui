@@ -835,7 +835,7 @@ func resolveTunnelClientOwners(tx *gorm.DB, deltas []inboundClientDelta, metaByI
 		}
 		changes := linkChanges[d.inboundId]
 		if changes == nil {
-			changes = make(map[string]bool, len(d.detachEmails)+len(d.changed))
+			changes = make(map[string]bool, max(len(d.detachEmails), len(d.changed)))
 			linkChanges[d.inboundId] = changes
 		}
 		for _, email := range d.detachEmails {

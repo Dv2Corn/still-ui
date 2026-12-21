@@ -21,6 +21,9 @@ import (
 
 // GetInboundBadgeClients reads the authorized inbound and page from one database view.
 func (s *InboundService) GetInboundBadgeClients(ctx context.Context, userID, inboundID int, q inbounddetails.Query) (inbounddetails.InboundBadgePage, error) {
+	if q.PageSize < 1 || q.PageSize > inbounddetails.MaxPageSize {
+		return inbounddetails.InboundBadgePage{}, errors.New("invalid page size")
+	}
 	generation := database.ConnectionGeneration()
 	db := database.GetDB().WithContext(ctx)
 	var page inbounddetails.InboundBadgePage
@@ -267,7 +270,7 @@ func (s *InboundService) legacyInboundBadgePage(db *gorm.DB, ib *model.Inbound, 
 	if _, err := dec.Token(); err != nil {
 		return inboundBadgeRows{}, err
 	}
-	rows := inboundBadgeRows{items: make([]inbounddetails.InboundBadgeClient, 0, q.PageSize)}
+	var rows inboundBadgeRows
 	digest := database.NewOrderedTextDigest()
 	for dec.More() {
 		if err := db.Statement.Context.Err(); err != nil {
