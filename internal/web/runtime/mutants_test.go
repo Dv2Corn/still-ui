@@ -201,6 +201,9 @@ func TestLocalInboundCallbacksFollowTheAPIResult(t *testing.T) {
 func TestUnitLocalInboundSnapshot(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XUI_XRAY_UNIT", "test-xray")
+	if !xray.UnitMode() {
+		t.Skip("systemd units are Linux only")
+	}
 	t.Setenv("XUI_XRAY_UNIT_FOLDER", dir)
 	cert := filepath.Join(dir, "test.pem")
 	if err := os.WriteFile(cert, []byte("fixture"), 0600); err != nil {
@@ -230,6 +233,9 @@ func TestUnitLocalInboundSnapshot(t *testing.T) {
 
 func TestUnitLocalInboundLifecycle(t *testing.T) {
 	t.Setenv("XUI_XRAY_UNIT", "test-xray")
+	if !xray.UnitMode() {
+		t.Skip("systemd units are Linux only")
+	}
 	var lock sync.Mutex
 	held := func() {
 		t.Helper()

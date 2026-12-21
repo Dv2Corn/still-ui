@@ -325,6 +325,12 @@ func localInboundConfig(ib *model.Inbound) (*xray.InboundConfig, error) {
 
 // PrepareAddInbound snapshots the gRPC request before a caller removes a handler.
 func (l *Local) PrepareAddInbound(ib *model.Inbound) (func() error, error) {
+	// A concurrent unit restart prunes unused certificate mirrors. Wait for
+	// it before creating the copies referenced by the prepared handler.
+	if guard := l.deps.UnitLifecycle; guard != nil && xray.UnitMode() {
+		guard.Lock()
+		defer guard.Unlock()
+	}
 	config, err := localInboundConfig(ib)
 	if err != nil {
 		return nil, err
