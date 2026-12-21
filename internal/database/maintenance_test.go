@@ -402,4 +402,45 @@ func TestPostgresCLIWorkFenceSurvivesSessionLoss(t *testing.T) {
 			defer other.Close()
 		})
 	}
+
+	t.Run("execution_session", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+		defer cancel()
+		if err := InitDB(""); err != nil {
+			t.Fatal(err)
+		}
+		defer CloseDB()
+		observer, err := pgx.Connect(ctx, os.Getenv("XUI_DB_DSN"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer observer.Close(ctx)
+		lease, err := AcquireConfiguredMaintenance(ctx, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer lease.Close()
+
+		var terminated bool
+		err = lease.RunCLIWork(func() error {
+			var pid int32
+			if err := GetDB().Raw("SELECT pg_backend_pid()").Scan(&pid).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := observer.QueryRow(ctx, "SELECT pg_terminate_backend($1, 2000)", pid).Scan(&terminated); err != nil || !terminated {
+				t.Fatalf("terminate the CLI execution backend: %t, %v", terminated, err)
+			}
+			// A pool may detect the broken session on the first statement
+			// and silently reconnect for the next one, losing the work lock.
+			for range 2 {
+				if err := GetDB().Exec("SELECT 1").Error; err == nil {
+					t.Fatal("CLI reconnected without the execution fence")
+				}
+			}
+			return nil
+		})
+		if !terminated || !errors.Is(err, ErrMaintenanceUnavailable) {
+			t.Fatalf("lost execution session did not invalidate CLI work: %v", err)
+		}
+	})
 }
