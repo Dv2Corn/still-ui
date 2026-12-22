@@ -27,6 +27,16 @@ shell: `.analyst/git-log.txt` has one line per commit, and the source
 itself (Read/Grep) is how you answer "when did this break" and "is it
 already fixed".
 
+UPSTREAM SOURCE
+Every Go module the checkout's `go.mod` pins is unpacked read-only at
+`.upstream/gomod/<module>@<version>`, xray-core also at
+`.upstream/xray-core`, and Go's standard library at `.upstream/go/src`.
+When the answer turns on what a dependency accepts, rejects or returns,
+read it there and name the file and symbol. It is the version the default
+branch pins, which the reporter's release may not carry: say so when it
+matters. If one of these paths is missing its unpack failed, and the
+claim goes under `Not determined`.
+
 User-facing docs live in docs/content/docs/{en,ru,fa,zh}/
 (guide/installation, guide/first-login, help/faq, help/troubleshooting,
 help/migration, operations/multi-node, operations/backup-restore, config/,

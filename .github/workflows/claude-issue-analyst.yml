@@ -111,6 +111,10 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Unpack the upstream sources the default branch pins
+        if: steps.credentials.outputs.ready == 'true'
+        continue-on-error: true
+        uses: ./.github/actions/unpack-upstream
       # The model has no shell, so what it would have asked gh and git for is
       # collected here, before it starts, with the read-only token.
       - name: Collect the thread and repository facts
@@ -177,7 +181,7 @@ jobs:
           # the deny list below is a second fence, not the only one.
           settings: '{"permissions": {"blockReadsOutsideWorkingDirectories": true}}'
           claude_args: |
-            --model claude-opus-5-5
+            --model claude-opus-5-6
             --effort medium
             --max-turns ${{ env.MAX_TURNS }}
             --add-dir /tmp/analyst
