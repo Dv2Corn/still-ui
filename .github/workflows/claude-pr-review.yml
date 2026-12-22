@@ -208,23 +208,12 @@ jobs:
           if [ -s .review/removed-symlinks.txt ]; then
             echo "::notice::Removed $(wc -l < .review/removed-symlinks.txt) symlink(s) from pr-head/ before the review."
           fi
-      # Unpacked from the BASE go.mod, never pr-head's: REVIEW.md wants wire-format
-      # claims tied to an upstream symbol. The dot dir keeps it out of repo-wide rg.
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: steps.credentials.outputs.ready == 'true'
-        with:
-          go-version-file: go.mod
-          cache: false
-      - name: Unpack the xray-core source the base pins
-        id: upstream
+      # From the BASE checkout and its go.mod, never pr-head's: REVIEW.md wants
+      # wire-format claims tied to an upstream symbol.
+      - name: Unpack the upstream sources the base pins
         if: steps.credentials.outputs.ready == 'true'
         continue-on-error: true
-        env:
-          GOMODCACHE: ${{ github.workspace }}/.upstream/gomod
-        run: |
-          set -euo pipefail
-          dir=$(go mod download -json github.com/xtls/xray-core | jq -r .Dir)
-          echo "xray=${dir}" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/unpack-upstream
       # The model gets no shell: everything it would have asked gh and git for
       # is fetched here, with the read-only token, before it starts. Nothing
       # from pr-head/ is executed; git only reads the base checkout.
@@ -323,7 +312,7 @@ jobs:
           # File rules must name Edit: Claude Code never consults a Write(path) rule,
           # so Write(//tmp/review.md) left the review unable to save its body.
           claude_args: |
-            --model claude-opus-5-5
+            --model claude-opus-5-6
             --effort high
             --max-turns ${{ env.MAX_TURNS }}
             --add-dir /tmp/review
@@ -450,12 +439,15 @@ jobs:
             withdrawn on that ground.
 
             UPSTREAM SOURCE
-            The xray-core module the base `go.mod` pins is unpacked read-only at
-            `${{ steps.upstream.outputs.xray }}`; read and grep it to name the
-            upstream symbol behind an Xray wire-format claim. If that path is
-            empty the unpack failed: mark such claims unverified. When this pull
-            request moves the xray-core version in `go.mod`, that tree is the
-            BASE version, so say so beside any claim that rests on it.
+            Every Go module the base `go.mod` pins is unpacked read-only in the
+            workspace at `.upstream/gomod/<module>@<version>`, xray-core also at
+            `.upstream/xray-core`, and Go's standard library at
+            `.upstream/go/src`. Read and grep them to name the symbol behind a
+            wire-format claim, or behind any claim about what a dependency
+            accepts, rejects or returns. The unpacked tree is the BASE version,
+            so when this pull request moves a dependency in `go.mod`, say so
+            beside any claim that rests on it. If one of these paths is missing
+            its unpack failed: mark such claims unverified.
 
             WHAT IT CLAIMS
             When the pull request body says it fixes, closes or resolves an issue,
