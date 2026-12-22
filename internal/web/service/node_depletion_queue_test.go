@@ -488,11 +488,13 @@ func TestDepletionPageBatchesGenerationsAndSkipsDisabledNodes(t *testing.T) {
 		const guid = "timeout-guid"
 
 		release := make(chan struct{})
+		arrived := make(chan struct{})
 		var cutoffs atomic.Int32
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set(wirecodec.CapsHeader, wirecodec.CapDepletionCutoff)
 			if r.URL.Path == "/panel/api/server/dropDepletedSessions" {
 				if cutoffs.Add(1) == 1 {
+					close(arrived)
 					select {
 					case <-release:
 					case <-r.Context().Done():
@@ -509,11 +511,19 @@ func TestDepletionPageBatchesGenerationsAndSkipsDisabledNodes(t *testing.T) {
 		port := srv.Listener.Addr().(*net.TCPAddr).Port
 		node, _ := seedModernDepletionFixture(t, db, port, guid, false, email)
 
-		shortCtx, cancel := context.WithTimeout(t.Context(), 120*time.Millisecond)
+		shortCtx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 		defer cancel()
 		err := deliverRemoteDepletion(shortCtx, db, node.Id, time.Now().UnixMilli())
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("first delivery err = %v, want context.DeadlineExceeded", err)
+		}
+		select {
+		case <-arrived:
+		default:
+			t.Fatalf("first delivery timed out before reaching dropDepletedSessions (cutoffs=%d)", cutoffs.Load())
+		}
+		if cutoffs.Load() != 1 {
+			t.Fatalf("cutoffs after first delivery = %d, want 1", cutoffs.Load())
 		}
 		t0 := time.Now()
 		dueAt5s := t0.Add(depletionRetryInterval + 50*time.Millisecond).Add(-depletionRetryInterval).UnixMilli()
