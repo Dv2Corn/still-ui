@@ -198,6 +198,9 @@ func TestRemoteSnapshotSplitBoundsAndCodecs(t *testing.T) {
 			{name: "aggregate_over_by_1", singleCap: false, overBy: 1},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
+				if raceEnabled && !tc.singleCap {
+					t.Skip("128 MiB aggregate is covered by the non-race go-test job; too slow under -race")
+				}
 				refs := []NodeSnapshotInboundRef{{ID: 1, Token: testPartToken(1)}}
 				counters := []NodeInboundTraffic{{ID: 1}}
 				if !tc.singleCap {
@@ -315,6 +318,9 @@ func TestRemoteSnapshotSplitBoundsAndCodecs(t *testing.T) {
 			{name: "pb_aggregate_over_128mib", singleCap: false, overBy: 1},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
+				if raceEnabled && !tc.singleCap {
+					t.Skip("128 MiB aggregate is covered by the non-race go-test job; too slow under -race")
+				}
 				refs := []NodeSnapshotInboundRef{{ID: 1, Token: testPartToken(1)}}
 				counters := []NodeInboundTraffic{{ID: 1}}
 				if !tc.singleCap {
