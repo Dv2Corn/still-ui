@@ -8,6 +8,9 @@ import { selectTagRender } from '@/components/form';
 import { FormField } from '@/components/form/rhf';
 import { activateOnKey } from '@/utils/a11y';
 import { OutboundDomainStrategies } from '@/schemas/primitives';
+import { LOG_LEVELS } from '@/pages/xray/basics/constants';
+
+import ResponseFields from './response-fields';
 
 interface FragmentValue {
   packets?: string;
@@ -37,6 +40,7 @@ export default function FreedomFields() {
   } = useFieldArray({ control, name: 'settings.finalRules' });
   const finalRulesValues = (useWatch({ control, name: 'settings.finalRules' }) ?? []) as {
     action?: string;
+    replyType?: string;
   }[];
 
   return (
@@ -220,7 +224,16 @@ export default function FreedomFields() {
           icon={<PlusOutlined aria-hidden />}
           aria-label={t('add')}
           onClick={() =>
-            appendFinalRule({ action: 'allow', network: '', port: '', ip: [], blockDelay: '' })
+            appendFinalRule({
+              action: 'allow',
+              network: '',
+              port: '',
+              ip: [],
+              delay: '',
+              logLevel: '',
+              replyType: '',
+              customResponseData: '',
+            })
           }
         />
         <span className="ml-8" style={{ opacity: 0.6 }}>
@@ -281,12 +294,29 @@ export default function FreedomFields() {
             />
           </FormField>
           {finalRulesValues[index]?.action === 'block' && (
-            <FormField
-              label={t('pages.xray.outboundForm.blockDelay')}
-              name={['settings', 'finalRules', index, 'blockDelay']}
-            >
-              <Input placeholder="optional: 5000-10000" />
-            </FormField>
+            <>
+              <FormField
+                label={t('pages.xray.outboundForm.blockDelay')}
+                name={['settings', 'finalRules', index, 'delay']}
+              >
+                <Input placeholder="optional: 5000-10000" />
+              </FormField>
+              <FormField
+                label={t('pages.xray.logLevel')}
+                name={['settings', 'finalRules', index, 'logLevel']}
+              >
+                <Select
+                  allowClear
+                  placeholder="info"
+                  options={LOG_LEVELS.map((v) => ({ value: v, label: v }))}
+                />
+              </FormField>
+              <ResponseFields
+                typeName={['settings', 'finalRules', index, 'replyType']}
+                dataName={['settings', 'finalRules', index, 'customResponseData']}
+                type={finalRulesValues[index]?.replyType}
+              />
+            </>
           )}
         </div>
       ))}

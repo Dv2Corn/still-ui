@@ -431,6 +431,9 @@ func buildAddInboundRequest(inbound []byte) (*command.AddInboundRequest, error) 
 	if err := restoreInboundTLSPaths(config, tlsPaths); err != nil {
 		return nil, err
 	}
+	if config, err = inboundWithStream(config, useCommonProtocolNames); err != nil {
+		return nil, err
+	}
 	request := &command.AddInboundRequest{Inbound: config}
 	if size := proto.Size(request); size > maxAPIRequestBytes {
 		return nil, fmt.Errorf("%w: inbound %q takes %d bytes of the %d the core reads", ErrAPIRequestTooLarge, config.Tag, size, maxAPIRequestBytes)
@@ -452,6 +455,14 @@ func PrepareAddInbound(inbound []byte) (func(*XrayAPI) error, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), handlerRPCTimeout)
 		defer cancel()
 		_, err := (*x.HandlerServiceClient).AddInbound(ctx, request)
+		if !isUnknownTransportMessage(err) {
+			return err
+		}
+		older, editErr := inboundWithStream(request.Inbound, useTCPConfigMessage)
+		if editErr != nil {
+			return err
+		}
+		_, err = (*x.HandlerServiceClient).AddInbound(ctx, &command.AddInboundRequest{Inbound: older})
 		return err
 	}, nil
 }
@@ -559,10 +570,32 @@ func recoverLoaderPanic(err *error) {
 	}
 }
 
+// ValidateXMCMask builds an "xmc" finalmask's settings through the vendored loader, which owns the
+// profile, password, padding, channel and Yggdrasil rules (#6487, #7402, #7416, #7456).
+func ValidateXMCMask(settings []byte) (err error) {
+	defer recoverLoaderPanic(&err)
+	mask := new(conf.XMC)
+	if err := json.Unmarshal(settings, mask); err != nil {
+		return err
+	}
+	_, err = mask.Build()
+	return err
+}
+
 // ValidateTunWfpBlockLeak runs the core's own check of a TUN inbound's autoSystemWfpBlockLeak,
 // which xray-core 26.10.31 (#7288) widened to "windnsclient" and "tcp/<port>" / "udp/<port>".
 func ValidateTunWfpBlockLeak(values []string) error {
 	_, err := tun.ExpandWfpBlockLeak(values)
+	return err
+}
+
+// ValidateTunGUID runs the core's own check of the GUID a TUN inbound gives its Wintun adapter,
+// which xray-core 26.12.22 (#7460) applies on every platform, not only on Windows.
+func ValidateTunGUID(guid string) error {
+	if guid == "" {
+		return nil
+	}
+	_, err := tun.ParseGUID(guid)
 	return err
 }
 
@@ -744,6 +777,9 @@ func PrepareAddOutbound(outbound []byte) (func(*XrayAPI) error, error) {
 		logger.Debug("Failed to build outbound detour:", err)
 		return nil, err
 	}
+	if config, err = outboundWithStream(config, useCommonProtocolNames); err != nil {
+		return nil, err
+	}
 	request := &command.AddOutboundRequest{Outbound: config}
 	return func(x *XrayAPI) error {
 		if x.HandlerServiceClient == nil {
@@ -752,6 +788,14 @@ func PrepareAddOutbound(outbound []byte) (func(*XrayAPI) error, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		_, err := (*x.HandlerServiceClient).AddOutbound(ctx, request)
+		if !isUnknownTransportMessage(err) {
+			return err
+		}
+		older, editErr := outboundWithStream(request.Outbound, useTCPConfigMessage)
+		if editErr != nil {
+			return err
+		}
+		_, err = (*x.HandlerServiceClient).AddOutbound(ctx, &command.AddOutboundRequest{Outbound: older})
 		return err
 	}, nil
 }
@@ -1473,6 +1517,7 @@ func (x *XrayAPI) addUserWithReplace(Protocol string, inboundTag string, user ma
 		return common.NewError("xray HandlerServiceClient is not initialized")
 	}
 	client := *x.HandlerServiceClient
+	level, _ := asUint32(user["level"])
 
 	if replace && account.Type == legacyShadowsocksAccountType {
 		_ = x.RemoveUser(inboundTag, userEmail)
@@ -1484,12 +1529,39 @@ func (x *XrayAPI) addUserWithReplace(Protocol string, inboundTag string, user ma
 		Tag: inboundTag,
 		Operation: serial.ToTypedMessage(&command.AddUserOperation{
 			User: &protocol.User{
+				Level:   level,
 				Email:   userEmail,
 				Account: account,
 			},
 		}),
 	})
 	return err
+}
+
+// TrojanUsers returns the passwords a running Trojan inbound admits, by email.
+func (x *XrayAPI) TrojanUsers(inboundTag string) (map[string]string, error) {
+	if x.HandlerServiceClient == nil {
+		return nil, common.NewError("xray HandlerServiceClient is not initialized")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), handlerRPCTimeout)
+	defer cancel()
+	response, err := (*x.HandlerServiceClient).GetInboundUsers(ctx, &command.GetInboundUserRequest{Tag: inboundTag})
+	if err != nil {
+		return nil, fmt.Errorf("list trojan users: %w", err)
+	}
+	users := make(map[string]string, len(response.GetUsers()))
+	for _, user := range response.GetUsers() {
+		instance, err := user.GetAccount().GetInstance()
+		if err != nil {
+			return nil, fmt.Errorf("read trojan user: %w", err)
+		}
+		account, ok := instance.(*trojan.Account)
+		if !ok {
+			return nil, fmt.Errorf("inbound %q serves %T users, not trojan", inboundTag, instance)
+		}
+		users[user.GetEmail()] = account.GetPassword()
+	}
+	return users, nil
 }
 
 // AddUsers applies a batch of user additions concurrently over HTTP/2 gRPC.

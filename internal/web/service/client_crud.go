@@ -179,16 +179,25 @@ func (s *ClientService) GetClientsByTrafficReset(period string) ([]ClientResetCy
 	if err != nil {
 		return nil, err
 	}
-	// Depleted judges billed bytes, as the quota loop does.
+	return cycles, overlayCycleUsage(db, cycles)
+}
+
+// overlayCycleUsage raises the counters to billed bytes and the usage a client was cut off on,
+// which another panel or one node may have counted: by the stored ones it would look switched off by hand.
+func overlayCycleUsage(tx *gorm.DB, cycles []ClientResetCycle) error {
 	rows := make([]xray.ClientTraffic, len(cycles))
 	for i, c := range cycles {
-		rows[i] = xray.ClientTraffic{Email: c.Email, Up: c.Up, Down: c.Down}
+		rows[i] = xray.ClientTraffic{Email: c.Email, Up: c.Up, Down: c.Down, Total: c.Total}
 	}
-	billedUsage(db, rows)
+	billedUsage(tx, rows)
+	overlayGlobalTrafficValues(tx, rows)
+	if err := overlayNodeUsage(tx, rows); err != nil {
+		return err
+	}
 	for i := range cycles {
 		cycles[i].Up, cycles[i].Down = rows[i].Up, rows[i].Down
 	}
-	return cycles, nil
+	return nil
 }
 
 // quotaDisabledEmails lists the disabled, unexpired clients whose usage reached
@@ -199,27 +208,20 @@ func quotaDisabledEmails(tx *gorm.DB, within []string) ([]string, error) {
 	if err := clientResetCycles(tx).Where("c.enable = ?", false).Scan(&cycles).Error; err != nil {
 		return nil, err
 	}
-	// Own counters in billed bytes; cross-panel usage depletes too (a cut on pushed usage counts).
-	rows := make([]xray.ClientTraffic, len(cycles))
-	for i, c := range cycles {
-		rows[i] = xray.ClientTraffic{Email: c.Email, Up: c.Up, Down: c.Down, Total: c.Total}
-	}
-	billedUsage(tx, rows)
-	overlayGlobalTrafficValues(tx, rows)
-	for i := range cycles {
-		cycles[i].Up, cycles[i].Down = rows[i].Up, rows[i].Down
-	}
-	var in map[string]bool
 	if within != nil {
-		in = make(map[string]bool, len(within))
+		in := make(map[string]bool, len(within))
 		for _, e := range within {
 			in[e] = true
 		}
+		cycles = slices.DeleteFunc(cycles, func(c ClientResetCycle) bool { return !in[c.Email] })
+	}
+	if err := overlayCycleUsage(tx, cycles); err != nil {
+		return nil, err
 	}
 	var emails []string
 	nowMs := time.Now().UnixMilli()
 	for _, c := range cycles {
-		if c.quotaDisabled(nowMs) && (in == nil || in[c.Email]) {
+		if c.quotaDisabled(nowMs) {
 			emails = append(emails, c.Email)
 		}
 	}
