@@ -105,8 +105,13 @@ func TestSubLeakRouteObservationGate(t *testing.T) {
 			}
 			router, subID := initHwidSubRouter(t, tc.limit, options...)
 			if tc.rejectHWID {
-				if err := database.GetDB().Create(&model.Setting{Key: "subHwidRejectWithConfig", Value: "true"}).Error; err != nil {
-					t.Fatal(err)
+				for _, setting := range []model.Setting{
+					{Key: "subHwidRejectWithConfig", Value: "true"},
+					{Key: database.HwidNoIdPolicySetting, Value: database.HwidNoIdRefuse},
+				} {
+					if err := database.GetDB().Create(&setting).Error; err != nil {
+						t.Fatal(err)
+					}
 				}
 			}
 			for i := 0; i < 3; i++ {

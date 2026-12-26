@@ -575,6 +575,7 @@ func fetchLatestPanelRelease(ctx context.Context) (*service.Release, error) {
 	}
 	return &release, nil
 }
+
 func resolveUpdateFolders() (string, string) {
 	mainFolder := os.Getenv("XUI_MAIN_FOLDER")
 	if mainFolder == "" {

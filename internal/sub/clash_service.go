@@ -343,7 +343,7 @@ func (s *SubClashService) renderClash(subReq *SubService, subId string, host str
 				return "", "", err
 			}
 		} else if err := mergeClashRulesYAML(config, resolved); err != nil {
-				return "", "", err
+			return "", "", err
 		}
 		if err := subReq.requestErr(); err != nil {
 			return "", "", err

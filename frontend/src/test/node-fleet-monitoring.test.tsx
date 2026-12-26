@@ -119,14 +119,14 @@ it('selects every update-eligible node with one button, and clears with the same
   const nodes: NodeRecord[] = [
     { id: 1, name: 'online-a', enable: true, status: 'online', panelVersion: 'v3.13.0' },
     { id: 2, name: 'offline', enable: true, status: 'offline', panelVersion: 'v3.13.0' },
-    { id: 3, name: 'disabled', enable: false, status: 'online', panelVersion: 'dev+abcdef12' },
+    { id: 3, name: 'disabled', enable: false, status: 'online', panelVersion: 'v1.13.0' },
     {
       id: 4,
       name: 'online-b',
       enable: true,
       status: 'online',
       guid: 'b',
-      panelVersion: 'dev+abcdef12',
+      panelVersion: 'v1.13.0',
     },
     {
       id: 0,
@@ -210,7 +210,7 @@ it('offers no selection for a single node: its own update action is enough', () 
   view.rerender(
     list([
       one,
-      { id: 2, name: 'second', enable: true, status: 'online', panelVersion: 'dev+abcdef12' },
+      { id: 2, name: 'second', enable: true, status: 'online', panelVersion: 'v1.13.0' },
     ]),
   );
   expect(screen.getAllByRole('checkbox')).toHaveLength(2);
@@ -221,10 +221,11 @@ it('excludes missing, unknown, and ambiguous 3.4.0 versions from selection, badg
   const onSelectionChange = vi.fn();
   const nodes: NodeRecord[] = [
     { id: 1, name: 'stable-ok', enable: true, status: 'online', panelVersion: 'v3.13.0' },
-    { id: 2, name: 'dev-ok', enable: true, status: 'online', panelVersion: 'dev+abcdef12' },
+    { id: 2, name: 'still-ui-ok', enable: true, status: 'online', panelVersion: 'v1.13.0' },
     { id: 3, name: 'missing-ver', enable: true, status: 'online' },
     { id: 4, name: 'unknown-ver', enable: true, status: 'online', panelVersion: 'custom-1.0' },
     { id: 5, name: 'ambiguous-340', enable: true, status: 'online', panelVersion: '3.4.0' },
+    { id: 6, name: 'dev-ver', enable: true, status: 'online', panelVersion: 'dev+abcdef12' },
   ];
   renderWithProviders(
     <NodeList
@@ -240,7 +241,7 @@ it('excludes missing, unknown, and ambiguous 3.4.0 versions from selection, badg
   expect(onSelectionChange).toHaveBeenLastCalledWith([1, 2]);
   expect(screen.getAllByRole('button', { name: 'Update available' })).toHaveLength(2);
 
-  for (const name of ['missing-ver', 'unknown-ver', 'ambiguous-340']) {
+  for (const name of ['missing-ver', 'unknown-ver', 'ambiguous-340', 'dev-ver']) {
     const row = screen.getByRole('row', { name: new RegExp(name) });
     expect(within(row).queryByRole('button', { name: 'Update available' })).toBeNull();
     const btn = within(row).getByRole('button', {

@@ -168,10 +168,6 @@ func (s *SubJsonService) getJSON(subId, host string, alwaysReturnArray bool, dev
 	return s.getJSONForRequest(context.Background(), subId, host, "", alwaysReturnArray, deviceNotice, observation, false, wireguardDevice...)
 }
 
-func (s *SubJsonService) getJSONWithAdvertisedHost(subId, host, advertisedHost string, alwaysReturnArray bool, observation *subscriptionFetchObservation, wireguardDevice ...string) (string, string, error) {
-	return s.getJSONForRequest(context.Background(), subId, host, advertisedHost, alwaysReturnArray, "", observation, false, wireguardDevice...)
-}
-
 func (s *SubJsonService) getJSONForRequest(ctx context.Context, subId, host, advertisedHost string, alwaysReturnArray bool, deviceNotice string, observation *subscriptionFetchObservation, strictDownload bool, wireguardDevice ...string) (string, string, error) {
 	subReq, err := s.SubService.withAdvertisedHost(advertisedHost).ForRequestContext(ctx, host, strictDownload)
 	if err != nil {

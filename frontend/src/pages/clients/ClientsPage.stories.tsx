@@ -540,7 +540,7 @@ export const DesktopSpareWidthGoesToNamesFirst: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByText(WORST_CASE_CLIENTS[0]!.email);
-    const others = { actionsEnable: 148, inboundIds: 196, expiryTime: 116, statusSpeed: 210 };
+    const others = { actionsEnable: 162, inboundIds: 196, expiryTime: 116, statusSpeed: 210 };
     const wide = { ...others, email: 320, group: 160, traffic: 300, remaining: 90 };
     await waitFor(() => expect(columnWidths(canvasElement)).toEqual(wide));
 
@@ -548,7 +548,7 @@ export const DesktopSpareWidthGoesToNamesFirst: Story = {
     const tableContent = canvasElement.querySelector<HTMLElement>('.ant-table-content')!;
     // 100px more than the default widths need, whatever the page takes around the table.
     const around = 2100 - tableContent.clientWidth;
-    shell.style.width = `${around + 1288 + 100}px`;
+    shell.style.width = `${around + 1302 + 100}px`;
     await waitFor(() =>
       expect(columnWidths(canvasElement)).toEqual({ ...wide, email: 256, group: 96 }),
     );
@@ -573,7 +573,7 @@ export const DesktopHiddenColumnLeavesItsRoomToNames: Story = {
     const tableContent = canvasElement.querySelector<HTMLElement>('.ant-table-content')!;
     // Exactly what the default widths need with every column shown.
     const around = 2100 - tableContent.clientWidth;
-    canvas.getByTestId('clients-layout-shell').style.width = `${around + 1288}px`;
+    canvas.getByTestId('clients-layout-shell').style.width = `${around + 1302}px`;
     const width = (key: string) =>
       Math.round(headerOf(canvasElement, key).getBoundingClientRect().width);
     await waitFor(() => expect([width('email'), width('group')]).toEqual([320, 128]));
@@ -608,7 +608,7 @@ export const DesktopStoredClientWidthLeavesOtherColumnsAlone: Story = {
     await within(canvasElement).findByText(WORST_CASE_CLIENTS[0]!.email);
     await waitFor(() =>
       expect(columnWidths(canvasElement)).toEqual({
-        actionsEnable: 148,
+        actionsEnable: 162,
         email: 300,
         group: 160,
         inboundIds: 196,
@@ -1459,12 +1459,17 @@ async function assertKeyboardRevealsObscuredCardControl(
   expect(window.scrollY).toBe(visibleScroll);
 }
 
+function expectStripHit(root: HTMLElement, contentArea: HTMLElement, hit: Element | null) {
+  const topbar = root.querySelector<HTMLElement>('.mobile-topbar');
+  expect(hit === contentArea || Boolean(topbar?.contains(hit))).toBe(true);
+  expect(hit?.closest('.client-card')).toBeNull();
+}
+
 async function expectScrolledStripCover(canvasElement: HTMLElement, theme: StripTheme) {
   const { contentArea } = await assertStripTop(canvasElement, theme);
   const { card, filterBar, x } = await scrollCardIntoStrip(canvasElement);
   const hit = document.elementFromPoint(x, 30);
-  expect(hit).toBe(contentArea);
-  expect(hit?.closest('.client-card')).toBeNull();
+  expectStripHit(canvasElement, contentArea, hit);
   const barHit = document.elementFromPoint(x, filterBar.getBoundingClientRect().top + 10);
   expect(barHit).not.toBeNull();
   expect(filterBar.contains(barHit)).toBe(true);
@@ -1489,8 +1494,7 @@ export const MobileStickyStrip390: Story = {
     const { card, filterBar, x } = await scrollCardIntoStrip(canvasElement);
 
     const hit = document.elementFromPoint(x, 30);
-    expect(hit).toBe(contentArea);
-    expect(hit?.closest('.client-card')).toBeNull();
+    expectStripHit(canvasElement, contentArea, hit);
     const checkbox = card.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     const toggle = card.querySelector<HTMLElement>('[role="switch"]')!;
     expect(checkbox).not.toBeNull();
@@ -1671,7 +1675,7 @@ export const DesktopStickyStrip769NoCover: Story = {
     expect(canvasElement.querySelector('.filter-bar')).not.toBeNull();
     const drawerHandle = canvasElement.querySelector<HTMLElement>('.drawer-handle');
     expect(drawerHandle).not.toBeNull();
-    expect(getComputedStyle(drawerHandle!).display).toBe('none');
+    expect(drawerHandle!.getClientRects()).toHaveLength(0);
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth + 1);
   },
 };

@@ -997,7 +997,7 @@ func (a *SUBController) subPageContext(page PageData) map[string]any {
 }
 
 func (a *SUBController) enforceHwid(c *gin.Context, format hwidResponseFormat) bool {
-	result, err := a.clientService.EnforceHwidForSubID(c.Param("subid"), service.HwidRequest{
+	result, err := a.clientService.EnforceHwidForSubIDWithContext(c.Request.Context(), c.Param("subid"), service.HwidRequest{
 		Hwid:        c.GetHeader("X-HWID"),
 		UserAgent:   c.GetHeader("User-Agent"),
 		DeviceOS:    c.GetHeader("X-Device-OS"),

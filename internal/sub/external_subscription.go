@@ -183,7 +183,8 @@ func fetchSubscriptionLinksContext(ctx context.Context, rawURL string) subscript
 			}()
 			fetchCtx, cancel := context.WithTimeout(context.Background(), subscriptionFetchTimeout)
 			defer cancel()
-			links, err = doFetchSubscriptionLinksContext(fetchCtx, rawURL)
+			var attemptedHTTP bool
+			links, attemptedHTTP, err = doFetchSubscriptionLinksContext(fetchCtx, rawURL)
 			// Record the shared attempt before releasing the flight. Its status
 			// belongs to the provider request, even after every caller has left.
 			statusCtx, cancelStatus := context.WithTimeout(context.Background(), subscriptionStatusTimeout)
@@ -193,10 +194,12 @@ func fetchSubscriptionLinksContext(ctx context.Context, rawURL string) subscript
 				if ok {
 					links = cached.links
 				}
-				subscriptionCache.Lock()
-				subscriptionCache.m[rawURL] = subscriptionCacheEntry{links: cached.links, fetchedAt: cached.fetchedAt, failedAt: time.Now()}
-				trimSubscriptionCacheLocked(rawURL)
-				subscriptionCache.Unlock()
+				if attemptedHTTP {
+					subscriptionCache.Lock()
+					subscriptionCache.m[rawURL] = subscriptionCacheEntry{links: cached.links, fetchedAt: cached.fetchedAt, failedAt: time.Now()}
+					trimSubscriptionCacheLocked(rawURL)
+					subscriptionCache.Unlock()
+				}
 				return
 			}
 			subscriptionCache.Lock()
@@ -270,13 +273,14 @@ func recordExternalSubscriptionFetchContext(ctx context.Context, rawURL string, 
 }
 
 func doFetchSubscriptionLinks(rawURL string) ([]string, error) {
-	return doFetchSubscriptionLinksContext(context.Background(), rawURL)
+	links, _, err := doFetchSubscriptionLinksContext(context.Background(), rawURL)
+	return links, err
 }
 
-func doFetchSubscriptionLinksContext(ctx context.Context, rawURL string) ([]string, error) {
+func doFetchSubscriptionLinksContext(ctx context.Context, rawURL string) ([]string, bool, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		return nil, service.WithoutRequestURL(err)
+		return nil, false, service.WithoutRequestURL(err)
 	}
 	// A provider on the operator's own network is fetched; the hops a public provider picks by
 	// redirecting stay held to public addresses.
@@ -286,35 +290,35 @@ func doFetchSubscriptionLinksContext(ctx context.Context, rawURL string) ([]stri
 	// A 3x-ui donor with an HWID limit answers 404 when the header is empty (#6559).
 	hwid, err := service.ExternalSubscriptionHwidContext(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if hwid != "" {
 		req.Header.Set("X-HWID", hwid)
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	resp, err := subscriptionHTTPClient.Do(req)
 	if err != nil {
-		return nil, service.WithoutRequestURL(err)
+		return nil, true, service.WithoutRequestURL(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, errBadStatus
+		return nil, true, errBadStatus
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, subscriptionMaxBytes+1))
 	if err != nil {
-		return nil, err
+		return nil, true, err
 	}
 	if len(body) > subscriptionMaxBytes {
-		return nil, errSubscriptionBodyTooLarge
+		return nil, true, errSubscriptionBodyTooLarge
 	}
 	links := decodeSubscriptionBody(body)
 	if len(links) > subscriptionMaxLinks {
 		logger.Warningf("sub: an external subscription lists %d share links; serving the first %d", len(links), subscriptionMaxLinks)
 		links = links[:subscriptionMaxLinks]
 	}
-	return links, nil
+	return links, true, nil
 }
 
 var (
