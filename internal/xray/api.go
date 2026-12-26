@@ -225,9 +225,8 @@ func (x *XrayAPI) processBoundDialer(proc *Process, gen uint64) func(context.Con
 			return nil, err
 		}
 		if pid > 0 {
-			localTCP, _ := conn.LocalAddr().(*net.TCPAddr)
-			remoteTCP, _ := conn.RemoteAddr().(*net.TCPAddr)
-			if err := verifyConnectedPeerWithSettle(ctx, proc, pid, localTCP, remoteTCP); err != nil {
+			tcp, _ := conn.(*net.TCPConn)
+			if err := verifyConnectedPeerWithSettle(ctx, proc, pid, tcp); err != nil {
 				_ = conn.Close()
 				x.connMu.Lock()
 				if x.connGen == gen {
@@ -237,8 +236,13 @@ func (x *XrayAPI) processBoundDialer(proc *Process, gen uint64) func(context.Con
 				return nil, err
 			}
 		}
+		if err := ctx.Err(); err != nil {
+			_ = conn.Close()
+			return nil, err
+		}
+		running := pid == 0 || proc.IsRunning()
 		x.connMu.Lock()
-		if x.closed || x.connGen != gen || proc.Retired() {
+		if x.closed || x.connGen != gen || proc.Retired() || !running {
 			if x.connGen == gen {
 				x.lastDialErr = ErrXrayNotRunning
 			}
@@ -254,37 +258,38 @@ func (x *XrayAPI) processBoundDialer(proc *Process, gen uint64) func(context.Con
 
 const maxPeerOwnershipSettle = 500 * time.Millisecond
 
-func verifyConnectedPeerWithSettle(ctx context.Context, proc *Process, pid int, localTCP, remoteTCP *net.TCPAddr) error {
-	deadline := time.Now().Add(maxPeerOwnershipSettle)
-	if ctxDeadline, ok := ctx.Deadline(); ok && ctxDeadline.Before(deadline) {
-		deadline = ctxDeadline
+func verifyConnectedPeerWithSettle(ctx context.Context, proc *Process, pid int, tcp *net.TCPConn) error {
+	if tcp == nil {
+		return ErrXrayEndpointOwnership
 	}
+	local, _ := tcp.LocalAddr().(*net.TCPAddr)
+	remote, _ := tcp.RemoteAddr().(*net.TCPAddr)
+	settle, cancel := context.WithTimeout(ctx, maxPeerOwnershipSettle)
+	defer cancel()
+
+	verifier := connectedPeerVerifier{conn: tcp}
 	delay := 5 * time.Millisecond
-	var err error
+	var lastErr error
 	for {
 		if proc.Retired() || !proc.IsRunning() {
 			return ErrXrayNotRunning
 		}
+		if err := settle.Err(); err != nil {
+			return errors.Join(lastErr, err)
+		}
 		peerOwnershipScans.Add(1)
-		err = VerifyConnectedTCPPeer(pid, localTCP, remoteTCP)
-		if proc.unit != nil && errors.Is(err, os.ErrPermission) {
-			checkCtx, cancel := context.WithDeadline(ctx, deadline)
-			defer cancel()
-			return verifyUnitTCPPeer(checkCtx, proc.unit, pid, localTCP, remoteTCP)
+		lastErr = verifier.verify(settle, pid, local, remote)
+		if proc.unit != nil && errors.Is(lastErr, os.ErrPermission) {
+			return verifyUnitTCPPeer(settle, proc.unit, pid, local, remote)
 		}
-		if err == nil || errors.Is(err, ErrSocketOwnershipUnavailable) {
-			return err
+		if lastErr == nil || (errors.Is(lastErr, ErrSocketOwnershipUnavailable) && !errors.Is(lastErr, ErrXrayEndpointOwnership)) {
+			return lastErr
 		}
-		remaining := time.Until(deadline)
-		if remaining <= 0 {
-			return err
-		}
-		wait := min(delay, remaining)
-		timer := time.NewTimer(wait)
+		timer := time.NewTimer(delay)
 		select {
-		case <-ctx.Done():
+		case <-settle.Done():
 			timer.Stop()
-			return err
+			return errors.Join(lastErr, settle.Err())
 		case <-timer.C:
 		}
 		delay = min(delay*2, 50*time.Millisecond)
@@ -431,6 +436,9 @@ func buildAddInboundRequest(inbound []byte) (*command.AddInboundRequest, error) 
 	if err := restoreInboundTLSPaths(config, tlsPaths); err != nil {
 		return nil, err
 	}
+	if config, err = inboundWithStream(config, useCommonProtocolNames); err != nil {
+		return nil, err
+	}
 	request := &command.AddInboundRequest{Inbound: config}
 	if size := proto.Size(request); size > maxAPIRequestBytes {
 		return nil, fmt.Errorf("%w: inbound %q takes %d bytes of the %d the core reads", ErrAPIRequestTooLarge, config.Tag, size, maxAPIRequestBytes)
@@ -452,6 +460,14 @@ func PrepareAddInbound(inbound []byte) (func(*XrayAPI) error, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), handlerRPCTimeout)
 		defer cancel()
 		_, err := (*x.HandlerServiceClient).AddInbound(ctx, request)
+		if !isUnknownTransportMessage(err) {
+			return err
+		}
+		older, editErr := inboundWithStream(request.Inbound, useTCPConfigMessage)
+		if editErr != nil {
+			return err
+		}
+		_, err = (*x.HandlerServiceClient).AddInbound(ctx, &command.AddInboundRequest{Inbound: older})
 		return err
 	}, nil
 }
@@ -559,10 +575,53 @@ func recoverLoaderPanic(err *error) {
 	}
 }
 
+// ValidateInboundConfig is ValidateOutboundConfig for an inbound JSON object. Files are not judged; hosted
+// tells whether this host is the one running the inbound.
+func ValidateInboundConfig(inbound []byte, hosted bool) (err error) {
+	defer recoverLoaderPanic(&err)
+
+	checked, err := inboundCheckInput(inbound, hosted)
+	if err != nil {
+		return err
+	}
+	detour := new(conf.InboundDetourConfig)
+	if err := json.Unmarshal(checked, detour); err != nil {
+		return err
+	}
+	if err := checkUntrustedBuildInput(detour.StreamSetting, checked); err != nil {
+		return err
+	}
+	localizeNoiseScripts(detour.StreamSetting)
+	_, err = detour.Build()
+	return err
+}
+
+// ValidateXMCMask builds an "xmc" finalmask's settings through the vendored loader, which owns the
+// profile, password, padding, channel and Yggdrasil rules (#6487, #7402, #7416, #7456).
+func ValidateXMCMask(settings []byte) (err error) {
+	defer recoverLoaderPanic(&err)
+	mask := new(conf.XMC)
+	if err := json.Unmarshal(settings, mask); err != nil {
+		return err
+	}
+	_, err = mask.Build()
+	return err
+}
+
 // ValidateTunWfpBlockLeak runs the core's own check of a TUN inbound's autoSystemWfpBlockLeak,
 // which xray-core 26.10.31 (#7288) widened to "windnsclient" and "tcp/<port>" / "udp/<port>".
 func ValidateTunWfpBlockLeak(values []string) error {
 	_, err := tun.ExpandWfpBlockLeak(values)
+	return err
+}
+
+// ValidateTunGUID runs the core's own check of the GUID a TUN inbound gives its Wintun adapter,
+// which xray-core 26.12.22 (#7460) applies on every platform, not only on Windows.
+func ValidateTunGUID(guid string) error {
+	if guid == "" {
+		return nil
+	}
+	_, err := tun.ParseGUID(guid)
 	return err
 }
 
@@ -744,6 +803,9 @@ func PrepareAddOutbound(outbound []byte) (func(*XrayAPI) error, error) {
 		logger.Debug("Failed to build outbound detour:", err)
 		return nil, err
 	}
+	if config, err = outboundWithStream(config, useCommonProtocolNames); err != nil {
+		return nil, err
+	}
 	request := &command.AddOutboundRequest{Outbound: config}
 	return func(x *XrayAPI) error {
 		if x.HandlerServiceClient == nil {
@@ -752,6 +814,14 @@ func PrepareAddOutbound(outbound []byte) (func(*XrayAPI) error, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		_, err := (*x.HandlerServiceClient).AddOutbound(ctx, request)
+		if !isUnknownTransportMessage(err) {
+			return err
+		}
+		older, editErr := outboundWithStream(request.Outbound, useTCPConfigMessage)
+		if editErr != nil {
+			return err
+		}
+		_, err = (*x.HandlerServiceClient).AddOutbound(ctx, &command.AddOutboundRequest{Outbound: older})
 		return err
 	}, nil
 }
@@ -811,6 +881,9 @@ func PrepareApplyRoutingConfig(routing []byte) (func(*XrayAPI) error, error) {
 // buildReloadableRouting builds the rules and balancers RoutingService.AddRule swaps in.
 // The Lua routing script is fixed at core start, so its file is never resolved here.
 func buildReloadableRouting(routing []byte) (*router.Config, error) {
+	if err := ValidateRouting(routing); err != nil {
+		return nil, err
+	}
 	// Rules referencing geoip:/geosite: need the dat files; point xray-core's
 	// in-process loader at the panel's bin folder where they live.
 	ensureXrayAssetLocation()
@@ -1473,6 +1546,7 @@ func (x *XrayAPI) addUserWithReplace(Protocol string, inboundTag string, user ma
 		return common.NewError("xray HandlerServiceClient is not initialized")
 	}
 	client := *x.HandlerServiceClient
+	level, _ := asUint32(user["level"])
 
 	if replace && account.Type == legacyShadowsocksAccountType {
 		_ = x.RemoveUser(inboundTag, userEmail)
@@ -1484,12 +1558,39 @@ func (x *XrayAPI) addUserWithReplace(Protocol string, inboundTag string, user ma
 		Tag: inboundTag,
 		Operation: serial.ToTypedMessage(&command.AddUserOperation{
 			User: &protocol.User{
+				Level:   level,
 				Email:   userEmail,
 				Account: account,
 			},
 		}),
 	})
 	return err
+}
+
+// TrojanUsers returns the passwords a running Trojan inbound admits, by email.
+func (x *XrayAPI) TrojanUsers(inboundTag string) (map[string]string, error) {
+	if x.HandlerServiceClient == nil {
+		return nil, common.NewError("xray HandlerServiceClient is not initialized")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), handlerRPCTimeout)
+	defer cancel()
+	response, err := (*x.HandlerServiceClient).GetInboundUsers(ctx, &command.GetInboundUserRequest{Tag: inboundTag})
+	if err != nil {
+		return nil, fmt.Errorf("list trojan users: %w", err)
+	}
+	users := make(map[string]string, len(response.GetUsers()))
+	for _, user := range response.GetUsers() {
+		instance, err := user.GetAccount().GetInstance()
+		if err != nil {
+			return nil, fmt.Errorf("read trojan user: %w", err)
+		}
+		account, ok := instance.(*trojan.Account)
+		if !ok {
+			return nil, fmt.Errorf("inbound %q serves %T users, not trojan", inboundTag, instance)
+		}
+		users[user.GetEmail()] = account.GetPassword()
+	}
+	return users, nil
 }
 
 // AddUsers applies a batch of user additions concurrently over HTTP/2 gRPC.

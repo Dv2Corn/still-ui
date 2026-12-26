@@ -238,6 +238,7 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	}
 	assetsBasePath := basePath + "assets/"
 	engine.Use(controller.CaptureInboundPeerExportWriter(basePath))
+	engine.Use(controller.CaptureInstallXrayWriter(basePath))
 	// The bundles are served below from a gzip copy made once per file: compressing them
 	// per request lets every stalled download pin its own compressor until WriteTimeout.
 	engine.Use(gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPaths([]string{assetsBasePath})))
@@ -438,6 +439,7 @@ func (s *Server) startTask(restartXray, forceXrayRestart bool, loc *time.Locatio
 
 	// The cadence is the job's own period: its window counts checks, not seconds.
 	_, _ = s.cron.AddJob("@every "+job.ClientTrafficAlertPeriod.String(), job.NewClientTrafficAlertJob())
+	_, _ = s.cron.AddJob("@every "+job.SubLeakAlertPeriod.String(), job.NewSubLeakAlertJob())
 	var moveRunning atomic.Bool
 	_, _ = s.cron.AddFunc("@every 2s", func() {
 		if !moveRunning.CompareAndSwap(false, true) {
@@ -461,6 +463,7 @@ func (s *Server) startTask(restartXray, forceXrayRestart bool, loc *time.Locatio
 	remoteRoutingJob := job.NewRemoteRoutingJob()
 	_, _ = s.cron.AddJob(cadenceRemoteRouting, remoteRoutingJob)
 	common.GoRecover("remote-routing-warm", gateDatabaseJob(remoteRoutingJob).Run)
+	_, _ = s.cron.AddJob("@every "+job.PostgresClientsBloatCheckInterval.String(), job.NewPostgresClientsBloatJob(s.ctx))
 
 	// check client ips from log file every day
 	_, _ = s.cron.AddJob("@daily", job.NewClearLogsJob())

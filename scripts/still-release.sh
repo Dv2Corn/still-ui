@@ -29,9 +29,9 @@
 #   - the Bootlin musl toolchain (the C compiler of the static panel binary),
 #     by file name and sha256;
 #   - mtg-multi (the MTProto sidecar), by tag and the sha256 of each archive;
-#   - Xray: scripts/xray-build/build.sh builds Xray-core v26.10.31 with
-#     still-ui's REALITY patch from source, pinned by commit, Go version and
-#     sha256 (see scripts/xray-build/README.md).
+#   - Xray: scripts/xray-build/build.sh builds Xray-core v26.12.22 with
+#     still-ui's REALITY, counter and v26.12.22 regression patches from source,
+#     pinned by commit, Go version and sha256 (see scripts/xray-build/README.md).
 # The geo files are data that has to stay current, so they come from the
 # latest release of their repositories; the build prints the repository, tag
 # and sha256 of each one, and the SBOM (scripts/still-sbom.sh) records every
@@ -40,7 +40,7 @@
 # ~/.cache/still-release); cached downloads are checked again on every build.
 set -euo pipefail
 
-XRAY_VERSION="v26.10.31 (still-ui build, scripts/xray-build)"
+XRAY_VERSION="v26.12.22 (still-ui build, scripts/xray-build)"
 
 # Build images. The tags must match .nvmrc and go.mod (checked below).
 NODE_IMAGE=node:26-bookworm-slim@sha256:bc0a2afd3b74ce12222fc8bab99271e66257f021078f5f4a5d687a77d280c1d9

@@ -1,0 +1,152 @@
+diff --git a/app/dns/nameserver_local.go b/app/dns/nameserver_local.go
+index f67352f..bf719a6 100644
+--- a/app/dns/nameserver_local.go
++++ b/app/dns/nameserver_local.go
+@@ -49,5 +49,5 @@ func NewLocalNameServer() *LocalNameServer {
+ 
+ // NewLocalDNSClient creates localdns client object for directly lookup in system DNS.
+ func NewLocalDNSClient(ipOption dns.IPOption) *Client {
+-	return &Client{id: "localhost", server: NewLocalNameServer(), ipOption: &ipOption}
++	return &Client{id: "localhost", server: NewLocalNameServer(), timeoutMs: 4000 * time.Millisecond, ipOption: &ipOption}
+ }
+diff --git a/app/dns/nameserver_local_client_test.go b/app/dns/nameserver_local_client_test.go
+new file mode 100644
+index 0000000..1e1f89e
+--- /dev/null
++++ b/app/dns/nameserver_local_client_test.go
+@@ -0,0 +1,28 @@
++package dns
++
++import (
++	"context"
++	"testing"
++
++	dns "github.com/xtls/xray-core/app/dns/types"
++)
++
++func TestNewLocalDNSClientResolvesLocalhost(t *testing.T) {
++	c := NewLocalDNSClient(dns.IPOption{
++		IPv4Enable: true,
++		IPv6Enable: true,
++	})
++	if c.timeoutMs <= 0 {
++		t.Fatalf("NewLocalDNSClient timeoutMs = %v, want > 0", c.timeoutMs)
++	}
++	ips, _, err := c.QueryIP(context.Background(), "localhost", dns.IPOption{
++		IPv4Enable: true,
++		IPv6Enable: true,
++	})
++	if err != nil {
++		t.Fatalf("QueryIP(localhost) = %v", err)
++	}
++	if len(ips) == 0 {
++		t.Fatal("QueryIP(localhost) returned 0 IPs")
++	}
++}
+diff --git a/proxy/socks/protocol.go b/proxy/socks/protocol.go
+index e8f26a5..7281002 100644
+--- a/proxy/socks/protocol.go
++++ b/proxy/socks/protocol.go
+@@ -196,9 +196,9 @@ func (s *ServerSession) handshake5(ctx context.Context, nMethod byte, reader io.
+ 	var tempUDPConn *TempUDPConn
+ 	//nolint:gocritic // Use if else chain for clarity
+ 	if request.Command == protocol.RequestCommandUDP {
+-		if s.config.Address != nil {
++		if addr := s.config.Address.AsAddress(); addr != nil && addr.Family().IsIP() {
+ 			// Use configured IP as remote address in the response to UDP Associate
+-			responseAddress = s.config.Address.AsAddress()
++			responseAddress = addr
+ 		} else {
+ 			// Use conn.LocalAddr() IP as remote address in the response by default
+ 			responseAddress = s.localAddress
+diff --git a/proxy/socks/udp_associate_test.go b/proxy/socks/udp_associate_test.go
+new file mode 100644
+index 0000000..d78d013
+--- /dev/null
++++ b/proxy/socks/udp_associate_test.go
+@@ -0,0 +1,85 @@
++package socks
++
++import (
++	"context"
++	"fmt"
++	"io"
++	gonet "net"
++	"testing"
++	"time"
++
++	"github.com/xtls/xray-core/common/net"
++	"github.com/xtls/xray-core/common/protocol"
++)
++
++func TestSocks5UDPAssociateEmptyConfiguredAddressFallsBackToLocalIP(t *testing.T) {
++	ln, err := gonet.Listen("tcp4", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer ln.Close()
++
++	clientDone := make(chan error, 1)
++	go func() {
++		conn, dialErr := gonet.DialTimeout("tcp4", ln.Addr().String(), 2*time.Second)
++		if dialErr != nil {
++			clientDone <- dialErr
++			return
++		}
++		defer conn.Close()
++		_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
++		if _, wErr := conn.Write([]byte{socks5Version, 0x01, authNotRequired}); wErr != nil {
++			clientDone <- wErr
++			return
++		}
++		authReply := make([]byte, 2)
++		if _, rErr := io.ReadFull(conn, authReply); rErr != nil {
++			clientDone <- rErr
++			return
++		}
++		if _, wErr := conn.Write([]byte{socks5Version, cmdUDPAssociate, 0x00, 0x01, 0, 0, 0, 0, 0, 0}); wErr != nil {
++			clientDone <- wErr
++			return
++		}
++		reply := make([]byte, 10)
++		if _, rErr := io.ReadFull(conn, reply); rErr != nil {
++			clientDone <- rErr
++			return
++		}
++		if reply[1] != statusSuccess {
++			clientDone <- fmt.Errorf("SOCKS5 reply status = %d, want %d", reply[1], statusSuccess)
++			return
++		}
++		clientDone <- nil
++	}()
++
++	server, err := ln.Accept()
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer server.Close()
++	_ = server.SetDeadline(time.Now().Add(2 * time.Second))
++
++	sess := &ServerSession{
++		config: &ServerConfig{
++			UdpEnabled: true,
++			Address:    net.NewIPOrDomain(net.DomainAddress("")),
++		},
++		address:      net.LocalHostIP,
++		port:         net.Port(ln.Addr().(*gonet.TCPAddr).Port),
++		localAddress: net.LocalHostIP,
++	}
++	req, udpConn, err := sess.Handshake(context.Background(), server, server)
++	if udpConn != nil {
++		defer udpConn.Close()
++	}
++	if err != nil {
++		t.Fatalf("Handshake with empty configured address failed: %v", err)
++	}
++	if req == nil || req.Command != protocol.RequestCommandUDP || udpConn == nil {
++		t.Fatalf("unexpected handshake result: req=%+v udpConn=%v", req, udpConn)
++	}
++	if cErr := <-clientDone; cErr != nil {
++		t.Fatalf("client SOCKS5 UDP ASSOCIATE failed: %v", cErr)
++	}
++}

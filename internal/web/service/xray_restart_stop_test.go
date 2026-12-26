@@ -254,6 +254,20 @@ func TestStatusSaysWhyADownCoreRefusedItsConfig(t *testing.T) {
 			wantMsg: "TLS certificate 1 certificateFile: file is missing on this host",
 		},
 		{
+			name: "a routing rule the core panics on",
+			refuse: func(t *testing.T, _ *model.Inbound) func() {
+				settings := &SettingService{}
+				valid, err := settings.GetXrayConfigTemplate()
+				if err != nil {
+					t.Fatal(err)
+				}
+				seedXrayTemplate(t, `{"outbounds":[{"protocol":"freedom","tag":"direct"}],"routing":{"rules":[
+					{"ruleTag":"ads","attrs":{":path":"*"},"outboundTag":"direct"}]}}`)
+				return func() { seedXrayTemplate(t, valid) }
+			},
+			wantMsg: `config refused: routing rule #1 (ads): attrs ":path"`,
+		},
+		{
 			name: "a template that does not parse",
 			refuse: func(t *testing.T, _ *model.Inbound) func() {
 				settings := &SettingService{}
@@ -275,6 +289,9 @@ func TestStatusSaysWhyADownCoreRefusedItsConfig(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			inbound, previous := setupDepletionCoreFixture(t, "down-core@test")
 			if err := previous.Stop(); err != nil {
+				t.Fatal(err)
+			}
+			if err := (&SettingService{}).saveSetting(egressFilterSettingKey, ""); err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(SetXrayProcessForTest(nil))

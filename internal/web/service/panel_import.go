@@ -60,10 +60,9 @@ type PanelImportService struct {
 }
 
 type plannedInbound struct {
-	inbound   *model.Inbound
-	clients   []model.Client
-	shareAddr string
-	hosts     []model.Host
+	inbound *model.Inbound
+	prep    preparedInboundAdd
+	hosts   []model.Host
 }
 
 // Run checks a plan against this panel and, unless DryRun, backs the database up and
@@ -96,8 +95,8 @@ func (s *PanelImportService) Run(plan *panelimport.Plan, opts PanelImportOptions
 			continue
 		}
 		planned.hosts = plan.Hosts[entry.Tag]
-		entry.Tag, entry.Clients, entry.Hosts = in.Tag, len(planned.clients), len(planned.hosts)
-		for _, c := range planned.clients {
+		entry.Tag, entry.Clients, entry.Hosts = in.Tag, len(planned.prep.clients), len(planned.hosts)
+		for _, c := range planned.prep.clients {
 			emails[strings.ToLower(c.Email)] = true
 			subIDs[c.SubID] = true
 		}
@@ -132,7 +131,7 @@ func (s *PanelImportService) Run(plan *panelimport.Plan, opts PanelImportOptions
 	err = runSerializedTx(func(tx *gorm.DB) error {
 		for i, p := range accepted {
 			outcomes[i] = &inboundAddOutcome{}
-			if err := s.inboundService.addInboundTx(tx, p.inbound, p.clients, p.shareAddr, outcomes[i]); err != nil {
+			if err := s.inboundService.addInboundTx(tx, p.inbound, p.prep, outcomes[i]); err != nil {
 				return fmt.Errorf("inbound %q: %w", p.inbound.Tag, err)
 			}
 			for _, host := range p.hosts {
@@ -224,18 +223,18 @@ func (s *PanelImportService) check(in *model.Inbound, screen *importScreen, repo
 	if err := normalizeVlessFallbacks(in); err != nil {
 		return plannedInbound{}, err
 	}
-	clients, shareAddr, err := s.inboundService.prepareInboundAdd(in)
+	prep, err := s.inboundService.prepareInboundAdd(in)
 	if err != nil {
 		return plannedInbound{}, err
 	}
-	return plannedInbound{inbound: in, clients: clients, shareAddr: shareAddr}, nil
+	return plannedInbound{inbound: in, prep: prep}, nil
 }
 
 // importScreen knows who holds each email and subscription id, on this panel and earlier
 // in the plan: a subscription id is what a subscription link is looked up by.
 type importScreen struct {
 	source        string
-	panelEmails   map[string]string
+	panelEmails   map[string]existingClientIdentity
 	panelSubOwner map[string]string
 	planEmailSub  map[string]string
 	planSubOwner  map[string]string
@@ -263,7 +262,7 @@ func (s *PanelImportService) newScreen(plan *panelimport.Plan) (*importScreen, e
 		}
 	}
 	var err error
-	if sc.panelEmails, err = s.inboundService.emailSubIDsForClients(all); err != nil {
+	if sc.panelEmails, err = s.inboundService.emailIdentitiesForClients(all); err != nil {
 		return nil, err
 	}
 	for _, batch := range chunkStrings(subIDs, sqlInChunk) {

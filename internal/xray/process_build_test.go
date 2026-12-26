@@ -13,8 +13,8 @@ func TestParseXrayVersionTellsStillBuildFromOfficial(t *testing.T) {
 		name, out, version string
 		still              bool
 	}{
-		{"still-ui build", "Xray 26.10.31 (Xray, Penetrates Everything.) sp-ios (go1.27.4 linux/amd64)\nA unified platform for anti-censorship.\n", "26.10.31", true},
-		{"official release", "Xray 26.10.31 (Xray, Penetrates Everything.) a4a3dff (go1.26.2 linux/amd64)\nA unified platform for anti-censorship.\n", "26.10.31", false},
+		{"still-ui build", "Xray 26.12.22 (Xray, Penetrates Everything.) sp-ios (go1.27.5 linux/amd64)\nA unified platform for anti-censorship.\n", "26.12.22", true},
+		{"official release", "Xray 26.12.22 (Xray, Penetrates Everything.) cb0b20e (go1.27.5 linux/amd64)\nA unified platform for anti-censorship.\n", "26.12.22", false},
 		{"custom build", "Xray 26.9.9 (Xray, Penetrates Everything.) Custom (go1.26.1 linux/amd64)\n", "26.9.9", false},
 		{"name only in a later line", "Xray 26.9.9 (Xray, Penetrates Everything.) Custom (go1.26.1 linux/amd64)\nsp-ios (x)\n", "26.9.9", false},
 		{"garbage", "", "Unknown", false},
@@ -53,7 +53,7 @@ func TestRefreshVersionRecordsStillBuild(t *testing.T) {
 	t.Setenv("XUI_BIN_FOLDER", dir)
 	binaryPath := filepath.Join(dir, GetBinaryName())
 	write := func(build string) {
-		script := "#!/bin/sh\necho 'Xray 26.10.31 (Xray, Penetrates Everything.) " + build + " (go1.27.4 linux/amd64)'\n"
+		script := "#!/bin/sh\necho 'Xray 26.12.22 (Xray, Penetrates Everything.) " + build + " (go1.27.5 linux/amd64)'\n"
 		if err := os.WriteFile(binaryPath, []byte(script), 0o700); err != nil {
 			t.Fatalf("write xray fixture: %v", err)
 		}
@@ -62,10 +62,10 @@ func TestRefreshVersionRecordsStillBuild(t *testing.T) {
 	p := newProcess(&Config{})
 	write(StillBuildName)
 	p.refreshVersion()
-	if !p.IsStillBuild() || p.GetXrayVersion() != "26.10.31" {
+	if !p.IsStillBuild() || p.GetXrayVersion() != "26.12.22" {
 		t.Fatalf("still build: IsStillBuild=%v version=%q", p.IsStillBuild(), p.GetXrayVersion())
 	}
-	write("a4a3dff")
+	write("cb0b20e")
 	p.refreshVersion()
 	if p.IsStillBuild() {
 		t.Fatal("official build reported as the still-ui build")

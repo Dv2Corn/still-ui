@@ -63,6 +63,10 @@ Clash 格式自动识别默认使用 `(?i)(clash|mihomo|rabbit-hole)` 匹配器�
 继续返回 YAML。它不区分旧版客户端与 Mihomo 系客户端；Clash for Windows 用户
 必须使用 `/clash-legacy/<sub-id>` 获取兼容配置。
 
+Clash / Mihomo 配置只列出 Mihomo 能够连接的节点。基于 XHTTP 的 VMess、Trojan 和 Shadowsocks，
+基于 gRPC 或普通 TLS 的 Shadowsocks，以及需要客户端还原 `finalmask`（例如 `sudoku`、`header-custom`
+或 `xmc`）的入站都不会列出。这些节点请使用原始链接或 JSON 格式。
+
 ### 本地网站直连
 
 **设置 → 订阅 → 本地网站直连**（`subLocalDirect`）填写一个国家：ISO 3166-1 alpha-2
