@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -230,14 +231,25 @@ func subIDHasEnabledClient(tx *gorm.DB, subID string) (bool, error) {
 // EnforceHwidForSubID is the device gate of a subscription fetch. A registered device always
 // passes; a new one takes a slot while fewer than the limit are registered, else it is refused.
 func (s *ClientService) EnforceHwidForSubID(subID string, req HwidRequest) (HwidGateResult, error) {
+	return s.EnforceHwidForSubIDWithContext(context.Background(), subID, req)
+}
+
+// EnforceHwidForSubIDWithContext is EnforceHwidForSubID with request-local DB reads.
+func (s *ClientService) EnforceHwidForSubIDWithContext(ctx context.Context, subID string, req HwidRequest) (HwidGateResult, error) {
 	var res HwidGateResult
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return res, err
+	}
 	subID = strings.TrimSpace(subID)
 	if subID == "" {
 		res.Allowed = true
 		return res, nil
 	}
 
-	db := database.GetDB()
+	db := database.GetDB().WithContext(ctx)
 	policy, err := loadHwidPolicy(db)
 	if err != nil {
 		return res, err

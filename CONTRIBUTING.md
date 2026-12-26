@@ -276,7 +276,7 @@ Frontend: `cd frontend && npm run test` (vitest), or `npm run test -- --coverage
 | Check the checks: break each guarded behaviour in a copy, the unit tests must fail (CI) | `bash deploy/test/installer-mutations.sh -v` |
 | End to end on real systemd in throwaway Incus containers, from a locally built archive served by a fake github.com (Linux host with Incus, ~20 min) | `scripts/still-release.sh out amd64 && deploy/test/installer-e2e.sh --archive out/still-ui-linux-amd64.tar.gz [--migrate] [images...]` |
 
-A change to one of these scripts comes with a unit test, and with a line in `installer-mutations.sh` when it adds a refusal or a computed value.
+A change to one of these scripts comes with a unit test, and with a line in `installer-mutations.sh` when it adds a refusal or a computed value. Shell regression tests that exercise installer scripts require `bash`, `jq`, `tar`, `sha256sum`, and `awk`; they skip explicitly when a required tool is missing.
 
 ### Property and fuzz tests
 

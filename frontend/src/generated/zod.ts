@@ -36,6 +36,9 @@ export type ReplicaRetireConflict = z.infer<typeof ReplicaRetireConflictSchema>;
 export const RowSchema = z.lazy(() => InboundSummaryRowSchema);
 export type Row = z.infer<typeof RowSchema>;
 
+export const subscriptionFormatSchema = z.string();
+export type subscriptionFormat = z.infer<typeof subscriptionFormatSchema>;
+
 export const AllSettingSchema = z.object({
   alertCertDays: z.number().int().min(1).max(365),
   alertDisk: z.number().int().min(1).max(100),
@@ -105,6 +108,8 @@ export const AllSettingSchema = z.object({
   outboundDownThreshold: z.number().int().min(1).max(100),
   pageSize: z.number().int().min(0).max(1000),
   panelOutbound: z.string(),
+  postgresAutoMaintenanceEnabled: z.boolean().nullable().optional(),
+  postgresAutoMaintenanceTime: z.string().nullable().optional(),
   publicIpRefreshMinutes: z.number().int().min(0).max(10080),
   publicIpv4Override: z.string(),
   publicIpv6Detect: z.boolean(),
@@ -214,6 +219,7 @@ export const AllSettingSchema = z.object({
   subJsonAlwaysArray: z.boolean(),
   subJsonAutoDetect: z.boolean(),
   subJsonDns: z.string(),
+  subJsonDomainStrategy: z.string(),
   subJsonEnable: z.boolean(),
   subJsonFinalMask: z.string(),
   subJsonMux: z.string(),
@@ -224,12 +230,16 @@ export const AllSettingSchema = z.object({
   subJsonURI: z.string(),
   subJsonUserAgentRegex: z.string(),
   subKeyFile: z.string(),
+  subLeakAlertEnable: z.boolean().nullable().optional(),
+  subLeakAlertMaxIPs: z.number().int().min(2).max(100),
+  subLeakAlertWindowHours: z.number().int().min(1).max(168),
   subLeakNetworks: z.number().int().min(2).max(64),
   subLeakWindowHours: z.number().int().min(1).max(168),
   subListen: z.string(),
   subLocalDirect: z.string(),
   subLocalDirectAwg: z.boolean(),
   subLocalDirectProxy: z.string(),
+  subPageEnable: z.boolean().nullable().optional(),
   subPath: z.string(),
   subPort: z.number().int().min(1).max(65535),
   subProbeMinAgents: z.number().int().min(0).max(10),
@@ -362,6 +372,9 @@ export const AllSettingViewSchema = z.object({
   outboundDownThreshold: z.number().int().min(1).max(100),
   pageSize: z.number().int().min(0).max(1000),
   panelOutbound: z.string(),
+  postgresAutoMaintenanceEnabled: z.boolean().nullable().optional(),
+  postgresAutoMaintenanceStatus: z.string(),
+  postgresAutoMaintenanceTime: z.string().nullable().optional(),
   publicIpRefreshMinutes: z.number().int().min(0).max(10080),
   publicIpv4Override: z.string(),
   publicIpv6Detect: z.boolean(),
@@ -471,6 +484,7 @@ export const AllSettingViewSchema = z.object({
   subJsonAlwaysArray: z.boolean(),
   subJsonAutoDetect: z.boolean(),
   subJsonDns: z.string(),
+  subJsonDomainStrategy: z.string(),
   subJsonEnable: z.boolean(),
   subJsonFinalMask: z.string(),
   subJsonMux: z.string(),
@@ -481,12 +495,16 @@ export const AllSettingViewSchema = z.object({
   subJsonURI: z.string(),
   subJsonUserAgentRegex: z.string(),
   subKeyFile: z.string(),
+  subLeakAlertEnable: z.boolean().nullable().optional(),
+  subLeakAlertMaxIPs: z.number().int().min(2).max(100),
+  subLeakAlertWindowHours: z.number().int().min(1).max(168),
   subLeakNetworks: z.number().int().min(2).max(64),
   subLeakWindowHours: z.number().int().min(1).max(168),
   subListen: z.string(),
   subLocalDirect: z.string(),
   subLocalDirectAwg: z.boolean(),
   subLocalDirectProxy: z.string(),
+  subPageEnable: z.boolean().nullable().optional(),
   subPath: z.string(),
   subPort: z.number().int().min(1).max(65535),
   subProbeMinAgents: z.number().int().min(0).max(10),
@@ -1406,15 +1424,24 @@ export const InboundSummaryFallbackSchema = z.object({
 });
 export type InboundSummaryFallback = z.infer<typeof InboundSummaryFallbackSchema>;
 
+export const InboundSummaryFallbackDefaultsSchema = z.object({
+  alpn: z.string(),
+  name: z.string(),
+  path: z.string(),
+});
+export type InboundSummaryFallbackDefaults = z.infer<typeof InboundSummaryFallbackDefaultsSchema>;
+
 export const InboundSummaryRowSchema = z.object({
   counts: z.lazy(() => InboundSummaryCountsSchema),
   down: z.number().int(),
   enable: z.boolean(),
   excludeFromSub: z.boolean(),
   expiryTime: z.number().int(),
+  fallbackDefaults: z.lazy(() => InboundSummaryFallbackDefaultsSchema).nullable().optional(),
   fallbackParent: z.lazy(() => InboundSummaryFallbackSchema).nullable().optional(),
   id: z.number().int(),
   lastTrafficResetTime: z.number().int(),
+  legacyFallbackMasterId: z.number().int().optional(),
   listen: z.string(),
   network: z.string(),
   nextRefreshAt: z.number().int().optional(),
@@ -1730,6 +1757,50 @@ export const NodeOverviewSchema = z.object({
   nodes: z.array(z.lazy(() => NodeViewSchema).nullable()),
 });
 export type NodeOverview = z.infer<typeof NodeOverviewSchema>;
+
+export const NodePendingDeleteItemSchema = z.object({
+  bindingStage: z.string(),
+  email: z.string(),
+  lastAttemptAt: z.number().int().nullable().optional(),
+  nextRetryAfterAt: z.number().int().nullable().optional(),
+  queuedAt: z.number().int().nullable().optional(),
+  reason: z.string(),
+});
+export type NodePendingDeleteItem = z.infer<typeof NodePendingDeleteItemSchema>;
+
+export const NodePendingDeleteReasonCountsSchema = z.object({
+  boundPeerRequired: z.number().int(),
+  ordinary: z.number().int(),
+  originalIdentityUnavailable: z.number().int(),
+  other: z.number().int(),
+  receiverIdentityMismatch: z.number().int(),
+});
+export type NodePendingDeleteReasonCounts = z.infer<typeof NodePendingDeleteReasonCountsSchema>;
+
+export const NodePendingDeletesPageSchema = z.object({
+  hasMore: z.boolean(),
+  items: z.array(z.lazy(() => NodePendingDeleteItemSchema)),
+  nextCursor: z.string(),
+  nodeId: z.number().int(),
+  summary: z.lazy(() => NodePendingDeletesSummarySchema).nullable().optional(),
+});
+export type NodePendingDeletesPage = z.infer<typeof NodePendingDeletesPageSchema>;
+
+export const NodePendingDeletesRequestSchema = z.object({
+  afterEmail: z.string().optional(),
+  includeSummary: z.boolean().nullable().optional(),
+  limit: z.number().int().nullable().optional(),
+});
+export type NodePendingDeletesRequest = z.infer<typeof NodePendingDeletesRequestSchema>;
+
+export const NodePendingDeletesSummarySchema = z.object({
+  countsByReason: z.lazy(() => NodePendingDeleteReasonCountsSchema),
+  nextRetryAfterAt: z.number().int().nullable().optional(),
+  oldestQueuedAt: z.number().int().nullable().optional(),
+  quarantined: z.number().int(),
+  totalPending: z.number().int(),
+});
+export type NodePendingDeletesSummary = z.infer<typeof NodePendingDeletesSummarySchema>;
 
 export const NodeSnapshotAttachmentSchema = z.object({
   email: z.string(),
@@ -2298,4 +2369,9 @@ export const WireguardDeviceSchema = z.object({
   publicKey: z.string(),
 });
 export type WireguardDevice = z.infer<typeof WireguardDeviceSchema>;
+
+export const subscriptionPayloadSchema = z.object({
+  content: z.string(),
+});
+export type subscriptionPayload = z.infer<typeof subscriptionPayloadSchema>;
 

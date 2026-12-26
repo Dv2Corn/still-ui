@@ -15,6 +15,7 @@ import (
 	"maps"
 	"math"
 	"net"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -22,6 +23,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/maskcompat"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/streamcompat"
 )
@@ -239,7 +241,7 @@ func parseVmess(link string) (*ParseResult, error) {
 
 	identity := vmessIdentity(j)
 
-	network := firstNonEmpty(getString(j, "net", ""), "tcp")
+	network := common.CanonicalTransport(firstNonEmpty(getString(j, "net", ""), "tcp"))
 	security := "none"
 	if tls, _ := j["tls"].(string); tls == "tls" || tls == "reality" {
 		security = tls
@@ -437,10 +439,7 @@ func parseVless(link string) (*ParseResult, error) {
 	host := u.Hostname()
 	port := defaultPort(u.Port(), 443)
 	params := u.Query()
-	network := params.Get("type")
-	if network == "" {
-		network = "tcp"
-	}
+	network := common.CanonicalTransport(firstNonEmpty(params.Get("type"), "tcp"))
 	security := params.Get("security")
 	if security == "" {
 		security = "none"
@@ -479,10 +478,7 @@ func parseTrojan(link string) (*ParseResult, error) {
 	host := u.Hostname()
 	port := defaultPort(u.Port(), 443)
 	params := u.Query()
-	network := params.Get("type")
-	if network == "" {
-		network = "tcp"
-	}
+	network := common.CanonicalTransport(firstNonEmpty(params.Get("type"), "tcp"))
 	security := params.Get("security")
 	if security == "" {
 		security = "tls"
@@ -556,10 +552,7 @@ func parseShadowsocks(link string) (*ParseResult, error) {
 	// The panel and v2rayN express shadowsocks tcp/http obfuscation only as the
 	// SIP002 plugin, so it has to become the header it stands for.
 	applyObfsLocalPlugin(params, rawQuery)
-	network := params.Get("type")
-	if network == "" {
-		network = "tcp"
-	}
+	network := common.CanonicalTransport(firstNonEmpty(params.Get("type"), "tcp"))
 	security := params.Get("security")
 	if security == "" {
 		security = "none"
@@ -737,6 +730,9 @@ func parseWireguard(link string) (*ParseResult, error) {
 		if n, err := strconv.Atoi(mtu); err == nil {
 			settings["mtu"] = n
 		}
+	}
+	if dns := BareIPs(params.Get("dns")); len(dns) > 0 {
+		settings["remoteDNS"] = dns
 	}
 	if res := params.Get("reserved"); res != "" {
 		parts := splitComma(res)
@@ -1505,6 +1501,15 @@ func splitComma(s string) []string {
 		}
 	}
 	return out
+}
+
+// BareIPs keeps the plain IP addresses of a comma-separated DNS list: a WireGuard
+// outbound's remoteDNS takes nothing else.
+func BareIPs(list string) []string {
+	return slices.DeleteFunc(splitComma(list), func(server string) bool {
+		addr, err := netip.ParseAddr(server)
+		return err != nil || addr.Zone() != ""
+	})
 }
 
 func splitCommaOrDefault(s string, def []string) []string {

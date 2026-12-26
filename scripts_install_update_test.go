@@ -161,16 +161,19 @@ func stagedScript(t *testing.T, script string, names ...string) string {
 	return strings.NewReplacer(
 		"/etc/", "$TEST_ROOT/etc/",
 		"/usr/bin/", "$TEST_ROOT/bin/",
+		"/usr/local/libexec/", "$TEST_ROOT/libexec/",
 		"/var/log/", "$TEST_ROOT/log/",
+		"/.dockerenv", "$TEST_ROOT/.dockerenv",
+		"/run/.containerenv", "$TEST_ROOT/.containerenv",
 	).Replace(body.String())
 }
 
 func TestUpdateStagesArchiveAndEnforcesChecksumPolicy(t *testing.T) {
 	bash := requireBash(t)
 	updateBody := stagedScript(t, "update.sh", "_fail", "_install_xui_service_unit",
-		"is_nonempty_regular_file", "_check_update_tag", "_verify_update_checksum",
-		"_stage_update_archive", "_backup_current_install", "_update_restore_and_start",
-		"_report_update_exit", "_write_update_status", "update_x-ui")
+		"is_nonempty_regular_file", "require_service_unit", "_check_update_tag",
+		"_verify_update_checksum", "_stage_update_archive", "_backup_current_install",
+		"_update_restore_and_start", "_report_update_exit", "_write_update_status", "update_x-ui")
 
 	cases := []struct {
 		name        string
@@ -252,6 +255,21 @@ func TestUpdateStagesArchiveAndEnforcesChecksumPolicy(t *testing.T) {
 			wantFail: true, wantMsg: "HTTP 404", wantOldBin: true,
 		},
 		{
+			name: "latest tag is read from a compact API response (#7755)",
+			tag:  "", mode: "compact_tag",
+			wantMsg: "Got still-ui latest version: v1.13.0,", wantStopped: true,
+		},
+		{
+			name: "latest tag is read from a pretty API response",
+			tag:  "", mode: "pretty_tag",
+			wantMsg: "Got still-ui latest version: v1.13.0,", wantStopped: true,
+		},
+		{
+			name: "latest tag that is not a version fails before download",
+			tag:  "", mode: "bad_tag",
+			wantFail: true, wantMsg: "not a release tag", wantOldBin: true,
+		},
+		{
 			name: "rolling releases remain disabled",
 			tag:  "dev-latest", mode: "rolling",
 			wantFail: true, wantMsg: "no dev build", wantOldBin: true,
@@ -275,6 +293,11 @@ func TestUpdateStagesArchiveAndEnforcesChecksumPolicy(t *testing.T) {
 			name: "BusyBox tar replaces colliding symlink without touching its target",
 			tag:  "v1.13.0", mode: "symlink_collision", tarImpl: "busybox",
 			wantMsg: "Checksum verified:", wantStopped: true,
+		},
+		{
+			name: "unit removed during staging refuses before stop, sidecar kill, or live replacement",
+			tag:  "v1.13.0", mode: "unit_removed_during_staging",
+			wantFail: true, wantMsg: "ERROR: still-ui service unit not installed.", wantOldBin: true,
 		},
 	}
 
@@ -424,12 +447,16 @@ config_after_update() { :; }
 _xui_service_write_paths_dropin() { :; }
 _xui_warn_unsupported_hardening() { :; }
 chown() { :; }
-pkill() { :; }
+pkill() { printf 'pkill %s\n' "$*" >> "$TEST_ROOT/events"; }
 systemctl() { printf 'systemctl %s\n' "$*" >> "$TEST_ROOT/events"; }
 fake_curl() {
     case "$*" in
         *releases/latest*)
-            printf '{"tag_name": "v1.13.0"}\n' ;;
+            case "$TEST_MODE" in
+                bad_tag) printf '{"tag_name":"../v1.13.0","mentions_count":3}' ;;
+                compact_tag) printf '{"url":"x","tag_name":"v1.13.0","body":"y","mentions_count":3}' ;;
+                *) printf '{\n  "url": "x",\n  "tag_name": "v1.13.0",\n  "body": "y",\n  "mentions_count": 3\n}\n' ;;
+            esac ;;
         *.sha256)
             if [[ "$TEST_MODE" == sha_404 ]]; then
                 printf 404
@@ -443,10 +470,14 @@ fake_curl() {
             sha256sum "${out%.sha256}" > "$out"
             printf 200 ;;
         *)
+            printf 'archive-download %s\n' "$*" >> "$TEST_ROOT/events"
             case "$TEST_MODE" in
                 corrupt) printf 'not-a-valid-gzip-archive' > "$2" ;;
                 interrupted) printf partial > "$2"; wait_for_interrupt ;;
                 missing_bin) tar -czf "$2" -C "$TEST_ROOT/empty" still-ui ;;
+                unit_removed_during_staging)
+                    rm -f "$TEST_ROOT/systemd/still-ui.service"
+                    tar -czf "$2" -C "$TEST_ROOT/release" still-ui ;;
                 *) tar -czf "$2" -C "$TEST_ROOT/release" still-ui ;;
             esac ;;
     esac
@@ -529,8 +560,21 @@ fi
 			if started := strings.Contains(events, "systemctl start still-ui"); started != tc.wantStopped {
 				t.Errorf("panel started = %t after update or rollback; events=%q", started, events)
 			}
+			if tc.mode == "unit_removed_during_staging" && (strings.Contains(events, "systemctl stop") || strings.Contains(events, "systemctl disable") || strings.Contains(events, "pkill")) {
+				t.Errorf("unit removal during staging still stopped service or killed sidecars: %q", events)
+			}
 			if stopped := strings.Contains(events, "systemctl stop still-ui"); stopped != tc.wantStopped {
 				t.Errorf("panel stopped = %t, want %t; events=%q", stopped, tc.wantStopped, events)
+			}
+			if tc.mode == "bad_tag" && strings.Contains(events, "archive-download") {
+				t.Errorf("unexpected version downloaded an archive: %q", events)
+			}
+			if tc.mode == "compact_tag" || tc.mode == "pretty_tag" {
+				if !strings.Contains(events, "archive-download ") ||
+					!strings.Contains(events, "https://github.com/Dv2Corn/still-ui/releases/download/v1.13.0/still-ui-linux-") ||
+					!strings.Contains(events, ".tar.gz") {
+					t.Errorf("latest response did not download the expected release URL: %q", events)
+				}
 			}
 			if got := readScriptState(t, dir, "still-ui/bin/custom.dat"); got != "custom-geodata" {
 				t.Errorf("custom geodata was lost: %q", got)
@@ -679,7 +723,7 @@ func runStagingScript(t *testing.T, cmd *exec.Cmd, dir string, interrupt bool) (
 
 func TestInstallStagesArchiveBeforeRemovingExisting(t *testing.T) {
 	bash := requireBash(t)
-	installBody := stagedScript(t, "install.sh", "verify_release_checksum", "require_archive_files",
+	installBody := stagedScript(t, "install.sh", "resolve_latest_tag", "verify_release_checksum", "require_archive_files",
 		"normalize_xui_folder", "is_nonempty_regular_file", "_cleanup_install_exit", "install_x-ui")
 
 	for _, tc := range []struct {
@@ -709,6 +753,8 @@ func TestInstallStagesArchiveBeforeRemovingExisting(t *testing.T) {
 		{name: "older verified archive preserves its own files", mode: "legacy", wantMsg: "Checksum verified:", wantStart: true},
 		{name: "rolling release cannot install", mode: "rolling", wantMsg: "no dev build", preStop: true},
 		{name: "linked bin directory custom files are preserved", mode: "linked_bin", wantMsg: "Restored custom file", wantStart: true},
+		{name: "invalid redirect tag fails before download", mode: "bad_tag_redirect", wantMsg: "unexpected still-ui version: ../v3.8.0", preStop: true},
+		{name: "invalid API tag fails before download", mode: "bad_tag_api", wantMsg: "unexpected still-ui version: ../v3.8.0", preStop: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := realTempDir(t)
@@ -832,6 +878,17 @@ find() {
     command find "$@"
 }
 curl() {
+    if [[ "$*" == *"releases/latest"* && "$*" == *"%{url_effective}"* ]]; then
+        case "$TEST_MODE" in
+            bad_tag_redirect) printf 'https://github.com/MHSanaei/3x-ui/releases/tag/../v3.8.0' ;;
+            *) printf 'https://github.com/MHSanaei/3x-ui/releases/latest' ;;
+        esac
+        return 0
+    fi
+    if [[ "$*" == *"api.github.com"* ]]; then
+        printf '{"tag_name":"../v3.8.0"}\n'
+        return 0
+    fi
     local out=""
     local args="$*"
     while [[ $# -gt 0 ]]; do
@@ -845,6 +902,7 @@ curl() {
             sha256sum "${out%.sha256}" > "$out"
             printf 200 ;;
         *)
+            printf 'archive-download %s\n' "$args" >> "$TEST_ROOT/downloads"
             case "$TEST_MODE" in
                 corrupt) printf 'not-a-valid-gzip-archive' > "$out" ;;
                 interrupted) printf partial > "$out"; wait_for_interrupt ;;
@@ -857,6 +915,7 @@ curl() {
 case "$TEST_MODE" in
     legacy) install_x-ui v1.0.0 ;;
     rolling) install_x-ui dev ;;
+    bad_tag_redirect|bad_tag_api) install_x-ui ;;
     *) install_x-ui v1.13.0 ;;
 esac
 `
@@ -919,8 +978,81 @@ esac
 			if stages, err := filepath.Glob(filepath.Join(dir, ".still-ui-install-stage.*")); err != nil || len(stages) != 0 {
 				t.Errorf("install stage leaked: %v (%v)", stages, err)
 			}
+			if tc.mode == "bad_tag_redirect" || tc.mode == "bad_tag_api" {
+				if data, err := os.ReadFile(filepath.Join(dir, "downloads")); err == nil && strings.TrimSpace(string(data)) != "" {
+					t.Errorf("unexpected tag downloaded an archive: %q", data)
+				} else if err != nil && !os.IsNotExist(err) {
+					t.Errorf("read downloads: %v", err)
+				}
+			}
 		})
 	}
+}
+
+func TestResolveLatestTagFallsBackToCompactAPIResponse(t *testing.T) {
+	bash := requireBash(t)
+	fn := scriptFunction(t, "install.sh", "resolve_latest_tag")
+	driver := `curl() {
+    case "$*" in
+        *api.github.com*) printf '%s' "$TEST_API_BODY" ;;
+        *releases/latest*) printf '%s' "${TEST_REDIRECT_URL:-https://github.com/Dv2Corn/still-ui/releases/latest}" ;;
+    esac
+}
+` + fn + `printf '%s' "$(resolve_latest_tag)"` + "\n"
+	cases := []struct {
+		name, apiBody, want string
+	}{
+		{
+			name:    "compact response without final newline",
+			apiBody: `{"url":"x","tag_name":"v3.13.0","body":"y","mentions_count":3}`,
+			want:    "v3.13.0",
+		},
+		{
+			name:    "normal multiline pretty response",
+			apiBody: "{\n  \"url\": \"x\",\n  \"tag_name\": \"v3.13.0\",\n  \"body\": \"y\",\n  \"mentions_count\": 3\n}\n",
+			want:    "v3.13.0",
+		},
+		{
+			name:    "whitespace before and after colon",
+			apiBody: "{\n  \"url\": \"x\",\n  \"tag_name\" : \"v3.13.0\",\n  \"body\": \"y\"\n}\n",
+			want:    "v3.13.0",
+		},
+		{
+			name:    "missing tag or API error body",
+			apiBody: `{"message":"API rate limit exceeded"}`,
+			want:    "",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, bash, "-c", driver)
+			cmd.Env = append(filterEnv(os.Environ(), "XUI_", "TEST_"), "TEST_API_BODY="+tc.apiBody)
+			out, err := cmd.CombinedOutput()
+			if err != nil || string(out) != tc.want {
+				t.Fatalf("resolve_latest_tag = %q (err=%v), want %q", out, err, tc.want)
+			}
+		})
+	}
+	t.Run("redirect success skips API fallback", func(t *testing.T) {
+		driver := `curl() {
+    case "$*" in
+        *api.github.com*) printf 'API_FALLBACK_CALLED'; return 1 ;;
+        *releases/latest*) printf '%s' "$TEST_REDIRECT_URL" ;;
+    esac
+}
+` + fn + `printf '%s' "$(resolve_latest_tag)"` + "\n"
+		ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, bash, "-c", driver)
+		cmd.Env = append(filterEnv(os.Environ(), "XUI_", "TEST_"),
+			"TEST_REDIRECT_URL=https://github.com/Dv2Corn/still-ui/releases/tag/v3.13.0")
+		out, err := cmd.CombinedOutput()
+		if err != nil || string(out) != "v3.13.0" {
+			t.Fatalf("resolve_latest_tag = %q (err=%v), want %q", out, err, "v3.13.0")
+		}
+	})
 }
 
 func TestLegacyVersionRejectsShellInjection(t *testing.T) {

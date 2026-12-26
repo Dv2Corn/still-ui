@@ -116,6 +116,9 @@ func TestMigrateData_PreservesFalseDefaultedColumns(t *testing.T) {
 		Update("enable", false).Error; err != nil {
 		t.Fatalf("disable node: %v", err)
 	}
+	if err := src.Create(&model.Setting{Key: "postgresAutoMaintenanceEnabled", Value: "true"}).Error; err != nil {
+		t.Fatalf("seed maintenance setting: %v", err)
+	}
 	if sqlDB, err := src.DB(); err == nil {
 		sqlDB.Close()
 	}
@@ -154,6 +157,14 @@ func TestMigrateData_PreservesFalseDefaultedColumns(t *testing.T) {
 	}
 	if node.Enable {
 		t.Fatalf("disabled node re-enabled after migration")
+	}
+
+	var maintenance model.Setting
+	if err := dst.Where("key = ?", "postgresAutoMaintenanceEnabled").First(&maintenance).Error; err != nil {
+		t.Fatalf("load migrated maintenance setting: %v", err)
+	}
+	if maintenance.Value != "false" {
+		t.Fatalf("migrated automatic maintenance setting = %q, want false", maintenance.Value)
 	}
 }
 
