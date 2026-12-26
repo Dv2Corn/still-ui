@@ -1382,7 +1382,7 @@ func checkConfig(parent context.Context, binaryPath string, cfg *Config, diagnos
 // the pinned binary sums, so it cannot change without a new build.
 const StillBuildName = "sp-ios"
 
-// parseXrayVersion reads "Xray 26.10.31 (Xray, Penetrates Everything.) sp-ios (go…)" into the
+// parseXrayVersion reads "Xray 26.12.22 (Xray, Penetrates Everything.) sp-ios (go…)" into the
 // version and whether the build name after the codename is StillBuildName.
 func parseXrayVersion(data []byte) (version string, stillBuild bool) {
 	version = "Unknown"

@@ -79,9 +79,9 @@ func fakeXrayBuild(t *testing.T, version, build string) {
 // still-xray running the official one: the panel must say so, not show the still-ui build as running.
 func TestAdoptedOfficialCoreUnderTheStillBuildAsksForARestart(t *testing.T) {
 	f := setupFakeUnit(t)
-	fakeXrayBuild(t, "26.10.31", "Custom")
+	fakeXrayBuild(t, "26.12.22", "Custom")
 	startGood(t) // records the official build as the one the core started with
-	fakeXrayBuild(t, "26.10.31", StillBuildName)
+	fakeXrayBuild(t, "26.12.22", StillBuildName)
 
 	f.startMono = uptimeMicros(t) - 60e6
 	stale := AdoptRunningUnit()
