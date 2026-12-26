@@ -119,14 +119,14 @@ it('selects every update-eligible node with one button, and clears with the same
   const nodes: NodeRecord[] = [
     { id: 1, name: 'online-a', enable: true, status: 'online', panelVersion: 'v3.13.0' },
     { id: 2, name: 'offline', enable: true, status: 'offline', panelVersion: 'v3.13.0' },
-    { id: 3, name: 'disabled', enable: false, status: 'online', panelVersion: 'v1.13.0' },
+    { id: 3, name: 'disabled', enable: false, status: 'online', panelVersion: 'v1.13.1000' },
     {
       id: 4,
       name: 'online-b',
       enable: true,
       status: 'online',
       guid: 'b',
-      panelVersion: 'v1.13.0',
+      panelVersion: 'v1.13.1000',
     },
     {
       id: 0,
@@ -210,7 +210,7 @@ it('offers no selection for a single node: its own update action is enough', () 
   view.rerender(
     list([
       one,
-      { id: 2, name: 'second', enable: true, status: 'online', panelVersion: 'v1.13.0' },
+      { id: 2, name: 'second', enable: true, status: 'online', panelVersion: 'v1.13.1000' },
     ]),
   );
   expect(screen.getAllByRole('checkbox')).toHaveLength(2);
