@@ -27,7 +27,7 @@ func initDisabledOutboundsDB(t *testing.T) {
 			t.Fatalf("clear %T: %v", rows, err)
 		}
 	}
-	if err := db.Where("key IN ?", []string{"xrayTemplateConfig", "panelOutbound"}).Delete(&model.Setting{}).Error; err != nil {
+	if err := db.Where("key IN ?", []string{"xrayTemplateConfig", "panelOutbound", "egressFilter"}).Delete(&model.Setting{}).Error; err != nil {
 		t.Fatalf("reset settings: %v", err)
 	}
 	InvalidateSettingsCache()

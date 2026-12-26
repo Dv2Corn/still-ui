@@ -89,8 +89,8 @@ func TestPushedUnchangedRelayTargetIsNotResolvedAgain(t *testing.T) {
 	stubPushGuardLookup(t, map[string]string{"www.nvidia.com": "23.215.0.136"})
 	reality := func(target, remark string) *model.Inbound {
 		return &model.Inbound{
-			Enable: true, Port: 44490, Protocol: model.VLESS, Remark: remark, Settings: `{"clients":[]}`,
-			StreamSettings: `{"network":"tcp","security":"reality","realitySettings":{"target":"` + target + `"}}`,
+			Enable: true, Port: 44490, Protocol: model.VLESS, Remark: remark, Settings: `{"clients":[],"decryption":"none"}`,
+			StreamSettings: `{"network":"tcp","security":"reality","realitySettings":{"target":"` + target + `","serverNames":["www.nvidia.com"],"privateKey":"uP0jDRHlN2lkWl8KF6GkyG8vDcRSoKgBvJqKLkm7vVo","shortIds":[""]}}`,
 		}
 	}
 	stored, _, err := push.AddInbound(reality("www.nvidia.com:443", "first"))

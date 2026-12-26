@@ -788,7 +788,7 @@ func TestReadinessAcceptsTheIPv6SocketOfAV6OnlyWildcard(t *testing.T) {
 			for _, flag := range []string{"v6only", "V6Only"} {
 				t.Run(transport.name+" "+listen+" "+flag, func(t *testing.T) {
 					cfg := &xray.Config{InboundConfigs: []xray.InboundConfig{{
-						Tag: "v6", Listen: []byte(strconv.Quote(listen)), Port: transport.port, Protocol: "vless",
+						Tag: "v6", Listen: []byte(strconv.Quote(listen)), Port: transport.port, Protocol: "vless", Settings: []byte(`{"decryption":"none"}`),
 						StreamSettings: []byte(`{"network":"` + transport.network + `","sockopt":{"` + flag + `":true}}`),
 					}}}
 					if missing := missingExpectedListener(owned, expectedXrayListeners(cfg)); missing != "" {

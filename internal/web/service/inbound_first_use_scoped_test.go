@@ -625,9 +625,9 @@ func TestAdjustTrafficsSkipsDetachedClientWithNoLinkedInbounds(t *testing.T) {
 		}
 	}
 
-	// Alone in a zero-byte batch: must stay negative.
+	// Alone in a traffic batch: detached client has no linked inbounds and must stay negative.
 	if _, _, err := svc.AddXrayTrafficBatch("batch-detached-only", nil, []*xray.ClientTraffic{
-		{Email: detachedRec.Email},
+		{Email: detachedRec.Email, Up: 1},
 	}); err != nil {
 		t.Fatalf("AddXrayTrafficBatch(detached only): %v", err)
 	}
@@ -637,8 +637,8 @@ func TestAdjustTrafficsSkipsDetachedClientWithNoLinkedInbounds(t *testing.T) {
 
 	// Mixed with an attached activating client: attached converts, detached stays negative.
 	if _, _, err := svc.AddXrayTrafficBatch("batch-detached-mixed", nil, []*xray.ClientTraffic{
-		{Email: detachedRec.Email},
-		{Email: attached.Email},
+		{Email: detachedRec.Email, Up: 1},
+		{Email: attached.Email, Up: 1},
 	}); err != nil {
 		t.Fatalf("AddXrayTrafficBatch(mixed): %v", err)
 	}

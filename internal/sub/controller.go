@@ -1292,16 +1292,16 @@ func (a *SUBController) renderSubscriptionDownload(ctx context.Context, subID, f
 		requestHost = advertisedHost
 	}
 
-	// Enforce HWID policy without inventing a device id or returning a dummy replacement body.
-	gate, err := a.clientService.EnforceHwidForSubIDWithContext(ctx, subID, service.HwidRequest{})
+	// Enforce HWID policy without inventing a device id, registering a shared no-ID slot, or returning a dummy replacement body.
+	hwidActive, err := a.clientService.HwidLimitActiveForSubIDWithContext(ctx, subID)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return "", ctxErr
 		}
 		return "", err
 	}
-	if !gate.Allowed {
-		return "", hwidDownloadError(gate)
+	if hwidActive {
+		return "", hwidDownloadError(service.HwidGateResult{Active: true, NotSupported: true})
 	}
 	if err := ctx.Err(); err != nil {
 		return "", err

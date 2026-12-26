@@ -33,16 +33,6 @@ import (
 
 const xhttpE2ESubID = "xhttp-e2e-sub"
 
-func freeLoopbackPort(t *testing.T) int {
-	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln.Close()
-	return ln.Addr().(*net.TCPAddr).Port
-}
-
 // xhttpE2ECoverSite is the REALITY target: a TLS 1.3 site with HTTP/2, as Find Targets demands.
 func xhttpE2ECoverSite(t *testing.T) string {
 	t.Helper()

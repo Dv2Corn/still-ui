@@ -196,12 +196,12 @@ func (s *Subscriber) formatMessage(e eventbus.Event) (subject, body string) {
 					"Count=="+sub.DistinctIPsLabel(),
 					"Limit=="+strconv.Itoa(data.LimitIPs),
 					"Hours=="+strconv.Itoa(data.WindowHours)) + "</p>"
-				content += kv("🔖", html.EscapeString(eventbus.CleanSubLeakLabel(sub.Label)))
+				content += kv("🔖", eventbus.CleanSubLeakLabel(sub.Label))
 				if clients := sub.Clients(); clients != "" {
-					content += kv(i18n("clients"), html.EscapeString(clients))
+					content += kv(i18n("clients"), clients)
 				}
 				if addresses := sub.Addresses(); addresses != "" {
-					content += kv("IP", html.EscapeString(addresses))
+					content += kv("IP", addresses)
 				}
 			}
 			body = wrap(title, content)

@@ -429,11 +429,21 @@ func (s *ClientService) ConfigAccessForSubPage(subID, hwid string) (SubConfigAcc
 // HwidLimitActiveForSubID is SELECT-only and shares the gate's limit query: true
 // means EnforceHwidForSubID hands this subscription to registered devices only.
 func (s *ClientService) HwidLimitActiveForSubID(subID string) (bool, error) {
+	return s.HwidLimitActiveForSubIDWithContext(context.Background(), subID)
+}
+
+func (s *ClientService) HwidLimitActiveForSubIDWithContext(ctx context.Context, subID string) (bool, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
 	subID = strings.TrimSpace(subID)
 	if subID == "" {
 		return false, nil
 	}
-	db := database.GetDB()
+	db := database.GetDB().WithContext(ctx)
 	policy, err := loadHwidPolicy(db)
 	if err != nil {
 		return false, err

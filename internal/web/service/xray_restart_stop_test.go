@@ -291,6 +291,9 @@ func TestStatusSaysWhyADownCoreRefusedItsConfig(t *testing.T) {
 			if err := previous.Stop(); err != nil {
 				t.Fatal(err)
 			}
+			if err := (&SettingService{}).saveSetting(egressFilterSettingKey, ""); err != nil {
+				t.Fatal(err)
+			}
 			t.Cleanup(SetXrayProcessForTest(nil))
 			statusSvc := &ServerService{
 				cachedIPv4: "192.0.2.1", cachedIPv6: "N/A",

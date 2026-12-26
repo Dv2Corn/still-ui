@@ -36,8 +36,8 @@ func TestV6OnlyPairConflictsSupported(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			requireCoreV6OnlySupport(t, tc.transport)
-			inbounds := `{"tag":"v6","listen":` + strconv.Quote(tc.v6Listen) + `,"port":65101,"protocol":"vless","streamSettings":` + tc.v6Stream + `},` +
-				`{"tag":"v4","listen":"127.0.0.1","port":65101,"protocol":"vless","streamSettings":` + tc.v4Stream + `}`
+			inbounds := `{"tag":"v6","listen":` + strconv.Quote(tc.v6Listen) + `,"port":65101,"protocol":"vless","settings":{"decryption":"none"},"streamSettings":` + tc.v6Stream + `},` +
+				`{"tag":"v4","listen":"127.0.0.1","port":65101,"protocol":"vless","settings":{"decryption":"none"},"streamSettings":` + tc.v4Stream + `}`
 			if got := v6OnlyPairConflicts(configFromInbounds(t, inbounds), nil); len(got) != 0 {
 				t.Fatalf("pair conflicts = %v, want none", got)
 			}
@@ -65,8 +65,8 @@ func TestV6OnlyPairConflictsRefusesIneffective(t *testing.T) {
 			if tc.bits == transportUDP {
 				v4Stream = `{"network":"kcp"}`
 			}
-			inbounds := `{"tag":"v6","listen":` + strconv.Quote(tc.v6Listen) + `,"port":65102,"protocol":"vless","streamSettings":` + tc.v6Stream + `},` +
-				`{"tag":"v4","listen":"127.0.0.1","port":65102,"protocol":"vless","streamSettings":` + v4Stream + `}`
+			inbounds := `{"tag":"v6","listen":` + strconv.Quote(tc.v6Listen) + `,"port":65102,"protocol":"vless","settings":{"decryption":"none"},"streamSettings":` + tc.v6Stream + `},` +
+				`{"tag":"v4","listen":"127.0.0.1","port":65102,"protocol":"vless","settings":{"decryption":"none"},"streamSettings":` + v4Stream + `}`
 			got := v6OnlyPairConflicts(configFromInbounds(t, inbounds), nil)
 			if len(got) != 1 {
 				t.Fatalf("pair conflicts = %v, want one refusal", got)
@@ -88,17 +88,17 @@ func TestV6OnlyPairConflictsLeavesIsolatedAndUnrelatedAlone(t *testing.T) {
 	}{
 		{
 			"isolated ineffective v6only inbound",
-			`{"tag":"v6","listen":"::","port":65103,"protocol":"vless","streamSettings":` + unavailableCongestionStream + `}`,
+			`{"tag":"v6","listen":"::","port":65103,"protocol":"vless","settings":{"decryption":"none"},"streamSettings":` + unavailableCongestionStream + `}`,
 		},
 		{
 			"same port but different transports",
-			`{"tag":"v6","listen":"::","port":65104,"protocol":"vless","streamSettings":` + unavailableCongestionStream + `},
-			 {"tag":"v4","listen":"127.0.0.1","port":65104,"protocol":"vless","streamSettings":{"network":"kcp"}}`,
+			`{"tag":"v6","listen":"::","port":65104,"protocol":"vless","settings":{"decryption":"none"},"streamSettings":` + unavailableCongestionStream + `},
+			 {"tag":"v4","listen":"127.0.0.1","port":65104,"protocol":"vless","settings":{"decryption":"none"},"streamSettings":{"network":"kcp"}}`,
 		},
 		{
 			"same transports but different ports",
-			`{"tag":"v6","listen":"::","port":65105,"protocol":"vless","streamSettings":` + unavailableCongestionStream + `},
-			 {"tag":"v4","listen":"127.0.0.1","port":65106,"protocol":"vless","streamSettings":{"network":"tcp"}}`,
+			`{"tag":"v6","listen":"::","port":65105,"protocol":"vless","settings":{"decryption":"none"},"streamSettings":` + unavailableCongestionStream + `},
+			 {"tag":"v4","listen":"127.0.0.1","port":65106,"protocol":"vless","settings":{"decryption":"none"},"streamSettings":{"network":"tcp"}}`,
 		},
 	}
 	for _, tc := range cases {
@@ -130,7 +130,7 @@ func TestUnbindableSocketsUsesCoreSocketOptionsForV6Only(t *testing.T) {
 	}
 	inbound := func(tag, listen string, port int, stream string) string {
 		return `{"tag":"` + tag + `","listen":"` + listen + `","port":` + strconv.Itoa(port) +
-			`,"protocol":"vless","settings":{"clients":[]},"streamSettings":` + stream + `}`
+			`,"protocol":"vless","settings":{"clients":[],"decryption":"none"},"streamSettings":` + stream + `}`
 	}
 	cases := []struct {
 		name, stream, listen string
@@ -328,14 +328,14 @@ func TestCoreInboundSocketConfigRejectsMalformedAndNullCustomSockopt(t *testing.
 
 func TestMalformedV6OnlySockoptRefusesWithoutPanic(t *testing.T) {
 	malformed := `{"network":"tcp","sockopt":{"v6only":true,"customSockopt":[null]}}`
-	isolated := configFromInbounds(t, `{"tag":"v6","listen":"::","port":65121,"protocol":"vless","streamSettings":`+malformed+`}`)
+	isolated := configFromInbounds(t, `{"tag":"v6","listen":"::","port":65121,"protocol":"vless","settings":{"decryption":"none"},"streamSettings":`+malformed+`}`)
 	conflicts := unbindableSockets(isolated, nil)
 	if len(conflicts) != 1 || !strings.Contains(conflicts[0].String(), "sockopt.v6only") ||
 		!strings.Contains(conflicts[0].String(), "cannot be built") {
 		t.Fatalf("unbindableSockets = %v, want one sockopt build refusal", conflicts)
 	}
-	pair := configFromInbounds(t, `{"tag":"v6","listen":"::","port":65122,"protocol":"vless","streamSettings":`+malformed+`},`+
-		`{"tag":"v4","listen":"127.0.0.1","port":65122,"protocol":"vless","streamSettings":{"network":"tcp"}}`)
+	pair := configFromInbounds(t, `{"tag":"v6","listen":"::","port":65122,"protocol":"vless","settings":{"decryption":"none"},"streamSettings":`+malformed+`},`+
+		`{"tag":"v4","listen":"127.0.0.1","port":65122,"protocol":"vless","settings":{"decryption":"none"},"streamSettings":{"network":"tcp"}}`)
 	pairConflicts := v6OnlyPairConflicts(pair, nil)
 	if len(pairConflicts) != 1 || !strings.Contains(pairConflicts[0].String(), "sockopt.v6only") {
 		t.Fatalf("v6OnlyPairConflicts = %v, want one sockopt refusal", pairConflicts)
@@ -353,7 +353,7 @@ func TestUnbindableSocketsV6OnlyRunningExemptionChecksChangedOptions(t *testing.
 	port := heldBeside(t, "tcp4", "tcp6", "::")
 	healthy := `{"network":"tcp","sockopt":{"v6only":true}}`
 	inbound := func(stream string) string {
-		return `{"tag":"v6","listen":"::","port":` + strconv.Itoa(port) + `,"protocol":"vless","streamSettings":` + stream + `}`
+		return `{"tag":"v6","listen":"::","port":` + strconv.Itoa(port) + `,"protocol":"vless","settings":{"decryption":"none"},"streamSettings":` + stream + `}`
 	}
 	running := configFromInbounds(t, inbound(healthy))
 	changed := configFromInbounds(t, inbound(unavailableCongestionStream))
@@ -384,7 +384,7 @@ func TestUnbindableSocketsToleratesIneffectiveV6OnlyOnIsolatedPort(t *testing.T)
 	for _, listen := range []string{"::", "0.0.0.0"} {
 		t.Run("listen="+listen, func(t *testing.T) {
 			cfg := configFromInbounds(t, `{"tag":"v6","listen":"`+listen+`","port":`+strconv.Itoa(port)+
-				`,"protocol":"vless","streamSettings":`+unavailableCongestionStream+`}`)
+				`,"protocol":"vless","settings":{"decryption":"none"},"streamSettings":`+unavailableCongestionStream+`}`)
 			if got := unbindableSockets(cfg, nil); len(got) != 0 {
 				t.Fatalf("isolated ineffective v6only conflicts = %v, want tolerated", got)
 			}
@@ -450,7 +450,7 @@ func TestUnbindableSocketsV6OnlyIneffectiveExcludesDepartingRunningSocket(t *tes
 	port := ln.Addr().(*net.TCPAddr).Port
 	inbound := func(tag, listen, stream string) string {
 		return `{"tag":"` + tag + `","listen":"` + listen + `","port":` + strconv.Itoa(port) +
-			`,"protocol":"vless","streamSettings":` + stream + `}`
+			`,"protocol":"vless","settings":{"decryption":"none"},"streamSettings":` + stream + `}`
 	}
 	running := configFromInbounds(t, inbound("old", "127.0.0.1", `{"network":"tcp"}`))
 	wanted := configFromInbounds(t, inbound("v6", "::", unavailableCongestionStream))
@@ -493,7 +493,7 @@ func TestUnbindableSocketsChecksIPv4WildcardBesideDepartingListener(t *testing.T
 			t.Cleanup(holder)
 
 			inbound := func(tag, host, stream string) string {
-				return fmt.Sprintf(`{"tag":%q,"listen":%q,"port":%d,"protocol":"vless","streamSettings":%s}`, tag, host, port, stream)
+				return fmt.Sprintf(`{"tag":%q,"listen":%q,"port":%d,"protocol":"vless","settings":{"decryption":"none"},"streamSettings":%s}`, tag, host, port, stream)
 			}
 			plain := fmt.Sprintf(`{"network":%q}`, tc.network)
 			v6Only := fmt.Sprintf(`{"network":%q,"sockopt":{"V6Only":true}}`, tc.network)
@@ -527,7 +527,7 @@ func TestUnbindableSocketsDoesNotAssumeIPv4CoverageOnProbeError(t *testing.T) {
 	}
 	t.Cleanup(release)
 	inbound := func(sockopt string) string {
-		return fmt.Sprintf(`{"tag":"v6","listen":"::","port":%d,"protocol":"vless","streamSettings":{"network":"tcp","sockopt":%s}}`, port, sockopt)
+		return fmt.Sprintf(`{"tag":"v6","listen":"::","port":%d,"protocol":"vless","settings":{"decryption":"none"},"streamSettings":{"network":"tcp","sockopt":%s}}`, port, sockopt)
 	}
 	running := configFromInbounds(t, inbound(`{"V6Only":true}`))
 	wanted := configFromInbounds(t, inbound(`{}`))
@@ -594,9 +594,9 @@ func TestUnbindableSocketsJudgesTheFamiliesReallyHeld(t *testing.T) {
 func TestV6OnlyPairConflictsAgainstTheRunningCore(t *testing.T) {
 	requireFailingSockopt(t)
 	const (
-		v4      = `,{"tag":"v4","listen":"127.0.0.1","port":65107,"protocol":"vless","streamSettings":{"network":"tcp"}}`
-		applied = `{"tag":"v6","listen":"::","port":65107,"protocol":"vless","streamSettings":{"network":"tcp","sockopt":{"V6Only":true}}}` + v4
-		lost    = `{"tag":"v6","listen":"::","port":65107,"protocol":"vless","streamSettings":` + unavailableCongestionStream + `}` + v4
+		v4      = `,{"tag":"v4","listen":"127.0.0.1","port":65107,"protocol":"vless","settings":{"decryption":"none"},"streamSettings":{"network":"tcp"}}`
+		applied = `{"tag":"v6","listen":"::","port":65107,"protocol":"vless","settings":{"decryption":"none"},"streamSettings":{"network":"tcp","sockopt":{"V6Only":true}}}` + v4
+		lost    = `{"tag":"v6","listen":"::","port":65107,"protocol":"vless","settings":{"decryption":"none"},"streamSettings":` + unavailableCongestionStream + `}` + v4
 	)
 	for _, tc := range []struct{ name, wanted, running, refusal string }{
 		{"already served without v6only", strings.Replace(lost, `"network":"tcp"`, `"network":"ws"`, 1), lost, ""},
