@@ -87,10 +87,7 @@ export default function NodesPage() {
     staleTime: 5 * 60 * 1000,
   });
 
-  const latestVersions = useMemo(
-    () => ({ stable: latestStableVersion }),
-    [latestStableVersion],
-  );
+  const latestVersions = useMemo(() => ({ stable: latestStableVersion }), [latestStableVersion]);
 
   const [formOpen, setFormOpen] = useState(false);
   const [formMode, setFormMode] = useState<'add' | 'edit'>('add');

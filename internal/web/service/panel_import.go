@@ -95,8 +95,8 @@ func (s *PanelImportService) Run(plan *panelimport.Plan, opts PanelImportOptions
 			continue
 		}
 		planned.hosts = plan.Hosts[entry.Tag]
-		entry.Tag, entry.Clients, entry.Hosts = in.Tag, len(planned.clients), len(planned.hosts)
-		for _, c := range planned.clients {
+		entry.Tag, entry.Clients, entry.Hosts = in.Tag, len(planned.prep.clients), len(planned.hosts)
+		for _, c := range planned.prep.clients {
 			emails[strings.ToLower(c.Email)] = true
 			subIDs[c.SubID] = true
 		}
@@ -234,7 +234,7 @@ func (s *PanelImportService) check(in *model.Inbound, screen *importScreen, repo
 // in the plan: a subscription id is what a subscription link is looked up by.
 type importScreen struct {
 	source        string
-	panelEmails   map[string]string
+	panelEmails   map[string]existingClientIdentity
 	panelSubOwner map[string]string
 	planEmailSub  map[string]string
 	planSubOwner  map[string]string
@@ -262,7 +262,7 @@ func (s *PanelImportService) newScreen(plan *panelimport.Plan) (*importScreen, e
 		}
 	}
 	var err error
-	if sc.panelEmails, err = s.inboundService.emailSubIDsForClients(all); err != nil {
+	if sc.panelEmails, err = s.inboundService.emailIdentitiesForClients(all); err != nil {
 		return nil, err
 	}
 	for _, batch := range chunkStrings(subIDs, sqlInChunk) {

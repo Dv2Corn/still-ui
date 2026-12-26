@@ -213,7 +213,7 @@ func (t *Tgbot) handleMessage(message telego.Message) {
 			} else {
 				t.deleteIncoming(&message)
 				userStateMgr.clear(actor)
-				t.addClient(message.Chat.ID, draft, t.BuildClientDraftMessage(draft))
+				t.addClient(message.Chat.ID, draft, "")
 			}
 		case "awaiting_comment":
 			if draft.comment == strings.TrimSpace(message.Text) {
@@ -225,14 +225,14 @@ func (t *Tgbot) handleMessage(message telego.Message) {
 			draft.comment = strings.TrimSpace(message.Text)
 			t.deleteIncoming(&message)
 			userStateMgr.clear(actor)
-			t.addClient(message.Chat.ID, draft, t.BuildClientDraftMessage(draft))
+			t.addClient(message.Chat.ID, draft, "")
 		case "awaiting_tg_id":
 			input := strings.TrimSpace(message.Text)
 			if input == "" || input == "-" || strings.EqualFold(input, "none") {
 				draft.tgID = ""
 				t.deleteIncoming(&message)
 				userStateMgr.clear(actor)
-				t.addClient(message.Chat.ID, draft, t.BuildClientDraftMessage(draft))
+				t.addClient(message.Chat.ID, draft, "")
 				return
 			}
 			if _, err := strconv.ParseInt(input, 10, 64); err != nil {
@@ -243,7 +243,7 @@ func (t *Tgbot) handleMessage(message telego.Message) {
 			draft.tgID = input
 			t.deleteIncoming(&message)
 			userStateMgr.clear(actor)
-			t.addClient(message.Chat.ID, draft, t.BuildClientDraftMessage(draft))
+			t.addClient(message.Chat.ID, draft, "")
 		}
 	}
 }

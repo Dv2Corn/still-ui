@@ -51,7 +51,7 @@ describe('panel update modal', () => {
 
     expect(
       screen.getByText(
-        'This will update 3X-UI itself to the latest release and restart the panel service.',
+        'This will update still-ui itself to the latest release and restart the panel service.',
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/cannot update itself in place/i)).toBeNull();
@@ -125,14 +125,12 @@ describe('panel update modal', () => {
       expectedTags: ['v1.6.0'],
     },
   ])(
-    'disables in-place update with persistent guidance for $name',
+    'disables in-place update and shows persistent guidance for $name',
     ({ info, expectedTags }) => {
       const confirm = mockModalConfirm();
       const onClose = vi.fn();
       const onBusy = vi.fn();
-      renderWithProviders(
-        <PanelUpdateModal open info={info} onClose={onClose} onBusy={onBusy} />,
-      );
+      renderWithProviders(<PanelUpdateModal open info={info} onClose={onClose} onBusy={onBusy} />);
 
       expect(
         screen.getByText(/This panel runs from a Docker image and cannot update itself in place\./),
