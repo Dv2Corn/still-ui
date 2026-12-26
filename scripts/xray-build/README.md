@@ -84,8 +84,8 @@ Expected sha256:
 
 | File | sha256 |
 | --- | --- |
-| `xray-linux-amd64` | `PENDING_PIN_AMD64` |
-| `xray-linux-arm64` | `PENDING_PIN_ARM64` |
+| `xray-linux-amd64` | `07bf3649e544a4e2cd9b2c87f7388b9a4c65dea59b61c344b911c416915fbadb` |
+| `xray-linux-arm64` | `13dc5fc8f9809a293e53ffcb81bee4972a94bf96d9dbb085d443830765022e56` |
 
 The script fails if a build gives another sum. The arm64 binary is
 cross-compiled with the same amd64 Go image, so the host does not change it.

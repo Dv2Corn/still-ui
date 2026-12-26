@@ -30,9 +30,9 @@ LDFLAGS="-s -w -buildid= -X github.com/xtls/xray-core/core.build=${XRAY_BUILD_NA
 
 # Pinned sums of xray-linux-<arch>, read below through ${!want_var}.
 # shellcheck disable=SC2034
-SHA256_amd64=
+SHA256_amd64=07bf3649e544a4e2cd9b2c87f7388b9a4c65dea59b61c344b911c416915fbadb
 # shellcheck disable=SC2034
-SHA256_arm64=
+SHA256_arm64=13dc5fc8f9809a293e53ffcb81bee4972a94bf96d9dbb085d443830765022e56
 
 die() { echo "xray-build: $*" >&2; exit 1; }
 
