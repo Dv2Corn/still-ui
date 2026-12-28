@@ -55,6 +55,25 @@ func (b *trafficMutationBatch) addNode(nodeID int) {
 	}
 }
 
+// addLocalUsers plans putting the named clients of a local inbound back into the running core.
+func (b *trafficMutationBatch) addLocalUsers(ib *model.Inbound, emails map[string]struct{}) {
+	fields, _ := settingsObject(ib.Settings)
+	clients, _ := fields["clients"].([]any)
+	cipher := ""
+	if ib.Protocol == model.Shadowsocks {
+		cipher, _ = fields["method"].(string)
+	}
+	for _, entry := range clients {
+		client, email := clientEntryEmail(entry)
+		if _, ok := emails[email]; !ok {
+			continue
+		}
+		b.localPlans = append(b.localPlans, trafficLocalApplyPlan{
+			action: trafficAddUser, inbound: *ib, client: apiUserFromClient(client, cipher),
+		})
+	}
+}
+
 func (b *trafficMutationBatch) markNodesTx(tx *gorm.DB) error {
 	if b == nil {
 		return nil
@@ -110,12 +129,32 @@ func (s *InboundService) applyTrafficRemotePlans(plans []trafficInboundUpdatePla
 				return false
 			}
 			plan := &plans[index]
-			dbGen := database.ConnectionGeneration()
+			dbGen := turn.generation
+			if dbGen != database.ConnectionGeneration() {
+				return false
+			}
 			rt, push, _, err := s.nodePushPlan(&plan.newInbound)
 			if err == nil && push {
-				err = rt.UpdateInbound(ctx, &plan.oldInbound, &plan.newInbound)
+				err = checkNodeDeliveryPeer(ctx, database.GetDB(), rt, turn.nodeID, dbGen)
+				if err == nil {
+					err = rt.UpdateInbound(ctx, &plan.oldInbound, &plan.newInbound)
+				}
 				if err == nil && plan.newInbound.NodeID != nil {
-					rearmDeferredInboundDepletion(ctx, *plan.newInbound.NodeID, plan.newInbound.Id, dbGen)
+					if rem, ok := rt.(*runtime.Remote); ok {
+						fp := runtime.InboundWireFingerprint(&plan.newInbound, *plan.newInbound.NodeID)
+						if pErr := persistInboundDeliveredFingerprint(ctx, deliveredFingerprintGuard{
+							inboundID:  plan.newInbound.Id,
+							nodeID:     *plan.newInbound.NodeID,
+							generation: dbGen,
+							remote:     rem,
+						}, fp); pErr != nil {
+							rem.ForgetPushedInbound(plan.newInbound.Tag)
+							err = pErr
+						}
+					}
+					if err == nil {
+						rearmDeferredInboundDepletion(ctx, *plan.newInbound.NodeID, plan.newInbound.Id, dbGen)
+					}
 				}
 				if remote, ok := rt.(*runtime.Remote); ok && err != nil {
 					remote.ForgetPushedInbound(plan.newInbound.Tag)

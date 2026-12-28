@@ -2435,7 +2435,7 @@ resolve_latest_tag() {
         echo "$tag"
         return 0
     fi
-    curl -Ls --retry 5 --retry-delay 3 --connect-timeout 15 --max-time 60 "https://api.github.com/repos/Dv2Corn/still-ui/releases/latest" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/'
+    curl -Ls --retry 5 --retry-delay 3 --connect-timeout 15 --max-time 60 "https://api.github.com/repos/Dv2Corn/still-ui/releases/latest" | sed -nE 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p'
 }
 
 # Every still-ui release publishes <asset>.sha256 next to each archive. The
@@ -2586,6 +2586,10 @@ install_x-ui() {
         tag_version=$(resolve_latest_tag)
         if [[ -z "$tag_version" ]]; then
             echo -e "${red}Failed to fetch still-ui version, it may be due to GitHub API restrictions, please try it later${plain}"
+            exit 1
+        fi
+        if [[ ! "$tag_version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo -e "${red}GitHub API returned an unexpected still-ui version: ${tag_version}${plain}"
             exit 1
         fi
         echo -e "Got still-ui latest version: ${tag_version}, beginning the installation..."

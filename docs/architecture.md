@@ -31,7 +31,8 @@ inbounds exist — a dedicated child proxy binary:
 
 In contrast, **AmneziaWG** (`internal/amneziawgnet/`) and **TUIC v5** (`internal/tuic/`) run as
 **in-process native Go servers** without external child processes, bridging client traffic into
-Xray-core via loopback SOCKS5 relays.
+Xray-core via loopback relays: SOCKS5 for AmneziaWG, Trojan for TUIC, whose clients Xray can add
+and remove without closing the others' connections.
 
 Servers and processes, all launched from `main.go`:
 
@@ -147,7 +148,7 @@ node heartbeat every 5s, periodic traffic resets (hourly/daily/weekly/monthly). 
 │   ├── pia/                    # PIA WireGuard protocol client (auth, signed server list, /addKey)
 │   ├── eventbus/               # In-process pub/sub (buffered channel): outbound.down|up,
 │   │                           #   xray.crash, node.down|up|silent, cpu.high, memory.high, login.attempt,
-│   │                           #   client.traffic.high
+│   │                           #   client.traffic.high, sub.leak.detected
 │   ├── tunnelmonitor/          # Optional tunnel health probe (XUI_TUNNEL_HEALTH_* env vars):
 │   │                           #   HTTP probe (default Cloudflare trace); repeated failures
 │   │                           #   trigger an Xray restart hook. Independent of panel settings.
@@ -295,7 +296,7 @@ node heartbeat every 5s, periodic traffic resets (hourly/daily/weekly/monthly). 
 ├── install.sh / update.sh / x-ui.sh                        # VPS install + management CLI
 ├── x-ui.service.*  / x-ui.rc                               # systemd units (debian/rhel/arch) + rc script
 ├── windows_files/                                          # Windows service support
-└── .github/workflows/        # CI: ci.yml, codeql.yml, release.yml, xray-reproducible.yml,
+└── .github/workflows/        # CI: ci.yml, release.yml, xray-reproducible.yml,
                               #     docs-ci.yml, mutation.yml, cleanup_caches.yml,
                               #     claude-pr-review.yml, claude-issue-analyst.yml
 ```
@@ -454,37 +455,50 @@ when the original legacy token binding can no longer be verified.
 
 All registered in `web.go` → `startTask()`. Each is a struct with a `Run()` method in `internal/web/job/`:
 
-| Schedule            | Job                                                                                              | Purpose / condition                                                                   |
-| ------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| `@every 1s`         | `check_xray_running_job`                                                                         | Restart Xray if it died (2 consecutive down checks)                                   |
-| `@every 30s`        | (inline func in `startTask`)                                                                     | Debounced Xray restart — consumes the "need restart" flag (§5.1)                      |
-| `@every 5s`         | `xray_traffic_job`                                                                               | Pull traffic stats from Xray (5s start delay)                                         |
-| `@every 5s`         | `node_heartbeat_job`                                                                             | Probe child nodes (online/offline)                                                    |
-| `@every 5s`         | `node_traffic_sync_job`                                                                          | Pull + merge node traffic; push reconciliation                                        |
-| `@every 10s`        | `check_client_ip_job`                                                                            | Record client IPs (30-min window) and enforce per-client IP limits                    |
-| `@every 10s`        | `mtproto_job`                                                                                    | Reconcile `mtg` sidecars against enabled MTProto inbounds                             |
-| `@every 10s`        | `amneziawg_job`                                                                                  | Reconcile embedded AmneziaWG interfaces against enabled local inbounds                |
-| `@every 5m`         | `outbound_subscription_job`                                                                      | Refresh outbound provider configs                                                     |
-| `@every 5s`         | (`ConnLogService.Tick` in `startTask`)                                                           | Connection log: store new access-log lines while it is on; prune once a minute        |
-| `@every 5m`         | `reap_sync_orphans_job`                                                                          | Repair legacy activation expiries, then reap sync orphans and unowned history         |
-| `@every 10m`        | `clear_logs_job` (`PruneXrayLogsJob`)                                                            | Truncate Xray access/error logs once either exceeds 64 MiB                            |
-| `@hourly`           | `warp_ip_job`, `periodic_traffic_reset_job("hourly")`                                            | WARP IP rotation; traffic resets                                                      |
-| `@hourly`           | (`AuditService.PruneJob` in `startTask`)                                                         | Admin audit log: delete entries past `auditLogRetentionDays`, move the chain anchor   |
-| `@daily`            | `clear_logs_job`, `periodic_traffic_reset_job("daily")`, `periodic_traffic_reset_job("monthly")` | IP-limit and Xray access/error log cleanup; daily resets and due monthly resets       |
-| `@daily`            | inline func → `ClientService.PurgeExpiredClientHwids`                                            | Drop subscription devices not seen for `subHwidExpireDays`                            |
-| `@weekly`           | `periodic_traffic_reset_job("weekly")`                                                           | Weekly traffic resets                                                                 |
-| default `@every 1m` | `ldap_sync_job`                                                                                  | Only if LDAP enabled; schedule configurable                                           |
-| default `@daily`    | `stats_notify_job`                                                                               | Only if TG bot enabled; schedule configurable                                         |
-| default `@daily`    | `discord_notify_job`                                                                             | Only if Discord bot enabled; schedule configurable                                    |
-| `@every 2m`         | `check_hash_storage`                                                                             | Only if TG bot enabled; expires bot callback hashes                                   |
-| `@every 1m`         | `check_cpu_usage`                                                                                | Only if a CPU alarm is configured (TG, Discord, or email); publishes `cpu.high`       |
-| `@every 1m`         | `check_memory_usage`                                                                             | Only if a memory alarm is configured (TG, Discord, or email); publishes `memory.high` |
-| `@every 1m`         | (inline func in `startTask`)                                                                     | Only if "Block torrents for clients" is on; reloads the nftables table if it vanished |
-| `@every 10s`        | (inline func in `startTask`)                                                                     | Hysteria2 port hopping: keeps the `still_port_hop` redirect in step with the inbounds |
-| `@every 1m`         | `client_traffic_alert_job`                                                                       | Idle unless a notifier selected the event; publishes `client.traffic.high`            |
-| configurable        | `free_os_memory`                                                                                 | Only if `sys.MemoryReleaseIntervalMinutes() > 0`; returns heap to OS                  |
+| Schedule            | Job                                                                                              | Purpose / condition                                                                                   |
+| ------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `@every 1s`         | `check_xray_running_job`                                                                         | Restart Xray if it died (2 consecutive down checks)                                                   |
+| `@every 30s`        | (inline func in `startTask`)                                                                     | Debounced Xray restart — consumes the "need restart" flag (§5.1)                                      |
+| `@every 2s`         | (inline func in `startTask`)                                                                     | Advance one step of a queued inbound move between hosts                                               |
+| `@every 5s`         | `xray_traffic_job`                                                                               | Pull traffic stats from Xray (5s start delay)                                                         |
+| `@every 5s`         | `node_heartbeat_job`                                                                             | Probe child nodes (online/offline)                                                                    |
+| `@every 5s`         | `node_traffic_sync_job`                                                                          | Pull + merge node traffic; push reconciliation                                                        |
+| `@every 5s`         | (`ConnLogService.Tick` in `startTask`)                                                           | Connection log: store new access-log lines while it is on; prune once a minute                        |
+| `@every 10s`        | `check_client_ip_job`                                                                            | Record client IPs (30-min window) and enforce per-client IP limits                                    |
+| `@every 10s`        | `mtproto_job`                                                                                    | Reconcile `mtg` sidecars against enabled MTProto inbounds                                             |
+| `@every 10s`        | `amneziawg_job`                                                                                  | Reconcile embedded AmneziaWG interfaces against enabled local inbounds                                |
+| `@every 10s`        | `tuic_job`                                                                                       | Reconcile the in-process TUIC servers against enabled local TUIC inbounds                             |
+| `@every 10s`        | (inline func in `startTask`)                                                                     | Hysteria2 port hopping: keeps the `still_port_hop` redirect in step with the inbounds                 |
+| `@every 5m`         | `outbound_subscription_job`                                                                      | Refresh outbound provider configs                                                                     |
+| `@every 5m`         | `reap_sync_orphans_job`                                                                          | Repair legacy activation expiries, then reap sync orphans and unowned history                         |
+| `@every 5m`         | `remote_routing_job`                                                                             | Refresh the remote Happ and Clash/Mihomo routing URLs, off the request path                           |
+| `@every 5m`         | `postgres_clients_bloat_job`                                                                     | Weekly (with startup jitter) read-only bloat diagnostics of the panel's `clients` table; SQLite no-op |
+| `@every 10m`        | `clear_logs_job` (`PruneXrayLogsJob`)                                                            | Truncate Xray access/error logs once either exceeds 64 MiB                                            |
+| `@every 10m`        | `reality_watch_job`                                                                              | Check the target of every watched REALITY inbound and replace a dead one                              |
+| `@hourly`           | `warp_ip_job`, `periodic_traffic_reset_job("hourly")`                                            | WARP IP rotation; traffic resets                                                                      |
+| `@hourly`           | (`AuditService.PruneJob` in `startTask`)                                                         | Admin audit log: delete entries past `auditLogRetentionDays`, move the chain anchor                   |
+| `@daily`            | `clear_logs_job`, `periodic_traffic_reset_job("daily")`, `periodic_traffic_reset_job("monthly")` | IP-limit and Xray access/error log cleanup; daily resets and due monthly resets                       |
+| `@daily`            | inline func → `ClientService.PurgeExpiredClientHwids`                                            | Drop subscription devices not seen for `subHwidExpireDays`                                            |
+| `@weekly`           | `periodic_traffic_reset_job("weekly")`                                                           | Weekly traffic resets                                                                                 |
+| default `@every 1m` | `ldap_sync_job`                                                                                  | Only if LDAP enabled; schedule configurable                                                           |
+| default `@daily`    | `stats_notify_job`                                                                               | Only if TG bot enabled; schedule configurable                                                         |
+| default `@daily`    | `discord_notify_job`                                                                             | Only if Discord bot enabled; schedule configurable                                                    |
+| default `@daily`    | `wechat_notify_job`                                                                              | Only if WeChat notifications are enabled; schedule configurable                                       |
+| `@every 2m`         | `check_hash_storage`                                                                             | Only if TG bot enabled; expires bot callback hashes                                                   |
+| `@every 1m`         | `check_cpu_usage`                                                                                | Only if a CPU alarm is configured (TG, Discord, or email); publishes `cpu.high`                       |
+| `@every 1m`         | `check_memory_usage`                                                                             | Only if a memory alarm is configured (TG, Discord, or email); publishes `memory.high`                 |
+| `@every 1m`         | (inline func in `startTask`)                                                                     | Only if "Block torrents for clients" is on; reloads the nftables table if it vanished                 |
+| `@every 1m`         | `client_traffic_alert_job`                                                                       | Idle unless a notifier selected the event; publishes `client.traffic.high`                            |
+| `@every 1m`         | `sub_leak_alert_job`                                                                             | Idle unless the switch is on and a notifier selected the event; publishes `sub.leak.detected`         |
+| configurable        | `free_os_memory`                                                                                 | Only if `sys.MemoryReleaseIntervalMinutes() > 0`; returns heap to OS                                  |
 
 To change _when_ something runs, edit `startTask()`. To change _what_ it does, edit the job file.
+
+The optional automatic `public.clients` compaction runner is not an in-panel cron
+job. It ships as the one-shot `x-ui pg-maint` CLI mode plus a fixed one-minute
+systemd timer (`deploy/postgres-maintenance/`), explicitly installed by
+`scripts/install-postgres-maintenance.sh`; see the PostgreSQL reference for its
+protected state directory, advisory locks and recovery protocol.
 
 ### 5.5 Type generation (Go → TypeScript) ⚠️ don't hand-edit generated files
 
@@ -520,9 +534,11 @@ also has protocol schemas under `frontend/src/schemas/protocols/` and `frontend/
 
 `internal/eventbus/` is a minimal buffered-channel pub/sub. Producers call a non-blocking
 `Publish(Event)`; all subscribers receive every event. Event types: `outbound.down|up`,
-`xray.crash`, `node.down|up`, `node.silent`, `cpu.high`, `memory.high`, `login.attempt`, `client.traffic.high`, with structured
-payloads (OutboundHealthData, NodeHealthData, LoginEventData, SystemMetricData, ClientTrafficData). Producers
-include the CPU/memory jobs, the client traffic alert job, node heartbeat, and login handling; consumers include the
+`xray.crash`, `node.down|up`, `node.silent`, `cpu.high`, `memory.high`, `login.attempt`,
+`client.traffic.high`, `sub.leak.detected`, with structured payloads (OutboundHealthData,
+NodeHealthData, LoginEventData, SystemMetricData, ClientTrafficData, SubLeakData). Producers
+include the CPU/memory jobs, the client traffic and subscription sharing alert jobs, node
+heartbeat, and login handling; consumers include the
 Telegram bot, the Discord bot (`service/discord/`), the email notifier (`service/email/`), and the admin
 audit log (`service/audit.go`, `login.attempt` only). Use it for cross-cutting
 notifications instead of importing notification services into producers.
@@ -647,7 +663,7 @@ Node polling records move state before fetching the snapshot and checks it again
 
 The participant transport negotiates panel identity over verified HTTPS and binds requests to an enrolled node token or verified client certificate. An administrator uses the Inbounds move dialog to preview the change, reserve it and start the worker. Compatible nodes can be explicitly enrolled using the configured node-admin credential. Reservation and step status bind the GUID, generations, epoch, resource and digest. Recovery status lets the enrolled credential inspect its high-water mark and latest receipt without authorizing a runtime mutation.
 
-The participant compares its stored inbound configuration and current client memberships with the coordinator's preview digest. It repeats that comparison before source quiescence and cleanup. The coordinator stages and validates the disabled destination before quiescing the source. It preserves previously recorded usage on the master and leaves both Xray processes running. An established TCP connection can continue after listener removal. Usage during the cutover may be skipped. After cleanup, the operator can review the new assignment, adjust destination settings and enable the inbound manually. Inbounds backed by MTProto, TUIC or AmneziaWG and inbounds with managed fallback relationships fail preflight.
+The participant compares its stored inbound configuration and current client memberships with the coordinator's preview digest. It repeats that comparison before source quiescence and cleanup. The coordinator stages and validates the disabled destination before quiescing the source. It preserves previously recorded usage on the master and leaves both Xray processes running. Removing the source listener closes its connections from Xray-core 26.12.22 on; under an older core an established TCP connection can continue. Usage during the cutover may be skipped. After cleanup, the operator can review the new assignment, adjust destination settings and enable the inbound manually. Inbounds backed by MTProto, TUIC or AmneziaWG and inbounds with managed fallback relationships fail preflight.
 
 A lost reply can be reconciled from the same authenticated participant's durable step receipt. Explicit recovery can retry the exact bound request when the peer has no receipt or verify and finish a pending runtime intent. Changed process or database generations pause in-flight moves. Explicit Recover or Safe Abort can rebind the exact operation after authenticated coordinator and participant receipts, high-water marks, and current inbound state agree. Missing acknowledged receipts and conflicting ownership leave reservations in place. Before resuming with a staged destination, compare its transferable configuration and complete client membership with the digest recorded in the preview. Idle enrollment can be refreshed by an administrator with the same credential. The panel's restore endpoints require backups to preserve completed move history and wait for active moves to be resolved. SQLite checks the uploaded image before replacement. PostgreSQL archive restores validate history inside the restore transaction. Replacing a database outside these restore endpoints requires operator reconciliation with the other panel.
 
@@ -693,7 +709,7 @@ root → `go build ./...` / `go run main.go`.
 
 **Docker:** `docker compose up -d` (uses `Dockerfile` + `DockerEntrypoint.sh`).
 
-**CI** (`.github/workflows/`): `ci.yml` (build/test/lint), `codeql.yml` (security scan),
+**CI** (`.github/workflows/`): `ci.yml` (build/test/lint),
 `mutation.yml` (mutation testing), `release.yml` (Linux release archives with SBOMs and
 provenance attestations, on a version tag), `xray-reproducible.yml` (rebuilds the bundled
 Xray and checks the pinned sums), `cleanup_caches.yml`, `claude-pr-review.yml` (PR review

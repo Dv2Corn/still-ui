@@ -18,8 +18,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/mhsanaei/3x-ui/v3/internal/amneziawg"
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/inboundmove"
@@ -31,6 +29,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/maskcompat"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/streamcompat"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/wirecodec"
 	wgutil "github.com/mhsanaei/3x-ui/v3/internal/util/wireguard"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
@@ -493,6 +492,41 @@ type inboundOptionRow struct {
 
 const inboundOptionColumns = "inbounds.id, inbounds.remark, inbounds.tag, inbounds.protocol, inbounds.port, inbounds.enable, inbounds.listen, inbounds.share_addr, inbounds.share_addr_strategy, inbounds.node_id, COALESCE(nodes.address, '') AS node_address, inbounds.disable_flow, inbounds.snapshot_revision"
 
+// resolveInboundOptionRows fills hints for rows and rereads cache misses whole so
+// each row's metadata and hints share one revision.
+func resolveInboundOptionRows(db *gorm.DB, rows []inboundOptionRow, loadFull func([]int) ([]inboundOptionRow, error)) (map[int]inboundOptionRow, map[int]inboundOptionHints, error) {
+	fresh := make(map[int]inboundOptionRow, len(rows))
+	hints := make(map[int]inboundOptionHints, len(rows))
+	var missing []int
+	for _, r := range rows {
+		fresh[r.Id] = r
+		if cached, ok := cachedInboundOptionHints(inboundOptionHintsKey{db, r.Id, r.SnapshotRevision}); ok {
+			hints[r.Id] = cached
+		} else {
+			missing = append(missing, r.Id)
+		}
+	}
+	sort.Ints(missing)
+	for _, ids := range chunkInts(missing, sqlInChunk) {
+		full, err := loadFull(ids)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, r := range full {
+			derived := deriveInboundOptionHints(r.Protocol, r.StreamSettings, r.Settings)
+			rememberInboundOptionHints(inboundOptionHintsKey{db, r.Id, r.SnapshotRevision}, derived)
+			hints[r.Id] = derived
+			r.StreamSettings, r.Settings = "", ""
+			fresh[r.Id] = r
+		}
+	}
+	return fresh, hints, nil
+}
+
+func inboundOptionRowFlowCapable(r inboundOptionRow, h inboundOptionHints) bool {
+	return !r.DisableFlow && h.tlsFlowCapable
+}
+
 // GetInboundOptions reads the settings blobs only for inbounds whose structural
 // revision it has not derived hints for yet; row metadata is read on every call.
 func (s *InboundService) GetInboundOptions(userId int) ([]InboundOption, error) {
@@ -511,32 +545,15 @@ func (s *InboundService) GetInboundOptions(userId int) ([]InboundOption, error) 
 		return nil, err
 	}
 	awgTunnel := (&SettingService{}).AmneziaWGLocalDirectTunnel()
-	hints := make(map[int]inboundOptionHints, len(rows))
-	var missing []int
-	for _, r := range rows {
-		if cached, ok := cachedInboundOptionHints(inboundOptionHintsKey{db, r.Id, r.SnapshotRevision}); ok {
-			hints[r.Id] = cached
-		} else {
-			missing = append(missing, r.Id)
-		}
-	}
-	// A miss takes the whole row from the later read, so its metadata and hints
-	// share a revision; a row removed between the reads drops out of the list.
-	reread := make(map[int]inboundOptionRow, len(missing))
-	for _, ids := range chunkInts(missing, sqlInChunk) {
+	fresh, hints, err := resolveInboundOptionRows(db, rows, func(ids []int) ([]inboundOptionRow, error) {
 		var full []inboundOptionRow
-		if err := userRows(inboundOptionColumns+", inbounds.stream_settings, inbounds.settings").
+		err := userRows(inboundOptionColumns+", inbounds.stream_settings, inbounds.settings").
 			Where("inbounds.id IN ?", ids).
-			Scan(&full).Error; err != nil {
-			return nil, err
-		}
-		for _, r := range full {
-			derived := deriveInboundOptionHints(r.Protocol, r.StreamSettings, r.Settings)
-			rememberInboundOptionHints(inboundOptionHintsKey{db, r.Id, r.SnapshotRevision}, derived)
-			hints[r.Id] = derived
-			r.StreamSettings, r.Settings = "", ""
-			reread[r.Id] = r
-		}
+			Scan(&full).Error
+		return full, err
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	out := make([]InboundOption, 0, len(rows))
@@ -545,8 +562,8 @@ func (s *InboundService) GetInboundOptions(userId int) ([]InboundOption, error) 
 		if !ok {
 			continue
 		}
-		if fresh, missed := reread[r.Id]; missed {
-			r = fresh
+		if updated, missed := fresh[r.Id]; missed {
+			r = updated
 		}
 		shareAddrStrategy := r.ShareAddrStrategy
 		if shareAddrStrategy == "node" {
@@ -567,7 +584,7 @@ func (s *InboundService) GetInboundOptions(userId int) ([]InboundOption, error) 
 			Network:            h.network,
 			Security:           h.security,
 			TlsServerName:      h.tlsServerName,
-			TlsFlowCapable:     !r.DisableFlow && h.tlsFlowCapable,
+			TlsFlowCapable:     inboundOptionRowFlowCapable(r, h),
 			SsMethod:           h.ssMethod,
 			WgPublicKey:        h.wireguard.PublicKey,
 			WgMtu:              h.wireguard.MTU,
@@ -777,12 +794,22 @@ func (s *InboundService) GetClientsBySubId(inboundId int, subId string, observe 
 	return s.clientService.ListForInboundBySubId(nil, inboundId, subId, observe)
 }
 
+// GetClientsBySubIdWithContext is GetClientsBySubId with a request-local DB read.
+func (s *InboundService) GetClientsBySubIdWithContext(ctx context.Context, inboundId int, subId string, observe func(model.Client, SubscriptionFetchIdentity)) ([]model.Client, error) {
+	return s.clientService.ListForInboundBySubId(database.GetDB().WithContext(ctx), inboundId, subId, observe)
+}
+
 // ListClientsForInbound returns every client attached to the inbound from the
 // normalized clients tables — the same source the running Xray config uses —
 // instead of parsing the embedded settings JSON, which can hold a stale UUID
 // after a client identity change (#6436).
 func (s *InboundService) ListClientsForInbound(inboundId int) ([]model.Client, error) {
 	return s.clientService.ListForInbound(nil, inboundId)
+}
+
+// ListClientsForInboundWithContext is ListClientsForInbound with a request-local DB read.
+func (s *InboundService) ListClientsForInboundWithContext(ctx context.Context, inboundId int) ([]model.Client, error) {
+	return s.clientService.ListForInbound(database.GetDB().WithContext(ctx), inboundId)
 }
 
 func (s *InboundService) GetAllEmails() ([]string, error) {
@@ -799,43 +826,165 @@ func (s *InboundService) GetAllEmails() ([]string, error) {
 	return emails, nil
 }
 
-// emailSubIDsForClients returns lower(email)→subId for just the emails being
-// checked. One clients row owns an email's identity, so the answer no longer
-// needs a scan of every inbound's settings JSON (#6252).
-func (s *InboundService) emailSubIDsForClients(clients []model.Client) (map[string]string, error) {
+type existingClientIdentity struct {
+	Email     string
+	SubID     string `gorm:"column:sub_id"`
+	CreatedAt int64  `gorm:"column:created_at"`
+	Ambiguous bool   `gorm:"-"`
+}
+
+func loadExistingClientIdentities(db *gorm.DB, clients []model.Client) (map[string]existingClientIdentity, error) {
 	emails := make([]string, 0, len(clients))
 	for i := range clients {
-		emails = append(emails, clients[i].Email)
-	}
-	result := make(map[string]string, len(emails))
-	db := database.GetDB()
-	for _, batch := range chunkStrings(EmailSpellings(emails), sqlInChunk) {
-		var rows []struct {
-			Email string
-			SubID string `gorm:"column:sub_id"`
+		if clients[i].Email != "" {
+			emails = append(emails, clients[i].Email)
 		}
-		err := db.Model(&model.ClientRecord{}).
-			Select("email, sub_id").
+	}
+	result := make(map[string]existingClientIdentity, len(emails))
+	if len(emails) == 0 {
+		return result, nil
+	}
+	for _, batch := range chunkStrings(EmailSpellings(emails), sqlInChunk) {
+		var rows []existingClientIdentity
+		if err := db.Model(&model.ClientRecord{}).
+			Select("email, sub_id, created_at").
 			Where("LOWER(email) IN ? OR email IN ?", batch, batch).
-			Scan(&rows).Error
-		if err != nil {
+			Scan(&rows).Error; err != nil {
 			return nil, err
 		}
 		for _, r := range rows {
-			result[strings.ToLower(r.Email)] = r.SubID
+			key := strings.ToLower(r.Email)
+			if prev, exists := result[key]; exists {
+				if prev.Email != r.Email {
+					prev.Ambiguous = true
+					result[key] = prev
+				}
+				continue
+			}
+			result[key] = r
 		}
 	}
 	return result, nil
 }
 
-// normalizeStreamSettings clears StreamSettings for protocols that don't use it.
-// Only vmess, vless, trojan, shadowsocks, hysteria, wireguard, and tunnel
-// protocols use streamSettings (wireguard for finalmask UDP masks and sockopt on
-// its listener; tunnel for sockopt, notably sockopt.tproxy for its TProxy/redirect
-// mode). Streams keyed on "method" — xray-core v26.7.11's preferred alias for
-// "network" — are canonicalized to "network", which every panel reader (link
-// generation, port-conflict detection, flow eligibility) keys on.
+// emailIdentitiesForClients returns lower(email)→identity for just the checked
+// emails using the clients table instead of scanning every inbound's JSON (#6252).
+func (s *InboundService) emailIdentitiesForClients(clients []model.Client) (map[string]existingClientIdentity, error) {
+	return loadExistingClientIdentities(database.GetDB(), clients)
+}
+
+// normalizeImportedInboundClientsTx revalidates reuse inside tx and returns the
+// exact original→canonical email mappings for validated reused clients.
+func normalizeImportedInboundClientsTx(tx *gorm.DB, clients []model.Client, rawCreatedAt []int64, now int64) (map[string]string, map[string]string, bool, error) {
+	txIdentities, err := loadExistingClientIdentities(tx, clients)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	if existEmail := checkEmailsExistAgainstIdentities(clients, txIdentities); existEmail != "" {
+		return nil, nil, false, common.NewError("Duplicate email:", existEmail)
+	}
+	seenLower := make(map[string]string, len(clients))
+	var canonicalByOriginal map[string]string
+	var canonicalByLower map[string]string
+	changed := false
+	for i := range clients {
+		orig := clients[i].Email
+		if orig == "" {
+			continue
+		}
+		lower := strings.ToLower(orig)
+		if prevOrig, dup := seenLower[lower]; dup && prevOrig != orig {
+			return nil, nil, false, common.NewError("Duplicate email:", orig)
+		}
+		seenLower[lower] = orig
+		rec, ok := txIdentities[lower]
+		if !ok {
+			continue
+		}
+		incomingTs := clients[i].CreatedAt
+		if i < len(rawCreatedAt) && rawCreatedAt[i] == 0 {
+			incomingTs = 0
+		}
+		nextCreated := reuseExistingClientCreatedAt(rec.CreatedAt, incomingTs)
+		if nextCreated == 0 {
+			nextCreated = now
+		}
+		if rec.Email != orig {
+			if canonicalByOriginal == nil {
+				canonicalByOriginal = make(map[string]string)
+				canonicalByLower = make(map[string]string)
+			}
+			canonicalByOriginal[orig] = rec.Email
+			canonicalByLower[lower] = rec.Email
+			clients[i].Email = rec.Email
+			changed = true
+		}
+		if nextCreated != clients[i].CreatedAt {
+			clients[i].CreatedAt = nextCreated
+			changed = true
+		}
+	}
+	return canonicalByOriginal, canonicalByLower, changed, nil
+}
+
+// applyCanonicalImportClientStats maps associated imported stats onto validated
+// canonical emails and rejects ambiguous case collisions before persistence.
+func applyCanonicalImportClientStats(stats []xray.ClientTraffic, canonicalByOriginal, canonicalByLower map[string]string) error {
+	if len(stats) == 0 {
+		return nil
+	}
+	seenLower := make(map[string]string, len(stats))
+	for i := range stats {
+		orig := stats[i].Email
+		if orig == "" {
+			continue
+		}
+		lower := strings.ToLower(orig)
+		if canon, ok := canonicalByOriginal[orig]; ok {
+			stats[i].Email = canon
+		} else if canon, ok := canonicalByLower[lower]; ok && orig != canon {
+			return common.NewError("Duplicate email:", orig)
+		}
+		if prevOrig, dup := seenLower[lower]; dup && (prevOrig != orig || canonicalByLower[lower] != "") {
+			return common.NewError("Duplicate email:", stats[i].Email)
+		}
+		seenLower[lower] = orig
+	}
+	return nil
+}
+
+func replaceInboundSettingsClients(rawSettings string, clients []model.Client) (string, error) {
+	var settings map[string]any
+	if err := json.Unmarshal([]byte(rawSettings), &settings); err != nil || settings == nil {
+		return rawSettings, err
+	}
+	entries, ok := settings["clients"].([]any)
+	if !ok || len(entries) != len(clients) {
+		settings["clients"] = clients
+	} else {
+		for i := range clients {
+			if cm, ok := entries[i].(map[string]any); ok {
+				cm["email"] = clients[i].Email
+				cm["created_at"] = clients[i].CreatedAt
+				entries[i] = cm
+			}
+		}
+		settings["clients"] = entries
+	}
+	bs, err := json.MarshalIndent(settings, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	return string(bs), nil
+}
+
+// normalizeStreamSettings clears StreamSettings for protocols that don't use it and stores the rest
+// under the names every panel reader looks for.
 func (s *InboundService) normalizeStreamSettings(inbound *model.Inbound) {
+	if isProxyInbound(inbound.Protocol) {
+		inbound.StreamSettings = proxyStream(canonicalizeStreamNetworkKey(inbound.StreamSettings))
+		return
+	}
 	protocolsWithStream := map[model.Protocol]bool{
 		model.VMESS:       true,
 		model.VLESS:       true,
@@ -852,14 +1001,15 @@ func (s *InboundService) normalizeStreamSettings(inbound *model.Inbound) {
 		return
 	}
 	inbound.StreamSettings = canonicalizeStreamNetworkKey(inbound.StreamSettings)
-	inbound.StreamSettings = canonicalizeLegacyXdnsMasks(inbound.StreamSettings)
+	inbound.StreamSettings = canonicalizeStream(inbound.StreamSettings, upgradeStreamLegacyXdns)
+	inbound.StreamSettings = canonicalizeStream(inbound.StreamSettings, streamcompat.ReplaceRefusedValues)
 	inbound.StreamSettings = canonicalizeXDriveService(inbound.StreamSettings)
 	inbound.StreamSettings = syncXhttpDownloadRequestShape(inbound.StreamSettings)
 }
 
-// canonicalizeLegacyXdnsMasks stores an xdns mask posted in a pre-26.10.10 shape in
-// the names/addrs lists the core reads, as GetXrayConfig would heal it anyway.
-func canonicalizeLegacyXdnsMasks(streamSettings string) string {
+// canonicalizeStream stores what heal makes of a posted stream, as GetXrayConfig would heal it on
+// every build anyway; the text stays as posted when nothing changed.
+func canonicalizeStream(streamSettings string, heal func(stream map[string]any) bool) string {
 	if streamSettings == "" {
 		return streamSettings
 	}
@@ -867,33 +1017,9 @@ func canonicalizeLegacyXdnsMasks(streamSettings string) string {
 	if err := json.Unmarshal([]byte(streamSettings), &stream); err != nil {
 		return streamSettings
 	}
-	if !maskcompat.UpgradeLegacyXdns(stream["finalmask"]) {
+	if !heal(stream) {
 		return streamSettings
 	}
-	out, err := json.MarshalIndent(stream, "", "  ")
-	if err != nil {
-		return streamSettings
-	}
-	return string(out)
-}
-
-// canonicalizeStreamNetworkKey rewrites a streamSettings JSON that names its
-// transport under "method" to the panel-canonical "network" key. When both
-// keys are present, "method" wins — matching xray-core's own precedence.
-func canonicalizeStreamNetworkKey(streamSettings string) string {
-	if streamSettings == "" {
-		return streamSettings
-	}
-	var stream map[string]any
-	if err := json.Unmarshal([]byte(streamSettings), &stream); err != nil {
-		return streamSettings
-	}
-	method, ok := stream["method"].(string)
-	if !ok || method == "" {
-		return streamSettings
-	}
-	stream["network"] = method
-	delete(stream, "method")
 	out, err := json.MarshalIndent(stream, "", "  ")
 	if err != nil {
 		return streamSettings
@@ -907,7 +1033,13 @@ func validateInboundBuildInput(inbound *model.Inbound) error {
 	if err := validateShadowsocksReality(inbound); err != nil {
 		return err
 	}
+	if err := validateProxyStream(inbound); err != nil {
+		return err
+	}
 	if err := validateXhttpDownload(inbound.StreamSettings); err != nil {
+		return wirecodec.WithInboundConfigRejection(err, wirecodec.InboundValidationFailed)
+	}
+	if err := xray.CheckXhttpH2Params([]byte(inbound.StreamSettings)); err != nil {
 		return wirecodec.WithInboundConfigRejection(err, wirecodec.InboundValidationFailed)
 	}
 	if err := xray.CheckStreamBuildCost([]byte(inbound.StreamSettings)); err != nil {
@@ -1120,36 +1252,29 @@ func jsonStringValue(raw json.RawMessage) (string, error) {
 	return value, nil
 }
 
-// finalMaskRealityTcpMasks returns the stream's finalmask.tcp masks when the
-// stream uses REALITY security, or nil otherwise. A non-empty result means
-// this stream carries the finalmask+REALITY combination that panics
-// Xray-core (see https://github.com/XTLS/Xray-core/issues/6453): finalmask
-// wraps the connection before REALITY's handshake ever sees it, and
-// reality.Server() does an unchecked type assertion assuming a raw
-// *net.TCPConn, which panics once finalmask is in front of it.
-//
-// Only finalmask.tcp matters here — TcpmaskManager (the thing that wraps the
-// listener ahead of REALITY's handshake, in xray-core's own
-// transport/internet/memory_settings.go) is only constructed when tcp masks
-// are present; a finalmask.udp-only config never touches the TCP accept path
-// REALITY runs on, so it doesn't reproduce this panic and shouldn't be
-// rejected.
-func finalMaskRealityTcpMasks(stream map[string]any) []any {
-	if stream["security"] != "reality" {
-		return nil
+// splitRealityTCPMasks sorts a REALITY stream's finalmask.tcp into the masks the core runs there and
+// the types that would panic it on the first connection (XTLS/Xray-core#6453).
+func splitRealityTCPMasks(stream map[string]any) (kept []any, crashing []string) {
+	security, _ := stream["security"].(string)
+	if !strings.EqualFold(security, "reality") {
+		return nil, nil
 	}
-	finalmask, ok := stream["finalmask"].(map[string]any)
-	if !ok {
-		return nil
-	}
+	finalmask, _ := stream["finalmask"].(map[string]any)
 	tcp, _ := finalmask["tcp"].([]any)
-	return tcp
+	for _, entry := range tcp {
+		if maskcompat.RealityAcceptsTCPMask(entry) {
+			kept = append(kept, entry)
+			continue
+		}
+		mask, _ := entry.(map[string]any)
+		maskType, _ := mask["type"].(string)
+		crashing = append(crashing, fmt.Sprintf("%q", maskType))
+	}
+	return kept, crashing
 }
 
-// validateFinalMaskRealityCombo rejects finalmask.tcp configured together
-// with REALITY security at save time. Upstream has confirmed this
-// combination will be documented as unsupported rather than made graceful,
-// so the panel must not let it be saved.
+// validateFinalMaskRealityCombo refuses at save the TCP masks REALITY cannot sit under. Upstream
+// documents that combination as unsupported instead of making it fail gracefully.
 func validateFinalMaskRealityCombo(streamSettings string) error {
 	if streamSettings == "" {
 		return nil
@@ -1158,118 +1283,73 @@ func validateFinalMaskRealityCombo(streamSettings string) error {
 	if err := json.Unmarshal([]byte(streamSettings), &stream); err != nil {
 		return nil
 	}
-	if len(finalMaskRealityTcpMasks(stream)) == 0 {
+	_, crashing := splitRealityTCPMasks(stream)
+	if len(crashing) == 0 {
 		return nil
 	}
-	return common.NewError("Finalmask is not supported with REALITY security — it crashes Xray-core on the first connection (see XTLS/Xray-core#6453). Remove the finalmask configuration or switch security to tls/none.")
+	return common.NewErrorf("Finalmask TCP mask %s is not supported with REALITY security — it crashes Xray-core on the first connection (see XTLS/Xray-core#6453). Remove the mask or switch security to tls/none.", strings.Join(crashing, ", "))
 }
 
-var xmcProfileUsernamePattern = regexp.MustCompile(`^[A-Za-z0-9_]{3,16}$`)
-
-// xmcMaskProfilesComplete reports whether an xmc finalmask carries the signed
-// Minecraft session profiles xray-core has required since v26.7.28 (#6487).
-// The core replaced the old `usernames` string list with `profiles` objects
-// and removed the "default to Dream when empty" fallback, so a mask still on
-// the legacy shape — or one whose profiles are incomplete — now fails
-// conf.XMC.Build() and takes the entire config down with it rather than
-// degrading that one inbound.
-//
-// The texture fields are a signed blob only Mojang's session server can issue
-// (resolve the UUID by username, then fetch the profile with unsigned=false),
-// so the panel cannot synthesize a valid profile from a legacy username; an
-// incomplete mask can only be reported or dropped.
-func xmcMaskProfilesComplete(mask map[string]any) bool {
-	settings, ok := mask["settings"].(map[string]any)
-	if !ok {
-		return false
+// stripRealityCrashingMasks drops those masks from a stored stream that never met the save guard (an
+// upgrade, a node sync, a restored backup), leaving the rest of its finalmask in force.
+func stripRealityCrashingMasks(stream map[string]any) []string {
+	kept, crashing := splitRealityTCPMasks(stream)
+	if len(crashing) == 0 {
+		return nil
 	}
-	profiles, _ := settings["profiles"].([]any)
-	if len(profiles) == 0 {
-		return false
+	finalmask := stream["finalmask"].(map[string]any)
+	if len(kept) == 0 {
+		delete(finalmask, "tcp")
+	} else {
+		finalmask["tcp"] = kept
 	}
-	for _, entry := range profiles {
-		profile, ok := entry.(map[string]any)
-		if !ok {
-			return false
-		}
-		username, _ := profile["username"].(string)
-		if !xmcProfileUsernamePattern.MatchString(username) {
-			return false
-		}
-		id, _ := profile["uuid"].(string)
-		if _, err := uuid.Parse(id); err != nil {
-			return false
-		}
-		if value, _ := profile["texturesValue"].(string); value == "" {
-			return false
-		}
-		if signature, _ := profile["texturesSignature"].(string); signature == "" {
-			return false
-		}
+	if len(finalmask) == 0 {
+		delete(stream, "finalmask")
 	}
-	return true
+	return crashing
 }
 
-// isIncompleteXmcMask reports whether a finalmask.tcp entry is an xmc mask
-// xray-core would refuse to build.
-func isIncompleteXmcMask(entry any) bool {
+// xmcMaskRefusal reports why xray-core refuses a finalmask.tcp entry when it is an xmc mask,
+// since one refused mask fails the whole config and stops every other inbound with it.
+func xmcMaskRefusal(entry any) error {
 	mask, ok := entry.(map[string]any)
 	if !ok {
-		return false
+		return nil
 	}
-	if maskType, _ := mask["type"].(string); maskType != "xmc" {
-		return false
+	if maskType, _ := mask["type"].(string); !strings.EqualFold(maskType, "xmc") {
+		return nil
 	}
-	return !xmcMaskProfilesComplete(mask)
+	settings, err := json.Marshal(mask["settings"])
+	if err != nil {
+		return err
+	}
+	return xray.ValidateXMCMask(settings)
 }
 
-// incompleteXmcMaskCount counts the stream's xmc finalmask entries that
-// xray-core would refuse to build.
-func incompleteXmcMaskCount(stream map[string]any) int {
-	finalmask, ok := stream["finalmask"].(map[string]any)
-	if !ok {
-		return 0
-	}
-	tcp, _ := finalmask["tcp"].([]any)
-	count := 0
-	for _, entry := range tcp {
-		if isIncompleteXmcMask(entry) {
-			count++
-		}
-	}
-	return count
-}
-
-// stripIncompleteXmcMasks removes every xmc finalmask entry xray-core would
-// refuse to build, returning how many were dropped, and clears the finalmask
-// object once nothing is left in it.
+// stripRefusedXmcMasks removes every xmc finalmask entry xray-core refuses to build, returning
+// the first refusal and how many were dropped, and clears finalmask once nothing is left in it.
 //
-// AddInbound and UpdateInbound reject an incomplete mask at save time, but a
-// row that never went through those paths — an upgrade from a panel predating
-// v26.7.28, node sync, a restored backup, a direct DB edit — would otherwise
-// fail the whole config build and keep every other inbound offline too.
-// Dropping only the offending mask degrades that one inbound instead, which
-// the accompanying warning tells the admin to reconfigure.
-func stripIncompleteXmcMasks(stream map[string]any) int {
+// AddInbound and UpdateInbound reject such a mask at save time, but a row that never went through
+// those paths — an upgrade from a panel predating v26.7.28, node sync, a restored backup, a direct
+// DB edit — would otherwise fail the whole config build and keep every other inbound offline too.
+func stripRefusedXmcMasks(stream map[string]any) (dropped int, reason error) {
 	finalmask, ok := stream["finalmask"].(map[string]any)
 	if !ok {
-		return 0
+		return 0, nil
 	}
 	tcp, _ := finalmask["tcp"].([]any)
-	if len(tcp) == 0 {
-		return 0
-	}
 	kept := make([]any, 0, len(tcp))
-	dropped := 0
 	for _, entry := range tcp {
-		if isIncompleteXmcMask(entry) {
-			dropped++
+		if err := xmcMaskRefusal(entry); err != nil {
+			if dropped++; reason == nil {
+				reason = err
+			}
 			continue
 		}
 		kept = append(kept, entry)
 	}
 	if dropped == 0 {
-		return 0
+		return 0, nil
 	}
 	if len(kept) == 0 {
 		delete(finalmask, "tcp")
@@ -1279,7 +1359,7 @@ func stripIncompleteXmcMasks(stream map[string]any) int {
 	if len(finalmask) == 0 {
 		delete(stream, "finalmask")
 	}
-	return dropped
+	return dropped, reason
 }
 
 // dropEmptyRandPackets removes the leftover empty "packet" from finalmask
@@ -1328,22 +1408,23 @@ func randIsSet(value any) bool {
 	}
 }
 
-// validateFinalMaskXmcProfiles rejects an xmc finalmask without complete
-// profiles at save time, so the admin gets a targeted error instead of a core
-// that refuses to start (or, after GetXrayConfig heals it, an inbound quietly
-// serving without the obfuscation they configured).
-func validateFinalMaskXmcProfiles(streamSettings string) error {
-	if streamSettings == "" {
+// validateFinalMaskXmc refuses at save an xmc finalmask the core would not build, so the admin gets
+// the reason instead of an inbound that GetXrayConfig quietly serves without its obfuscation.
+func validateFinalMaskXmc(streamSettings string) error {
+	var stream struct {
+		Finalmask struct {
+			TCP []any `json:"tcp"`
+		} `json:"finalmask"`
+	}
+	if json.Unmarshal([]byte(streamSettings), &stream) != nil {
 		return nil
 	}
-	var stream map[string]any
-	if err := json.Unmarshal([]byte(streamSettings), &stream); err != nil {
-		return nil
+	for _, entry := range stream.Finalmask.TCP {
+		if err := xmcMaskRefusal(entry); err != nil {
+			return common.NewError("XMC finalmask refused by Xray-core:", err)
+		}
 	}
-	if incompleteXmcMaskCount(stream) == 0 {
-		return nil
-	}
-	return common.NewError("XMC finalmask requires at least one complete Minecraft profile — each needs a username (3-16 of A-Z a-z 0-9 _), a UUID, and both texture fields from Mojang's session server (XTLS/Xray-core#6487). Complete the profiles or remove the XMC mask.")
+	return nil
 }
 
 // validateFinalMaskSalamander refuses at save a salamander password the core loads and then refuses
@@ -1638,17 +1719,18 @@ func (s *InboundService) AddInbound(inbound *model.Inbound) (*model.Inbound, boo
 func (s *InboundService) AddInboundContext(ctx context.Context, inbound *model.Inbound) (*model.Inbound, bool, error) {
 	defer InvalidateSubData()
 	inbound.Id = 0
+	canonicalizeSettingsUsers(inbound)
 	if err := normalizeVlessFallbacks(inbound); err != nil {
 		return nil, false, err
 	}
-	clients, legacyShareAddr, err := s.prepareInboundAdd(inbound)
+	prep, err := s.prepareInboundAdd(inbound)
 	if err != nil {
 		return inbound, false, err
 	}
 
 	out := &inboundAddOutcome{}
 	err = runSerializedTxAdmitted(ctx, s.FromNodeSync, func(tx *gorm.DB) error {
-		return s.addInboundTx(tx, inbound, clients, legacyShareAddr, out)
+		return s.addInboundTx(tx, inbound, prep, out)
 	}, nil)
 	if err != nil {
 		return inbound, false, err
@@ -1673,10 +1755,20 @@ type inboundAddOutcome struct {
 	postCommit  func()
 }
 
+type preparedInboundAdd struct {
+	clients         []model.Client
+	rawCreatedAt    []int64
+	preparedAt      int64
+	legacyShareAddr string
+	baseInboundID   int
+	baseSettings    string
+	baseStats       []xray.ClientTraffic
+}
+
 // prepareInboundAdd normalizes and validates a new inbound before any write.
-func (s *InboundService) prepareInboundAdd(inbound *model.Inbound) ([]model.Client, string, error) {
+func (s *InboundService) prepareInboundAdd(inbound *model.Inbound) (preparedInboundAdd, error) {
 	if err := normalizeTuicSettings(inbound); err != nil {
-		return nil, "", wirecodec.WithInboundConfigRejection(err, wirecodec.InboundValidationFailed)
+		return preparedInboundAdd{}, wirecodec.WithInboundConfigRejection(err, wirecodec.InboundValidationFailed)
 	}
 	legacyShareAddr := legacyMtprotoShareAddr(inbound)
 	inbound.TrafficResetDay = normalizeTrafficResetDay(inbound.TrafficResetDay)
@@ -1684,102 +1776,106 @@ func (s *InboundService) prepareInboundAdd(inbound *model.Inbound) ([]model.Clie
 	s.normalizeStreamSettings(inbound)
 	if s.FromNodeSync {
 		if err := validatePushedInbound(inbound, nil); err != nil {
-			return nil, "", err
+			return preparedInboundAdd{}, err
 		}
 	}
 	if err := validateEnabledInboundTLS(inbound); err != nil {
-		return nil, "", err
+		return preparedInboundAdd{}, err
 	}
 	if err := validateInboundEnvRefs(inbound); err != nil {
-		return nil, "", wirecodec.WithInboundConfigRejection(err, wirecodec.InboundValidationFailed)
+		return preparedInboundAdd{}, wirecodec.WithInboundConfigRejection(err, wirecodec.InboundValidationFailed)
 	}
 	if err := validateInboundBuildInput(inbound); err != nil {
-		return nil, "", err
+		return preparedInboundAdd{}, err
 	}
 	if err := validateFinalMaskRealityCombo(inbound.StreamSettings); err != nil {
-		return nil, "", err
+		return preparedInboundAdd{}, err
 	}
-	if err := validateFinalMaskXmcProfiles(inbound.StreamSettings); err != nil {
-		return nil, "", err
+	if err := validateFinalMaskXmc(inbound.StreamSettings); err != nil {
+		return preparedInboundAdd{}, err
 	}
 	if err := validateFinalMaskSalamander(inbound.StreamSettings); err != nil {
-		return nil, "", err
+		return preparedInboundAdd{}, err
 	}
 	if err := validatePortHop(inbound); err != nil {
-		return nil, "", err
+		return preparedInboundAdd{}, err
 	}
 	if err := validateXDriveStorage(inbound.StreamSettings); err != nil {
-		return nil, "", err
+		return preparedInboundAdd{}, err
 	}
 	if err := validateXDriveInbound(string(inbound.Protocol), inbound.Settings, inbound.StreamSettings); err != nil {
-		return nil, "", err
+		return preparedInboundAdd{}, err
 	}
 	if err := validateShadowsocks2022Inbound(inbound.Protocol, inbound.Settings); err != nil {
-		return nil, "", err
+		return preparedInboundAdd{}, err
 	}
 	if err := validateVlessTestseed(string(inbound.Protocol), inbound.Settings); err != nil {
-		return nil, "", wirecodec.WithInboundConfigRejection(err, wirecodec.InboundValidationFailed)
+		return preparedInboundAdd{}, wirecodec.WithInboundConfigRejection(err, wirecodec.InboundValidationFailed)
 	}
-	if err := validateTunWfpBlockLeak(string(inbound.Protocol), inbound.Settings); err != nil {
-		return nil, "", err
+	if err := validateTunSettings(string(inbound.Protocol), inbound.Settings); err != nil {
+		return preparedInboundAdd{}, err
 	}
 	if err := validateClientConfigAllowedIPs(inbound.Protocol, inbound.Settings); err != nil {
-		return nil, "", err
+		return preparedInboundAdd{}, err
 	}
 	s.normalizeMtprotoSecret(inbound)
 	if err := s.normalizeMtprotoXrayPort(inbound, ""); err != nil {
-		return nil, "", err
+		return preparedInboundAdd{}, err
 	}
 	if err := s.normalizeAmneziaWGSettings(inbound, nil); err != nil {
-		return nil, "", err
+		return preparedInboundAdd{}, err
 	}
 	if inbound.NodeID != nil {
 		if err := checkNodeCanHostProtocol(database.GetDB(), *inbound.NodeID, inbound.Protocol); err != nil {
-			return nil, "", err
+			return preparedInboundAdd{}, err
 		}
 	}
+	if err := validateInboundCoreBuild(inbound, nil); err != nil {
+		return preparedInboundAdd{}, err
+	}
+	dropUnusableMixedIP(inbound)
 	if err := s.validateNodeTrafficReset(inbound, nil); err != nil {
-		return nil, "", err
+		return preparedInboundAdd{}, err
 	}
 	inbound.SubSortIndex = normalizeSubSortIndex(inbound.SubSortIndex)
 	if err := normalizeInboundShareAddressStrict(inbound); err != nil {
-		return nil, "", err
+		return preparedInboundAdd{}, err
 	}
 
 	tag, err := s.resolveInboundTag(inbound, 0)
 	if err != nil {
-		return nil, "", err
+		return preparedInboundAdd{}, err
 	}
 	inbound.Tag = tag
 
 	normalizeLegacyClientSettings(inbound)
 	clients, err := s.GetClients(inbound)
 	if err != nil {
-		return nil, "", err
+		return preparedInboundAdd{}, err
 	}
 	if err := validateClientsRenewal(clients); err != nil {
-		return nil, "", err
+		return preparedInboundAdd{}, err
 	}
 	if err := validateClientsKeepAlive(inbound.Protocol, clients); err != nil {
-		return nil, "", err
+		return preparedInboundAdd{}, err
 	}
 	// The names the client API refuses; a master's push may carry a legacy one.
 	if !s.FromNodeSync {
 		if err := validateClientsNames(clients); err != nil {
-			return nil, "", err
+			return preparedInboundAdd{}, err
 		}
 	}
 	for _, traffic := range inbound.ClientStats {
 		if err := validateClientRenewal(model.Client{Reset: traffic.Reset, ResetDay: traffic.ResetDay, ResetWeekday: traffic.ResetWeekday}); err != nil {
-			return nil, "", err
+			return preparedInboundAdd{}, err
 		}
 	}
-	existEmail, err := s.clientService.checkEmailsExistForClients(s, clients)
+	existingIdentities, err := s.emailIdentitiesForClients(clients)
 	if err != nil {
-		return nil, "", err
+		return preparedInboundAdd{}, err
 	}
-	if existEmail != "" {
-		return nil, "", common.NewError("Duplicate email:", existEmail)
+	if existEmail := checkEmailsExistAgainstIdentities(clients, existingIdentities); existEmail != "" {
+		return preparedInboundAdd{}, common.NewError("Duplicate email:", existEmail)
 	}
 
 	if inbound.DisableFlow {
@@ -1791,11 +1887,15 @@ func (s *InboundService) prepareInboundAdd(inbound *model.Inbound) ([]model.Clie
 		}
 	}
 
-	// Ensure created_at and updated_at on clients in settings
+	// Ensure created_at and updated_at on clients in settings and normalized delta match.
+	now := time.Now().Unix() * 1000
+	rawCreatedAt := make([]int64, len(clients))
+	for i := range clients {
+		rawCreatedAt[i] = clients[i].CreatedAt
+	}
 	if len(clients) > 0 {
 		var settings map[string]any
 		if err2 := json.Unmarshal([]byte(inbound.Settings), &settings); err2 == nil && settings != nil {
-			now := time.Now().Unix() * 1000
 			updatedClients := make([]model.Client, 0, len(clients))
 			for _, c := range clients {
 				if c.CreatedAt == 0 {
@@ -1826,23 +1926,58 @@ func (s *InboundService) prepareInboundAdd(inbound *model.Inbound) ([]model.Clie
 	// Secure client ID
 	for _, client := range clients {
 		if err := validateClientProtocolCredentials(inbound.Protocol, client); err != nil {
-			return nil, "", err
+			return preparedInboundAdd{}, err
 		}
 		if inbound.Protocol == model.WireGuard || inbound.Protocol == model.AmneziaWG {
 			if _, err := normalizeWireguardAllowedIPs(client.AllowedIPs); err != nil {
-				return nil, "", err
+				return preparedInboundAdd{}, err
 			}
 		}
 	}
 
 	if err := validateTuicClientEmails(inbound.Protocol, clients); err != nil {
-		return nil, "", wirecodec.WithInboundConfigRejection(err, wirecodec.InboundValidationFailed)
+		return preparedInboundAdd{}, wirecodec.WithInboundConfigRejection(err, wirecodec.InboundValidationFailed)
 	}
-	return clients, legacyShareAddr, nil
+	return preparedInboundAdd{
+		clients:         clients,
+		rawCreatedAt:    rawCreatedAt,
+		preparedAt:      now,
+		legacyShareAddr: legacyShareAddr,
+		baseInboundID:   inbound.Id,
+		baseSettings:    inbound.Settings,
+		baseStats:       slices.Clone(inbound.ClientStats),
+	}, nil
 }
 
 // addInboundTx writes a prepared inbound with its clients, stats and hosts inside tx.
-func (s *InboundService) addInboundTx(tx *gorm.DB, inbound *model.Inbound, clients []model.Client, legacyShareAddr string, out *inboundAddOutcome) error {
+func (s *InboundService) addInboundTx(tx *gorm.DB, inbound *model.Inbound, prep preparedInboundAdd, out *inboundAddOutcome) error {
+	inbound.Id = prep.baseInboundID
+	inbound.Settings = prep.baseSettings
+	txClients := slices.Clone(prep.clients)
+	txStats := slices.Clone(prep.baseStats)
+	inbound.ClientStats = txStats
+	if !s.FromNodeSync {
+		var canonicalByOriginal, canonicalByLower map[string]string
+		var changed bool
+		if len(txClients) > 0 {
+			var normErr error
+			canonicalByOriginal, canonicalByLower, changed, normErr = normalizeImportedInboundClientsTx(tx, txClients, prep.rawCreatedAt, prep.preparedAt)
+			if normErr != nil {
+				return normErr
+			}
+		}
+		if err := applyCanonicalImportClientStats(txStats, canonicalByOriginal, canonicalByLower); err != nil {
+			return err
+		}
+		if changed {
+			updatedSettings, sErr := replaceInboundSettingsClients(prep.baseSettings, txClients)
+			if sErr != nil {
+				return sErr
+			}
+			inbound.Settings = updatedSettings
+		}
+	}
+	clientEmails := clientEmailsFromClients(txClients)
 	conflict, cErr := checkPortConflictTx(tx, inbound, 0)
 	if cErr != nil {
 		return cErr
@@ -1880,17 +2015,17 @@ func (s *InboundService) addInboundTx(tx *gorm.DB, inbound *model.Inbound, clien
 		}
 	}
 	if inbound.NodeID == nil && inbound.Protocol == model.TUIC {
-		if self := tuicSocksSelfConflict(inbound, inbound.Id); self != "" {
+		if self := tuicRelaySelfConflict(inbound, inbound.Id); self != "" {
 			return common.NewError(self)
 		}
-		conflict, cErr := checkTuicSocksRelayCollision(tx, inbound.Id)
+		conflict, cErr := checkTuicRelayCollision(tx, inbound.Id)
 		if cErr != nil {
 			return cErr
 		}
 		if conflict != nil {
 			return common.NewError(conflict.String())
 		}
-		conflict, cErr = checkTuicSocksReverseConflict(tx, inbound.Id)
+		conflict, cErr = checkTuicRelayReverseConflict(tx, inbound.Id)
 		if cErr != nil {
 			return cErr
 		}
@@ -1918,7 +2053,7 @@ func (s *InboundService) addInboundTx(tx *gorm.DB, inbound *model.Inbound, clien
 			return err
 		}
 	}
-	for _, client := range clients {
+	for _, client := range txClients {
 		if statEmails[client.Email] {
 			continue
 		}
@@ -1926,13 +2061,13 @@ func (s *InboundService) addInboundTx(tx *gorm.DB, inbound *model.Inbound, clien
 			return err
 		}
 	}
-	if err := s.clientService.SyncInbound(tx, inbound.Id, clients); err != nil {
+	if err := s.clientSyncService().SyncInbound(tx, inbound.Id, txClients); err != nil {
 		return err
 	}
 	if _, err := database.CreateHostsFromExternalProxy(tx, inbound.Id, inbound.StreamSettings); err != nil {
 		return err
 	}
-	if err := database.CreateHostFromMtprotoCustomShareAddr(tx, inbound.Id, legacyShareAddr); err != nil {
+	if err := database.CreateHostFromMtprotoCustomShareAddr(tx, inbound.Id, prep.legacyShareAddr); err != nil {
 		return err
 	}
 	if inbound.NodeID != nil {
@@ -1951,7 +2086,7 @@ func (s *InboundService) addInboundTx(tx *gorm.DB, inbound *model.Inbound, clien
 			}
 			if push {
 				// Build JSON after commit; the serialized writer only snapshots DB metadata.
-				snap, err := s.loadRuntimeInboundSnapshot(tx, inbound, clientEmailsFromClients(clients), true)
+				snap, err := s.loadRuntimeInboundSnapshot(tx, inbound, clientEmails, true)
 				if err != nil {
 					logger.Debug("Unable to prepare runtime inbound config:", err)
 					if inbound.Protocol != model.MTProto && inbound.Protocol != model.TUIC {
@@ -2300,6 +2435,7 @@ func (s *InboundService) SetInboundSubSortIndex(id int, index int) error {
 
 func (s *InboundService) SetInboundEnable(id int, enable bool) (bool, error) {
 	defer InvalidateSubData()
+	dbGen := database.ConnectionGeneration()
 	inbound, err := s.GetInbound(id)
 	if err != nil {
 		return false, err
@@ -2316,7 +2452,16 @@ func (s *InboundService) SetInboundEnable(id int, enable bool) (bool, error) {
 
 	db := database.GetDB()
 	changed := false
-	if err := runSerializedTx(func(tx *gorm.DB) error {
+	var turn *nodeConfigTurn
+	defer func() {
+		if turn != nil {
+			turn.release()
+		}
+	}()
+	if err := runSerializedTxThen(func(tx *gorm.DB) error {
+		if database.ConnectionGeneration() != dbGen {
+			return ErrDatabaseRestoring
+		}
 		var stored model.Inbound
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Take(&stored, id).Error; err != nil {
 			return err
@@ -2351,6 +2496,10 @@ func (s *InboundService) SetInboundEnable(id int, enable bool) (bool, error) {
 			return (&NodeService{}).MarkNodeDirtyTx(tx, *inbound.NodeID)
 		}
 		return nil
+	}, func() {
+		if changed && inbound.NodeID != nil {
+			turn = reserveNodeConfigTurn(*inbound.NodeID, id, nodeClientDelta)
+		}
 	}); err != nil {
 		return false, err
 	}
@@ -2361,6 +2510,9 @@ func (s *InboundService) SetInboundEnable(id int, enable bool) (bool, error) {
 		xrayState.noteConfigChange()
 	}
 	inbound.Enable = enable
+	if inbound.NodeID != nil && turn == nil {
+		return false, nil
+	}
 
 	needRestart := false
 	rt, push, _, perr := s.nodePushPlan(inbound)
@@ -2375,8 +2527,35 @@ func (s *InboundService) SetInboundEnable(id int, enable bool) (bool, error) {
 	// settings/client history and just flips the enable flag.
 	if inbound.NodeID != nil {
 		if push {
-			if err := rt.UpdateInbound(context.Background(), inbound, inbound); err != nil {
+			ctx, cancel := nodePushContext()
+			defer cancel()
+			if !turn.wait(ctx) || !turn.queue.acquireLive() {
+				return false, nil
+			}
+			defer turn.queue.releaseLive()
+			nodeID := *inbound.NodeID
+			if err := checkNodeDeliveryPeer(ctx, db, rt, nodeID, dbGen); err != nil {
+				if remote, ok := rt.(*runtime.Remote); ok {
+					remote.ForgetPushedInbound(inbound.Tag)
+				}
+				return false, nil
+			}
+			if err := rt.UpdateInbound(ctx, inbound, inbound); err != nil {
+				if remote, ok := rt.(*runtime.Remote); ok {
+					remote.ForgetPushedInbound(inbound.Tag)
+				}
 				logger.Warning("SetInboundEnable: remote UpdateInbound on", rt.Name(), "failed:", err)
+			} else if rem, ok := rt.(*runtime.Remote); ok {
+				fp := runtime.InboundWireFingerprint(inbound, nodeID)
+				if pErr := persistInboundDeliveredFingerprint(ctx, deliveredFingerprintGuard{
+					inboundID:  inbound.Id,
+					nodeID:     nodeID,
+					generation: dbGen,
+					remote:     rem,
+				}, fp); pErr != nil {
+					rem.ForgetPushedInbound(inbound.Tag)
+					logger.Warningf("SetInboundEnable: persist delivered baseline for node %d inbound %d failed: %v", nodeID, inbound.Id, pErr)
+				}
 			}
 		}
 		return false, nil
@@ -2459,6 +2638,7 @@ func (s *InboundService) UpdateInboundContext(ctx context.Context, inbound *mode
 		raw, _ := json.Marshal([2]any{strings.TrimSpace(s.MasterGuid), inbound})
 		pushSum = sha256.Sum256(raw)
 	}
+	canonicalizeSettingsUsers(inbound)
 	legacyShareAddr := legacyMtprotoShareAddr(inbound)
 	inbound.TrafficResetDay = normalizeTrafficResetDay(inbound.TrafficResetDay)
 	// Normalize streamSettings based on protocol
@@ -2466,7 +2646,7 @@ func (s *InboundService) UpdateInboundContext(ctx context.Context, inbound *mode
 	if err := validateFinalMaskRealityCombo(inbound.StreamSettings); err != nil {
 		return inbound, false, err
 	}
-	if err := validateFinalMaskXmcProfiles(inbound.StreamSettings); err != nil {
+	if err := validateFinalMaskXmc(inbound.StreamSettings); err != nil {
 		return inbound, false, err
 	}
 	if err := validateFinalMaskSalamander(inbound.StreamSettings); err != nil {
@@ -2484,7 +2664,7 @@ func (s *InboundService) UpdateInboundContext(ctx context.Context, inbound *mode
 	if err := validateVlessTestseed(string(inbound.Protocol), inbound.Settings); err != nil {
 		return inbound, false, wirecodec.WithInboundConfigRejection(err, wirecodec.InboundValidationFailed)
 	}
-	if err := validateTunWfpBlockLeak(string(inbound.Protocol), inbound.Settings); err != nil {
+	if err := validateTunSettings(string(inbound.Protocol), inbound.Settings); err != nil {
 		return inbound, false, err
 	}
 	if err := validateClientConfigAllowedIPs(inbound.Protocol, inbound.Settings); err != nil {
@@ -2534,12 +2714,19 @@ func (s *InboundService) UpdateInboundContext(ctx context.Context, inbound *mode
 	if err := validateInboundBuildInput(inbound); err != nil {
 		return inbound, false, err
 	}
+	if err := validateInboundCoreBuild(inbound, oldInbound); err != nil {
+		return inbound, false, err
+	}
+	dropUnusableMixedIP(inbound)
 	// The node assignment is the stored one, so only a protocol change can
 	// introduce one; a row adopted from a node keeps the protocol it arrived with.
 	if inbound.NodeID != nil && inbound.Protocol != oldInbound.Protocol {
 		if err := checkNodeCanHostProtocol(database.GetDB(), *inbound.NodeID, inbound.Protocol); err != nil {
 			return inbound, false, err
 		}
+	}
+	if err := checkNodeKeepsProxyStream(database.GetDB(), inbound); err != nil {
+		return inbound, false, wirecodec.WithInboundConfigRejection(err, wirecodec.InboundCapabilityUnsupported)
 	}
 
 	// Capture the pre-edit protocol and routing state before oldInbound is
@@ -2661,7 +2848,7 @@ func (s *InboundService) UpdateInboundContext(ctx context.Context, inbound *mode
 			storedFields, storedOK := settingsObject(stored.Settings)
 			if storedOK && fieldsOK && fields != nil && keepStoredClients(fields, storedFields) {
 				kept = true
-				newClients = storedClients
+				newClients = slices.Clone(storedClients)
 			}
 		}
 		if !kept {
@@ -2669,6 +2856,13 @@ func (s *InboundService) UpdateInboundContext(ctx context.Context, inbound *mode
 				return incomingClientsErr
 			}
 			newClients = incomingClients
+		}
+		periodsMoved := false
+		if !s.FromNodeSync {
+			entries, _ := fields["clients"].([]any)
+			if periodsMoved, err = keepRunningPeriods(tx, entries, newClients); err != nil {
+				return err
+			}
 		}
 		// On the clients actually saved: a protocol switch keeps the stored ones.
 		var sameProtocolClients []model.Client
@@ -2731,7 +2925,7 @@ func (s *InboundService) UpdateInboundContext(ctx context.Context, inbound *mode
 				changed = true
 			}
 
-			if changed || kept {
+			if changed || kept || periodsMoved {
 				if inbound.Settings, err = encodeSettings(fields); err != nil {
 					return err
 				}

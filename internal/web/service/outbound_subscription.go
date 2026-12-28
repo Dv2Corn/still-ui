@@ -29,6 +29,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/util/link"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/netproxy"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/outboundcompat"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
 
@@ -568,7 +569,11 @@ func (s *OutboundSubscriptionService) fetchOutbounds(sub *model.OutboundSubscrip
 		return nil, common.NewError("subscription has no valid URL")
 	}
 
-	client, err := subscriptionFetchClient(s.settingService.PanelEgressProxyURL(), 30*time.Second, sub.AllowInsecure)
+	proxyURL, err := s.settingService.PanelEgressProxyURL()
+	if err != nil {
+		return nil, err
+	}
+	client, err := subscriptionFetchClient(proxyURL, 30*time.Second, sub.AllowInsecure)
 	if err != nil {
 		return nil, err
 	}
@@ -840,15 +845,9 @@ func templateOutboundTags(tpl string) map[string]bool {
 	if err := json.Unmarshal([]byte(tpl), &cfg); err != nil || len(cfg.OutboundConfigs) == 0 {
 		return used
 	}
-	var templateOutbounds []any
-	if err := json.Unmarshal(cfg.OutboundConfigs, &templateOutbounds); err != nil {
-		return used
-	}
-	for _, item := range templateOutbounds {
-		if ob, ok := item.(map[string]any); ok {
-			if tag, _ := ob["tag"].(string); tag != "" {
-				used[tag] = true
-			}
+	for _, outbound := range readOutboundTargets(cfg.OutboundConfigs) {
+		if outbound.Tag != "" {
+			used[outbound.Tag] = true
 		}
 	}
 	return used
@@ -925,45 +924,36 @@ func dedupeSubscriptionOutboundList(list []any, usedTags map[string]bool) []any 
 // for every enabled subscription. This is the set that should be merged into
 // the final Xray config.
 func (s *OutboundSubscriptionService) AllActiveOutbounds() ([]any, error) {
-	prepend, appendList, err := s.activeOutboundsSplit()
+	prepend, appendList, err := s.ActiveOutboundsSplit()
 	if err != nil {
 		return nil, err
 	}
 	return append(prepend, appendList...), nil
 }
 
-// ActiveAmneziaWGOutbounds returns the subscribed amneziawg outbounds config generation keeps,
-// without xray-core builds or drop logs: the AmneziaWG job calls it every tick.
-func (s *OutboundSubscriptionService) ActiveAmneziaWGOutbounds() ([]json.RawMessage, error) {
-	var subs []*model.OutboundSubscription
-	if err := database.GetDB().Where("enabled = ?", true).Find(&subs).Error; err != nil {
+// RunningAmneziaWGOutbounds returns the amneziawg outbounds the generated config bridges, under
+// their final tags. The AmneziaWG job calls it every tick, so it reads the kept projection.
+func (s *OutboundSubscriptionService) RunningAmneziaWGOutbounds() ([]json.RawMessage, error) {
+	reach, err := currentOutboundReach()
+	if err != nil {
 		return nil, err
 	}
-	ownPorts := xrayOwnPorts()
-	var out []json.RawMessage
-	for _, sub := range subs {
-		var stored []json.RawMessage
-		if json.Unmarshal([]byte(sub.LastFetchedOutbounds), &stored) != nil {
-			continue
-		}
-		for _, raw := range stored {
-			if !amneziawg.IsAmneziaWGOutbound(raw) || amneziawg.ValidateAmneziaWGOutbound("subscription", raw) != nil {
-				continue
-			}
-			var ob map[string]any
-			if json.Unmarshal(raw, &ob) == nil && internalDialTarget(ob, sub.AllowPrivate, ownPorts) == "" {
-				out = append(out, raw)
-			}
+	var outbounds []json.RawMessage
+	if len(reach.outbounds) > 0 {
+		if err := json.Unmarshal(reach.outbounds, &outbounds); err != nil {
+			return nil, err
 		}
 	}
-	return out, nil
+	return slices.DeleteFunc(outbounds, func(raw json.RawMessage) bool {
+		return !amneziawg.IsAmneziaWGOutbound(raw)
+	}), nil
 }
 
-// activeOutboundsSplit returns the active subscription outbounds split into those
+// ActiveOutboundsSplit returns the active subscription outbounds split into those
 // that should be placed BEFORE the manual template outbounds (Prepend) and those
 // placed AFTER. Within each group, subscriptions are ordered by Priority (then id)
 // so the admin can control the merged order.
-func (s *OutboundSubscriptionService) activeOutboundsSplit() (prepend []any, appendList []any, err error) {
+func (s *OutboundSubscriptionService) ActiveOutboundsSplit() (prepend []any, appendList []any, err error) {
 	template, _ := s.settingService.GetXrayConfigTemplate()
 	return activeOutboundsSplitOn(database.GetDB(), template)
 }
@@ -989,6 +979,7 @@ func activeOutboundsSplitOn(db *gorm.DB, template string) (prepend []any, append
 			logger.Warningf("outbound sub %d has corrupt LastFetchedOutbounds: %v", sub.Id, err)
 			continue
 		}
+		outboundcompat.UpgradeAll(arr, outboundcompat.Upgrade)
 		// Rows stored before the fetch refused these, or while allowPrivate was on.
 		arr = slices.DeleteFunc(arr, func(ob any) bool {
 			reason := internalDialTarget(ob, sub.AllowPrivate, ownPorts)
@@ -1002,6 +993,10 @@ func activeOutboundsSplitOn(db *gorm.DB, template string) (prepend []any, append
 		})
 		for _, ob := range arr {
 			forceUserspaceWireguard(ob)
+			// The panel's own switch: a provider's copy of it must not read as disabled here.
+			if outbound, ok := ob.(map[string]any); ok {
+				delete(outbound, "enabled")
+			}
 		}
 		arr, _ = filterOutboundsRejectedByCore(fmt.Sprintf("outbound sub %d", sub.Id), arr)
 		if sub.Prepend {

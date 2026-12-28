@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/clientip"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/wirecodec/nodepb"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/entity"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
@@ -19,6 +21,45 @@ import (
 func getRemoteIp(c *gin.Context) string { return service.RemoteIP(c.Request) }
 
 func isTrustedForwardedRequest(c *gin.Context) bool { return service.FromTrustedProxy(c.Request) }
+
+func isTrustedForwardedRequestWithContext(c *gin.Context, ctx context.Context) bool {
+	remoteIP, ok := clientip.Parse(c.Request.RemoteAddr)
+	if !ok {
+		return false
+	}
+	trusted, err := trustedProxyCIDRsWithContext(ctx)
+	if err != nil {
+		return false
+	}
+	return clientip.Trusted(remoteIP, trusted)
+}
+
+func trustedProxyCIDRs() (trusted string) {
+	trusted = service.DefaultTrustedProxyCIDRs
+	defer func() {
+		_ = recover()
+	}()
+	settingService := service.SettingService{}
+	if value, err := settingService.GetTrustedProxyCIDRs(); err == nil && strings.TrimSpace(value) != "" {
+		trusted = value
+	}
+	return trusted
+}
+
+func trustedProxyCIDRsWithContext(ctx context.Context) (string, error) {
+	if ctx == nil {
+		return trustedProxyCIDRs(), nil
+	}
+	settingService := service.SettingService{}
+	value, err := settingService.GetTrustedProxyCIDRsWithContext(ctx)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(value) != "" {
+		return value, nil
+	}
+	return service.DefaultTrustedProxyCIDRs, nil
+}
 
 // jsonMsg sends a JSON response with a message and error status.
 func jsonMsg(c *gin.Context, msg string, err error) {

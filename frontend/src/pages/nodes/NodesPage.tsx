@@ -29,6 +29,7 @@ import NodeInviteModal from './NodeInviteModal';
 import SharedRoutingModal from './SharedRoutingModal';
 import { setMessageInstance } from '@/utils/messageBus';
 import { HttpUtil } from '@/utils';
+import { detectPanelChannel, supportsExplicitUpdateChannel } from '@/lib/panel-version';
 import type { PanelUpdateInfo } from '../index/PanelUpdateModal';
 
 export default function NodesPage() {
@@ -57,14 +58,36 @@ export default function NodesPage() {
     restart,
   } = useNodeMutations();
 
-  const { data: latestVersion = '' } = useQuery({
-    queryKey: ['server', 'panelUpdateInfo'],
+  const needStable = useMemo(() => {
+    for (const n of nodes) {
+      if (
+        n.transitive ||
+        n.id <= 0 ||
+        !n.enable ||
+        n.status !== 'online' ||
+        !supportsExplicitUpdateChannel(n.panelVersion)
+      ) {
+        continue;
+      }
+      if (detectPanelChannel(n.panelVersion) === 'stable') return true;
+    }
+    return false;
+  }, [nodes]);
+
+  const { data: latestStableVersion = '' } = useQuery({
+    queryKey: ['nodes', 'panelUpdateInfo', 'stable'],
+    enabled: needStable,
     queryFn: async () => {
-      const msg = await HttpUtil.get<PanelUpdateInfo>('/panel/api/server/getPanelUpdateInfo');
-      return msg?.obj?.latestVersion || '';
+      const msg = await HttpUtil.get<PanelUpdateInfo>(
+        '/panel/api/server/getPanelUpdateInfo?channel=stable',
+      );
+      if (!msg?.success || msg.obj?.channel !== 'stable') return '';
+      return msg.obj.latestVersion || '';
     },
     staleTime: 5 * 60 * 1000,
   });
+
+  const latestVersions = useMemo(() => ({ stable: latestStableVersion }), [latestStableVersion]);
 
   const [formOpen, setFormOpen] = useState(false);
   const [formMode, setFormMode] = useState<'add' | 'edit'>('add');
@@ -228,7 +251,7 @@ export default function NodesPage() {
   const runUpdate = useCallback(
     // Nodes update to the latest still-ui release; there is no dev channel.
     async (ids: number[]) => {
-      const msg = await updatePanels(ids, false);
+      const msg = await updatePanels(ids, 'preserve');
       if (!msg?.success) {
         messageApi.error(msg?.msg || t('somethingWentWrong'));
         return;
@@ -263,7 +286,15 @@ export default function NodesPage() {
 
   const onUpdateSelected = useCallback(() => {
     const eligible = nodes
-      .filter((n) => selectedIds.includes(n.id) && n.enable && n.status === 'online')
+      .filter(
+        (n) =>
+          selectedIds.includes(n.id) &&
+          !n.transitive &&
+          n.id > 0 &&
+          n.enable &&
+          n.status === 'online' &&
+          supportsExplicitUpdateChannel(n.panelVersion),
+      )
       .map((n) => n.id);
     if (eligible.length === 0) {
       messageApi.warning(t('pages.nodes.toasts.updateNoneEligible'));
@@ -326,7 +357,7 @@ export default function NodesPage() {
                         nodes={nodes}
                         nodesUpdatedAt={nodesUpdatedAt}
                         loading={loading}
-                        latestVersion={latestVersion}
+                        latestVersions={latestVersions}
                         selectedIds={selectedIds}
                         onSelectionChange={setSelectedIds}
                         onAdd={onAdd}

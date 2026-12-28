@@ -14,7 +14,7 @@ func TestAddInboundClientRowSharesSettingsCreatedAt(t *testing.T) {
 	svc := &InboundService{}
 	ib, _, err := svc.AddInbound(&model.Inbound{
 		UserId: 1, Tag: "created-at", Port: 43091, Enable: true, Protocol: model.VLESS,
-		Settings:       clientsSettings(t, []model.Client{{ID: "62696c6c-6564-4065-b265-5f5f5f5f5f5f", Email: "stamp@e2e", Enable: true}}),
+		Settings:       `{"clients":[{"id":"62696c6c-6564-4065-b265-5f5f5f5f5f5f","email":"stamp@e2e","enable":true}],"decryption":"none"}`,
 		StreamSettings: `{"network":"tcp","security":"none"}`,
 	})
 	if err != nil {

@@ -464,6 +464,22 @@ require_writable_update_paths() {
     done
 }
 
+# Runs before any package or file changes, and again before stopping/replacing
+# live files. Explicit Docker images are always refused even with a stale unit;
+# init-bearing containers with a real unit remain supported unless XUI_IN_DOCKER=true.
+require_service_unit() {
+    if [[ "${XUI_IN_DOCKER:-}" == "true" ]]; then
+        _fail "ERROR: This panel runs from a container image and cannot be updated in place. Update the image and recreate the container on the host with 'docker compose pull && docker compose up -d', or 'git pull && docker compose up -d --build' if you build it from the repository."
+    fi
+    local unit="${xui_service}/still-ui.service"
+    [[ $release == "alpine" ]] && unit="/etc/init.d/still-ui"
+    [[ -f "${unit}" ]] && return 0
+    if [[ -f /.dockerenv || -f /run/.containerenv ]]; then
+        _fail "ERROR: This panel runs from a container image and cannot be updated in place. Update the image and recreate the container on the host with 'docker compose pull && docker compose up -d', or 'git pull && docker compose up -d --build' if you build it from the repository."
+    fi
+    _fail "ERROR: still-ui service unit not installed."
+}
+
 # Major version of the local systemd, 0 when it cannot be determined. The
 # SystemCallFilter=@system-service group only exists from systemd 239 on (other
 # @-named groups exist since 231); on older versions an unknown group is not
@@ -689,8 +705,8 @@ update_x-ui() {
             tag_version="${XUI_UPDATE_TAG}"
             echo -e "${green}Using update tag: ${tag_version}${plain}"
         else
-            tag_version=$("${curl_cmd[@]}" -Ls "https://api.github.com/repos/Dv2Corn/still-ui/releases/latest" 2> /dev/null | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
-            if [[ ! -n "$tag_version" ]]; then
+            tag_version=$("${curl_cmd[@]}" -Ls "https://api.github.com/repos/Dv2Corn/still-ui/releases/latest" 2> /dev/null | sed -nE 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p')
+            if [[ -z "$tag_version" ]]; then
                 _fail "ERROR: Failed to fetch still-ui version, it may be due to GitHub API restrictions, please try it later"
             fi
         fi
@@ -709,16 +725,8 @@ update_x-ui() {
             "https://github.com/Dv2Corn/still-ui/releases/download/${tag_version}/still-ui-linux-$(arch).tar.gz.sha256"
     fi
 
-    if [[ -e ${xui_folder}/ ]]; then
-        if [[ $release == "alpine" ]]; then
-            if [ ! -f "/etc/init.d/still-ui" ]; then
-                _fail "ERROR: still-ui service unit not installed."
-            fi
-        else
-            if [ ! -f "${xui_service}/still-ui.service" ]; then
-                _fail "ERROR: still-ui systemd unit not installed."
-            fi
-        fi
+    if [[ -e "${xui_folder}/" ]]; then
+        require_service_unit
         # Everything that can fail without a network is checked and backed up
         # while the panel still runs. The unit file / init script stays in place
         # (it is overwritten below), so a failed update can always be retried.
@@ -834,6 +842,16 @@ update_x-ui() {
     echo -e "${green}Changing owner...${plain}"
     chown -R root:root "${xui_folder}" > /dev/null 2>&1
 
+    if [[ -f /usr/local/libexec/3x-ui-pg-maintenance ]]; then
+        echo -e "${green}Refreshing PostgreSQL maintenance runner...${plain}"
+        if install -m 0755 -o root -g root "${xui_folder}/x-ui" /usr/local/libexec/3x-ui-pg-maintenance.new; then
+            mv -f /usr/local/libexec/3x-ui-pg-maintenance.new /usr/local/libexec/3x-ui-pg-maintenance
+        else
+            rm -f /usr/local/libexec/3x-ui-pg-maintenance.new
+            _fail "ERROR: Failed to refresh PostgreSQL maintenance runner"
+        fi
+    fi
+
     if [ -f "${xui_folder}/bin/config.json" ]; then
         echo -e "${green}Changing on config file permissions...${plain}"
         chmod 640 "${xui_folder}/bin/config.json" > /dev/null 2>&1
@@ -946,6 +964,7 @@ update_x-ui() {
 
 echo -e "${green}Running...${plain}"
 prepare_update_environment
+require_service_unit
 require_writable_update_paths
 install_base
 update_x-ui

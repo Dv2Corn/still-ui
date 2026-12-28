@@ -141,8 +141,7 @@ func vmessLink(t *testing.T, j map[string]any) *ParseResult {
 }
 
 func vmessUser(res *ParseResult) map[string]any {
-	vnext := res.Outbound["settings"].(map[string]any)["vnext"].([]any)[0].(map[string]any)
-	return vnext["users"].([]any)[0].(map[string]any)
+	return res.Outbound["settings"].(map[string]any)
 }
 
 func TestParseVmessFields(t *testing.T) {
