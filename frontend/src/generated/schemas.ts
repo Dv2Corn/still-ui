@@ -6697,6 +6697,12 @@ export const SCHEMAS: Record<string, unknown> = {
   },
   "NodeClientTraffic": {
     "properties": {
+      "counterEpoch": {
+        "description": "CounterEpoch changes when the counters start again from zero.",
+        "example": 1,
+        "format": "int64",
+        "type": "integer"
+      },
       "down": {
         "example": 2097152,
         "format": "int64",
@@ -6815,6 +6821,12 @@ export const SCHEMAS: Record<string, unknown> = {
   },
   "NodeInboundTraffic": {
     "properties": {
+      "counterEpoch": {
+        "description": "CounterEpoch changes when the counters start again from zero.",
+        "example": 1,
+        "format": "int64",
+        "type": "integer"
+      },
       "down": {
         "format": "int64",
         "type": "integer"
@@ -7035,6 +7047,9 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "boolean"
       },
       "enable": {
+        "description": "Enable left out means true for a new node and no change for a saved one.",
+        "example": true,
+        "nullable": true,
         "type": "boolean"
       },
       "id": {
@@ -7091,7 +7106,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "address",
       "allowPrivateAddress",
       "basePath",
-      "enable",
       "id",
       "inboundSyncMode",
       "inboundTags",
@@ -7523,6 +7537,11 @@ export const SCHEMAS: Record<string, unknown> = {
           "$ref": "#/components/schemas/NodeClientTraffic"
         },
         "type": "array"
+      },
+      "configSequence": {
+        "example": 42,
+        "format": "int64",
+        "type": "integer"
       },
       "inboundTraffic": {
         "items": {
@@ -8943,6 +8962,11 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "listen": {
         "example": "127.0.0.1",
+        "type": "string"
+      },
+      "originNodeGuid": {
+        "description": "OriginNodeGuid is the panelGuid of the server the inbound runs on; empty from older builds.",
+        "example": "node-guid",
         "type": "string"
       },
       "port": {

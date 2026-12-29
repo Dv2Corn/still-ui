@@ -559,6 +559,12 @@ func (a *InboundController) setInboundEnable(c *gin.Context) {
 	websocket.BroadcastInvalidate(websocket.MessageTypeInbounds)
 }
 
+// isScheduledReset reports a reset of the cycle that a master passes on: the nodes of this panel make it by
+// themselves too, so one that was away must not have it repeated over what it counted since.
+func isScheduledReset(c *gin.Context) bool {
+	return c.GetHeader(wirecodec.ScheduledResetHeader) == "1"
+}
+
 // resetInboundTraffic resets traffic counters for a specific inbound.
 func (a *InboundController) resetInboundTraffic(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
@@ -567,7 +573,11 @@ func (a *InboundController) resetInboundTraffic(c *gin.Context) {
 		return
 	}
 
-	needRestart, err := a.inboundService.ResetInboundTraffic(id)
+	reset := a.inboundService.ResetInboundTraffic
+	if isScheduledReset(c) {
+		reset = a.inboundService.ResetInboundTrafficOnSchedule
+	}
+	needRestart, err := reset(id)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
@@ -634,6 +644,7 @@ func (a *InboundController) pushClientTraffics(c *gin.Context) {
 	var masterGuid string
 	var multiplier *float64
 	var traffics []*xray.ClientTraffic
+	var judgesByEpoch bool
 	if isProtobufRequest(c) {
 		var pbReq nodepb.PushClientTrafficsRequest
 		if err := readProtoBody(c, wirecodec.MaxDecodedConfigBytes, &pbReq, func(raw []byte) error {
@@ -642,7 +653,7 @@ func (a *InboundController) pushClientTraffics(c *gin.Context) {
 			jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 			return
 		}
-		masterGuid, multiplier = pbReq.MasterGuid, pbReq.TrafficMultiplier
+		masterGuid, multiplier, judgesByEpoch = pbReq.MasterGuid, pbReq.TrafficMultiplier, pbReq.JudgesByEpoch
 		if len(pbReq.Traffics) > 0 {
 			traffics = make([]*xray.ClientTraffic, len(pbReq.Traffics))
 			for i, item := range pbReq.Traffics {
@@ -655,6 +666,7 @@ func (a *InboundController) pushClientTraffics(c *gin.Context) {
 			MasterGuid        string          `json:"masterGuid"`
 			Traffics          json.RawMessage `json:"traffics"`
 			TrafficMultiplier *float64        `json:"trafficMultiplier"`
+			JudgesByEpoch     bool            `json:"judgesByEpoch"`
 		}
 		if err := c.ShouldBindJSON(&req); err != nil {
 			jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -666,12 +678,20 @@ func (a *InboundController) pushClientTraffics(c *gin.Context) {
 			jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 			return
 		}
-		masterGuid, multiplier = req.MasterGuid, req.TrafficMultiplier
+		masterGuid, multiplier, judgesByEpoch = req.MasterGuid, req.TrafficMultiplier, req.JudgesByEpoch
 	}
 	if multiplier != nil {
 		if err := a.inboundService.SetMasterBillingMultiplier(masterGuid, *multiplier); err != nil {
 			jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 			return
+		}
+	}
+	if !judgesByEpoch {
+		// Up to v3.13.0 a master takes a higher count for a renewal this node made by itself.
+		for _, traffic := range traffics {
+			if traffic != nil {
+				traffic.ResetCount = 0
+			}
 		}
 	}
 	if err := a.inboundService.AcceptGlobalTraffic(masterGuid, traffics); err != nil {

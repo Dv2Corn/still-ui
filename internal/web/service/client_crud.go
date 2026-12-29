@@ -235,6 +235,14 @@ func quotaDisabledEmails(tx *gorm.DB, within []string) ([]string, error) {
 
 var errFallbackSlowPath = errors.New("fallback to per-inbound path")
 
+// perInboundWhenReserved lets a bulk action go on without the inbound that is being moved.
+func perInboundWhenReserved(err error) error {
+	if errors.Is(err, inboundmove.ErrReserved) {
+		return errFallbackSlowPath
+	}
+	return err
+}
+
 // Create applies the client to every requested inbound: one failing inbound no
 // longer aborts the others, so the error can name several and needRestart holds.
 func (s *ClientService) Create(inboundSvc *InboundService, payload *ClientCreatePayload) (bool, error) {
@@ -590,6 +598,9 @@ func (s *ClientService) createBatchedNonTunnel(inboundSvc *InboundService, clien
 		}
 
 		inboundsByID, idxByID, err := loadInboundsForClientWrite(tx.Clauses(clause.Locking{Strength: "UPDATE"}).Order("id"), uniqueIDs)
+		if batch != nil {
+			err = perInboundWhenReserved(err)
+		}
 		if err != nil {
 			return err
 		}
@@ -606,14 +617,6 @@ func (s *ClientService) createBatchedNonTunnel(inboundSvc *InboundService, clien
 			}
 			if batch != nil && ib.Protocol != batch.protocols[ibId] {
 				return errFallbackSlowPath
-			}
-		}
-		for _, ids := range chunkInts(uniqueIDs, sqlInChunk) {
-			if err := inboundmove.CheckInboundFences(tx.Statement.Context, tx, ids); err != nil {
-				if batch != nil && errors.Is(err, inboundmove.ErrReserved) {
-					return errFallbackSlowPath
-				}
-				return err
 			}
 		}
 
@@ -2112,7 +2115,7 @@ func (s *ClientService) deleteClient(ctx context.Context, inboundSvc *InboundSer
 	if identity != "" && (existing.Email != email || existing.ClientDeleteVersion() != identity) {
 		return false, errClientDeleteIncarnationChanged
 	}
-	target := clientDeleteTarget{id: id, identity: identity}
+	target := clientDeleteTarget{id: id, identity: identity, rows: &nodeDeleteIdentities{}}
 	tombstoneClientEmail(existing.Email)
 
 	inboundIds, err := s.GetInboundIdsForRecord(id)

@@ -39,7 +39,7 @@ func (s *Subscriber) HandleEvent(e eventbus.Event) {
 	if !s.isEventEnabled(e.Type) {
 		return
 	}
-	if e.Type != eventbus.EventLoginAttempt {
+	if e.Type != eventbus.EventLoginAttempt && !eventbus.IsHealth(e.Type) {
 		if !s.limiter.Allow(e.Type, e.Source) {
 			return
 		}
@@ -131,8 +131,8 @@ func (s *Subscriber) formatMessage(e eventbus.Event) (subject, body string) {
 		subject = host + " " + i18n("tgbot.messages.eventNodeDown", "Name=="+e.Source)
 		content := statusLine("red", i18n("email.statusDown"))
 		content += kv(i18n("email.labelNode"), e.Source)
-		if data, ok := e.Data.(*eventbus.NodeHealthData); ok && data.XrayError != "" {
-			content += kv(i18n("email.labelError"), data.XrayError)
+		if data, ok := e.Data.(*eventbus.NodeHealthData); ok && data.DownReason() != "" {
+			content += kv(i18n("email.labelError"), data.DownReason())
 		}
 		body = wrap(i18n("tgbot.messages.eventNodeDown", "Name=="+e.Source), content)
 

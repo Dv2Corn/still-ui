@@ -202,7 +202,7 @@ func (s *PanelImportService) RunUpload(source string, db io.Reader, xrayConfig [
 // check prepares one inbound for this panel, dropping the clients the screen refuses.
 func (s *PanelImportService) check(in *model.Inbound, screen *importScreen, report *PanelImportReport) (plannedInbound, error) {
 	if in.Tag != "" {
-		taken, err := s.inboundService.tagExists(in.Tag, 0)
+		taken, err := s.inboundService.tagExists(in.Tag, in.NodeID, 0)
 		if err != nil {
 			return plannedInbound{}, err
 		}
