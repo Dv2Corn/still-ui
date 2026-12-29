@@ -435,9 +435,10 @@ func (s *NodeEnrollService) enrollClaimed(ctx context.Context, row *model.NodeIn
 		return nil, err
 	}
 
+	enable := true
 	mreq := &NodeMutationRequest{
 		Name: name, Scheme: "https", Address: address, Port: t.port, BasePath: t.basePath,
-		ApiToken: &t.apiToken, Enable: true, AllowPrivateAddress: row.AllowPrivateAddress,
+		ApiToken: &t.apiToken, Enable: &enable, AllowPrivateAddress: row.AllowPrivateAddress,
 		TlsVerifyMode: "verify", InboundSyncMode: "all",
 	}
 	if t.panelVersion != "" {

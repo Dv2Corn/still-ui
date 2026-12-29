@@ -799,7 +799,13 @@ export const sections: readonly Section[] = [
             name: 'traffics',
             in: 'body (json)',
             type: 'object[]',
-            desc: 'Client traffic rows; only email/up/down are read.',
+            desc: 'Client traffic rows; only email/up/down are read, and resetCount with judgesByEpoch.',
+          },
+          {
+            name: 'judgesByEpoch',
+            in: 'body (json)',
+            type: 'boolean',
+            desc: 'The master tells a renewal the node made itself by counterEpoch. Only then does the node take over a higher resetCount of a prepaid plan.',
           },
           {
             name: 'trafficMultiplier',
@@ -809,7 +815,7 @@ export const sections: readonly Section[] = [
             desc: "The master's billing multiplier for this node (0.1–100), kept per master. For that master's clients the node checks quotas by the master's last pushed count plus its own traffic since that push × this value (the node stores its counters with each push), so quotas hold while the master is unreachable.",
           },
         ],
-        body: '{\n  "masterGuid": "9f6c2d-…",\n  "trafficMultiplier": 0.5,\n  "traffics": [\n    { "email": "alice", "up": 1048576, "down": 2097152 }\n  ]\n}',
+        body: '{\n  "masterGuid": "9f6c2d-…",\n  "trafficMultiplier": 0.5,\n  "traffics": [\n    { "email": "alice", "up": 1048576, "down": 2097152, "resetCount": 2 }\n  ],\n  "judgesByEpoch": true\n}',
         response: '{\n  "success": true\n}',
       },
       {
@@ -2970,6 +2976,14 @@ export const sections: readonly Section[] = [
           '{\n  "success": true,\n  "obj": {\n    "caCert": "-----BEGIN CERTIFICATE-----\\n...\\n-----END CERTIFICATE-----\\n"\n  }\n}',
       },
       {
+        method: 'GET',
+        path: '/panel/api/nodes/mtls/trustCA',
+        summary:
+          'The stored CA certificate bundle this panel trusts for incoming node-API client certificates. caCert is empty while none is trusted.',
+        response:
+          '{\n  "success": true,\n  "obj": {\n    "caCert": "-----BEGIN CERTIFICATE-----\\n...\\n-----END CERTIFICATE-----\\n"\n  }\n}',
+      },
+      {
         method: 'POST',
         path: '/panel/api/nodes/mtls/trustCA',
         summary:
@@ -3025,16 +3039,16 @@ export const sections: readonly Section[] = [
         path: '/panel/api/nodes/add',
         summary:
           'Register a new remote node. Provide its URL, write-only apiToken, and optional remark / allowPrivateAddress flag. Responses expose hasApiToken only.',
-        body: '{\n  "name": "de-fra-1",\n  "remark": "",\n  "scheme": "https",\n  "address": "node1.example.com",\n  "port": 2053,\n  "basePath": "/",\n  "apiToken": "abcdef...",\n  "clearApiToken": false,\n  "enable": true,\n  "allowPrivateAddress": false\n}',
+        body: '{\n  "name": "de-fra-1",\n  "remark": "",\n  "scheme": "https",\n  "address": "node1.example.com",\n  "port": 2053,\n  "basePath": "/",\n  "apiToken": "abcdef...",\n  "clearApiToken": false,\n  "enable": true,\n  "allowPrivateAddress": false,\n  "tlsVerifyMode": "verify",\n  "pinnedCertSha256": "",\n  "inboundSyncMode": "all",\n  "inboundTags": [],\n  "outboundTag": ""\n}',
         responseSchema: 'NodeView',
       },
       {
         method: 'POST',
         path: '/panel/api/nodes/update/:id',
         summary:
-          'Replace a node\u2019s connection details. apiToken is write-only: omit it or send an empty string to keep the stored token; set clearApiToken=true to clear it.',
+          'Replace a node\u2019s connection details. apiToken is write-only: omit it or send an empty string to keep the stored token; set clearApiToken=true to clear it. enable also keeps its value when omitted. Every other field left out is reset to its default, tlsVerifyMode, pinnedCertSha256, inboundSyncMode, inboundTags and outboundTag included, so send back what nodes/get returned.',
         params: [{ name: 'id', in: 'path', type: 'number', desc: 'Node ID.' }],
-        body: '{\n  "name": "de-fra-1",\n  "remark": "",\n  "scheme": "https",\n  "address": "node1.example.com",\n  "port": 2053,\n  "basePath": "/",\n  "apiToken": "",\n  "clearApiToken": false,\n  "enable": true,\n  "allowPrivateAddress": false\n}',
+        body: '{\n  "name": "de-fra-1",\n  "remark": "",\n  "scheme": "https",\n  "address": "node1.example.com",\n  "port": 2053,\n  "basePath": "/",\n  "apiToken": "",\n  "clearApiToken": false,\n  "enable": true,\n  "allowPrivateAddress": false,\n  "tlsVerifyMode": "verify",\n  "pinnedCertSha256": "",\n  "inboundSyncMode": "all",\n  "inboundTags": [],\n  "outboundTag": ""\n}',
       },
       {
         method: 'POST',
@@ -3062,7 +3076,7 @@ export const sections: readonly Section[] = [
         path: '/panel/api/nodes/test',
         summary:
           'Probe a node without saving it. Uses the body as connection details and returns the same heartbeat snapshot a registered node would have.',
-        body: '{\n  "scheme": "https",\n  "address": "node1.example.com",\n  "port": 2053,\n  "basePath": "/",\n  "apiToken": "abcdef..."\n}',
+        body: '{\n  "name": "de-fra-1",\n  "scheme": "https",\n  "address": "node1.example.com",\n  "port": 2053,\n  "basePath": "/",\n  "apiToken": "abcdef..."\n}',
         responseSchema: 'ProbeResultUI',
       },
       {
@@ -3070,7 +3084,7 @@ export const sections: readonly Section[] = [
         path: '/panel/api/nodes/certFingerprint',
         summary:
           "Connect to the node over HTTPS without verifying its certificate and return the leaf certificate's SHA-256 (base64). Used by the Add/Edit Node dialog to fetch and pin a self-signed certificate. Uses the same body as /test.",
-        body: '{\n  "scheme": "https",\n  "address": "node1.example.com",\n  "port": 2053,\n  "basePath": "/"\n}',
+        body: '{\n  "name": "de-fra-1",\n  "scheme": "https",\n  "address": "node1.example.com",\n  "port": 2053,\n  "basePath": "/"\n}',
         response: '{\n  "success": true,\n  "obj": "k3b1...base64-sha256...="\n}',
       },
       {

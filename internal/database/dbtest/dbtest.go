@@ -42,7 +42,7 @@ func InitDB(t testing.TB, path string) {
 	if err := open(path); err != nil {
 		t.Fatalf("InitDB: %v", err)
 	}
-	t.Cleanup(func() { _ = database.CloseDB() })
+	t.Cleanup(database.UnpublishDB)
 	// A serving panel always has its first user; a copied template already does.
 	if _, _, err := database.EnsureFirstUser(); err != nil {
 		t.Fatalf("EnsureFirstUser: %v", err)

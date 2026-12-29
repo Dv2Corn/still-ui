@@ -840,7 +840,7 @@ func (s *ClientService) addInboundClientWithCreated(inboundSvc *InboundService, 
 
 	var portCtx portConflictContext
 	if oldInbound.Protocol == model.AmneziaWG {
-		portCtx, err = inboundSvc.loadPortConflictContext(database.GetDB(), oldInbound.NodeID)
+		portCtx, err = inboundSvc.loadPortConflictContext(database.GetDB(), oldInbound.NodeID, oldInbound.Id)
 		if err != nil {
 			return false, err
 		}
@@ -914,7 +914,7 @@ func (s *ClientService) addInboundClientWithCreated(inboundSvc *InboundService, 
 			}
 		}
 		if oldInbound.Protocol == model.AmneziaWG {
-			txPortCtx, pErr := inboundSvc.loadPortConflictContext(tx, oldInbound.NodeID)
+			txPortCtx, pErr := inboundSvc.loadPortConflictContext(tx, oldInbound.NodeID, oldInbound.Id)
 			if pErr != nil {
 				return pErr
 			}
@@ -1233,7 +1233,7 @@ func (s *ClientService) updateInboundClient(inboundSvc *InboundService, data *mo
 		return false, err
 	}
 	if oldInbound.Protocol == model.AmneziaWG {
-		portCtx, err := inboundSvc.loadPortConflictContext(database.GetDB(), oldInbound.NodeID)
+		portCtx, err := inboundSvc.loadPortConflictContext(database.GetDB(), oldInbound.NodeID, oldInbound.Id)
 		if err != nil {
 			return false, err
 		}
@@ -1399,7 +1399,7 @@ func (s *ClientService) updateInboundClient(inboundSvc *InboundService, data *mo
 			}
 		}
 		if oldInbound.Protocol == model.AmneziaWG {
-			txPortCtx, pErr := inboundSvc.loadPortConflictContext(tx, oldInbound.NodeID)
+			txPortCtx, pErr := inboundSvc.loadPortConflictContext(tx, oldInbound.NodeID, oldInbound.Id)
 			if pErr != nil {
 				return pErr
 			}
@@ -1703,8 +1703,12 @@ func (s *ClientService) delInboundClientByEmail(ctx context.Context, inboundSvc 
 	// avoid the cross-transaction lock-order deadlock (runSerializedTx).
 	var pending []model.NodePendingClientDelete
 	work := nodeClientDelta
+	var rowIdentities map[string][]string
 	if fullDelete {
 		work = nodeFullClientDelete
+		if oldInbound.NodeID != nil {
+			rowIdentities = inboundRowDeleteIdentities(inboundId, prevSettings, []string{email})
+		}
 	}
 	if txErr := mutation.commit(oldInbound, work, func(tx *gorm.DB) error {
 		if err := ctx.Err(); err != nil {
@@ -1734,7 +1738,11 @@ func (s *ClientService) delInboundClientByEmail(ctx context.Context, inboundSvc 
 			return err
 		}
 		if fullDelete {
-			pending, err = queueNodeClientDeletes(tx, oldInbound.NodeID, []string{email})
+			// Gathered inside the writer, so the inbound that commits last sees its siblings.
+			if target != nil && oldInbound.NodeID != nil {
+				rowIdentities = target.rows.add(*oldInbound.NodeID, []string{email}, rowIdentities)
+			}
+			pending, err = queueNodeClientDeletes(tx, oldInbound.NodeID, []string{email}, rowIdentities)
 			return err
 		}
 		return nil

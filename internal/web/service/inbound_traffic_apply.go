@@ -87,6 +87,15 @@ func (b *trafficMutationBatch) markNodesTx(tx *gorm.DB) error {
 	return nil
 }
 
+// Read in the maintenance transaction, so each scope matches the roster it travels with.
+func (b *trafficMutationBatch) scopeRemoteRostersTx(tx *gorm.DB) error {
+	inbounds := make([]*model.Inbound, len(b.remotePlans))
+	for i := range b.remotePlans {
+		inbounds[i] = &b.remotePlans[i].newInbound
+	}
+	return scopeRosterTx(tx, inbounds...)
+}
+
 // Reserve on the writer after maintenance commits so a newer client edit cannot pass it.
 func reserveTrafficRemoteTurns(plans []trafficInboundUpdatePlan) []*nodeConfigTurn {
 	if len(plans) == 0 {
@@ -135,18 +144,23 @@ func (s *InboundService) applyTrafficRemotePlans(plans []trafficInboundUpdatePla
 			}
 			rt, push, _, err := s.nodePushPlan(&plan.newInbound)
 			if err == nil && push {
+				var sent *model.Inbound
 				err = checkNodeDeliveryPeer(ctx, database.GetDB(), rt, turn.nodeID, dbGen)
 				if err == nil {
-					err = rt.UpdateInbound(ctx, &plan.oldInbound, &plan.newInbound)
+					sent, err = s.buildInboundForNodePush(database.GetDB().WithContext(ctx), &plan.newInbound)
+				}
+				if err == nil {
+					err = rt.UpdateInbound(ctx, &plan.oldInbound, sent)
 				}
 				if err == nil && plan.newInbound.NodeID != nil {
 					if rem, ok := rt.(*runtime.Remote); ok {
-						fp := runtime.InboundWireFingerprint(&plan.newInbound, *plan.newInbound.NodeID)
+						fp := runtime.InboundWireFingerprint(sent, *plan.newInbound.NodeID)
 						if pErr := persistInboundDeliveredFingerprint(ctx, deliveredFingerprintGuard{
 							inboundID:  plan.newInbound.Id,
 							nodeID:     *plan.newInbound.NodeID,
 							generation: dbGen,
 							remote:     rem,
+							rosterMark: plan.newInbound.RosterRemovalMark,
 						}, fp); pErr != nil {
 							rem.ForgetPushedInbound(plan.newInbound.Tag)
 							err = pErr

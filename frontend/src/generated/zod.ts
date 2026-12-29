@@ -1642,6 +1642,7 @@ export const NodeSchema = z.object({
 export type Node = z.infer<typeof NodeSchema>;
 
 export const NodeClientTrafficSchema = z.object({
+  counterEpoch: z.number().int().optional(),
   down: z.number().int(),
   email: z.string(),
   enable: z.boolean(),
@@ -1671,6 +1672,7 @@ export const NodeFleetCountsSchema = z.object({
 export type NodeFleetCounts = z.infer<typeof NodeFleetCountsSchema>;
 
 export const NodeInboundTrafficSchema = z.object({
+  counterEpoch: z.number().int().optional(),
   down: z.number().int(),
   id: z.number().int(),
   up: z.number().int(),
@@ -1728,7 +1730,7 @@ export const NodeMutationRequestSchema = z.object({
   apiToken: z.string().nullable().optional(),
   basePath: z.string(),
   clearApiToken: z.boolean().optional(),
-  enable: z.boolean(),
+  enable: z.boolean().nullable().optional(),
   id: z.number().int(),
   inboundSyncMode: z.enum(['all', 'selected']),
   inboundTags: z.array(z.string()),
@@ -1845,6 +1847,7 @@ export type NodeTelemetry = z.infer<typeof NodeTelemetrySchema>;
 export const NodeTrafficSnapshotV1Schema = z.object({
   activeInboundTree: z.record(z.string(), z.array(z.string())),
   clients: z.array(z.lazy(() => NodeClientTrafficSchema)),
+  configSequence: z.number().int().optional(),
   inboundTraffic: z.array(z.lazy(() => NodeInboundTrafficSchema)),
   lastOnlineMap: z.record(z.string(), z.number().int()),
   onlineEmails: z.array(z.string()),
@@ -2162,6 +2165,7 @@ export type RealityWatchStatus = z.infer<typeof RealityWatchStatusSchema>;
 export const RemoteInboundOptionSchema = z.object({
   id: z.number().int(),
   listen: z.string(),
+  originNodeGuid: z.string().optional(),
   port: z.number().int(),
   protocol: z.lazy(() => ProtocolSchema),
   remark: z.string(),
