@@ -81,7 +81,7 @@ func TestRemoteAddInboundCachesOnlyAValidCreatedInbound(t *testing.T) {
 		if err := r.AddInbound(ctx, &model.Inbound{Tag: "in-x", Protocol: "vless", Settings: "{}"}); err != nil {
 			t.Fatalf("AddInbound(%s): %v", c.obj, err)
 		}
-		if _, ok := r.cacheGetTag(c.tag); ok != c.cached {
+		if _, ok := r.InboundID(&model.Inbound{Tag: c.tag}); ok != c.cached {
 			t.Errorf("obj %s: tag %q cached = %v, want %v", c.obj, c.tag, ok, c.cached)
 		}
 	}
@@ -91,14 +91,14 @@ func TestRemoteUpdateInboundMovesTheCachedTag(t *testing.T) {
 	ctx := context.Background()
 	f := &fakeNode{}
 	r := f.start(t)
-	r.cacheSet("old", 5)
+	r.noteHeld("old", 5)
 	if err := r.UpdateInbound(ctx, &model.Inbound{Tag: "old"}, &model.Inbound{Tag: "new", Protocol: "vless", Settings: "{}"}); err != nil {
 		t.Fatalf("UpdateInbound: %v", err)
 	}
-	if _, ok := r.cacheGetTag("old"); ok {
+	if _, ok := r.InboundID(&model.Inbound{Tag: "old"}); ok {
 		t.Error("the old tag stayed cached after a rename")
 	}
-	if id, ok := r.cacheGetTag("new"); !ok || id != 5 {
+	if id, ok := r.InboundID(&model.Inbound{Tag: "new"}); !ok || id != 5 {
 		t.Errorf("new tag cached as (%d, %v), want (5, true)", id, ok)
 	}
 
@@ -106,7 +106,7 @@ func TestRemoteUpdateInboundMovesTheCachedTag(t *testing.T) {
 	if err := r.UpdateInbound(ctx, &model.Inbound{Tag: "new"}, &model.Inbound{Tag: "newer", Protocol: "vless", Settings: "{}"}); err == nil {
 		t.Fatal("a failed node update must be reported")
 	}
-	if _, ok := r.cacheGetTag("newer"); ok {
+	if _, ok := r.InboundID(&model.Inbound{Tag: "newer"}); ok {
 		t.Error("a failed update still cached the new tag")
 	}
 }
@@ -115,7 +115,7 @@ func TestRemoteClientCallsReportNodeFailures(t *testing.T) {
 	ctx := context.Background()
 	f := &fakeNode{fail: map[string]bool{"/panel/api/clients/add": true}}
 	r := f.start(t)
-	r.cacheSet("in", 3)
+	r.noteHeld("in", 3)
 	ib := &model.Inbound{Tag: "in"}
 	if _, err := r.AddClient(ctx, ib, model.Client{Email: "a"}); err == nil {
 		t.Error("AddClient: a failed node call must be reported")

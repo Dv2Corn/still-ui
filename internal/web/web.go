@@ -67,6 +67,10 @@ var startTime = time.Now()
 // A scheduler reload must retain the unacknowledged sample and its collector baselines.
 var xrayTrafficJob = job.NewXrayTrafficJob()
 
+func init() {
+	service.SetOutgoingTrafficCollector(xrayTrafficJob.CollectOutgoingCore)
+}
+
 // cronPanicLogger adapts the package logger to cron's Printf-style logger so a
 // panicking scheduled job is recovered and logged instead of crashing the panel.
 type cronPanicLogger struct{}
@@ -238,6 +242,7 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	}
 	assetsBasePath := basePath + "assets/"
 	engine.Use(controller.CaptureInboundPeerExportWriter(basePath))
+	engine.Use(controller.CaptureInstallXrayWriter(basePath))
 	// The bundles are served below from a gzip copy made once per file: compressing them
 	// per request lets every stalled download pin its own compressor until WriteTimeout.
 	engine.Use(gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPaths([]string{assetsBasePath})))
@@ -438,6 +443,7 @@ func (s *Server) startTask(restartXray, forceXrayRestart bool, loc *time.Locatio
 
 	// The cadence is the job's own period: its window counts checks, not seconds.
 	_, _ = s.cron.AddJob("@every "+job.ClientTrafficAlertPeriod.String(), job.NewClientTrafficAlertJob())
+	_, _ = s.cron.AddJob("@every "+job.SubLeakAlertPeriod.String(), job.NewSubLeakAlertJob())
 	var moveRunning atomic.Bool
 	_, _ = s.cron.AddFunc("@every 2s", func() {
 		if !moveRunning.CompareAndSwap(false, true) {
@@ -461,6 +467,7 @@ func (s *Server) startTask(restartXray, forceXrayRestart bool, loc *time.Locatio
 	remoteRoutingJob := job.NewRemoteRoutingJob()
 	_, _ = s.cron.AddJob(cadenceRemoteRouting, remoteRoutingJob)
 	common.GoRecover("remote-routing-warm", gateDatabaseJob(remoteRoutingJob).Run)
+	_, _ = s.cron.AddJob("@every "+job.PostgresClientsBloatCheckInterval.String(), job.NewPostgresClientsBloatJob(s.ctx))
 
 	// check client ips from log file every day
 	_, _ = s.cron.AddJob("@daily", job.NewClearLogsJob())
@@ -795,21 +802,21 @@ func (s *Server) start(restartXray bool, startTgBot bool) (err error) {
 	// Register email subscriber (always — it checks smtpEnable at runtime)
 	emailService := email.NewEmailService(s.settingService)
 	emailSub := email.NewSubscriber(s.settingService, emailService)
-	s.bus.Subscribe("email-notifier", emailSub.HandleEvent)
+	s.bus.SubscribeAlerts("email-notifier", emailSub.HandleEvent)
 
 	// Wire email service to controller for test endpoint
 	controller.SetEmailService(emailService)
 
 	s.wechatService = wechat.NewService(s.settingService)
 	wechatSub := wechat.NewSubscriber(s.settingService, s.wechatService)
-	s.bus.Subscribe("wechat-notifier", wechatSub.HandleEvent)
+	s.bus.SubscribeAlerts("wechat-notifier", wechatSub.HandleEvent)
 	controller.SetWechatService(s.wechatService)
 	controller.SetReloadWechatFunc(s.reloadWechatJobs)
 
 	// Register discord subscriber (always — it checks discordBotEnable at runtime)
 	s.discordService = discord.NewDiscordService(s.settingService)
 	discordSub := discord.NewSubscriber(s.settingService, s.discordService)
-	s.bus.Subscribe("discord-notifier", discordSub.HandleEvent)
+	s.bus.SubscribeAlerts("discord-notifier", discordSub.HandleEvent)
 
 	// Admin logins reach the audit log through the bus, like the notifiers.
 	auditLog := service.AuditService{}
@@ -894,7 +901,7 @@ func (s *Server) start(restartXray bool, startTgBot bool) (err error) {
 			return
 		}
 		if s.bus != nil {
-			s.bus.Subscribe("tg-notifier", s.tgbotService.HandleEvent)
+			s.bus.SubscribeAlerts("tg-notifier", s.tgbotService.HandleEvent)
 		}
 	})
 
@@ -906,7 +913,7 @@ func (s *Server) start(restartXray bool, startTgBot bool) (err error) {
 			tgBot := s.tgbotService.NewTgbot()
 			_ = tgBot.Start(i18nFS)
 			// Subscribe Telegram notifications for event bus
-			s.bus.Subscribe("tg-notifier", s.tgbotService.HandleEvent)
+			s.bus.SubscribeAlerts("tg-notifier", s.tgbotService.HandleEvent)
 		}
 	}
 
@@ -983,6 +990,10 @@ func (s *Server) stop(ctx context.Context, stopXray bool, stopTgBot bool) error 
 	// A core in its own unit outlives the panel: that is what keeps clients connected.
 	if stopXray && !xray.UnitMode() {
 		if err := s.xrayService.StopXrayFrom(service.XrayOriginPanelShutdown); err != nil && !errors.Is(err, service.ErrXrayNotRunning) {
+			err2 = common.Combine(err2, err)
+		}
+		if err := xrayTrafficJob.FlushStoppedTraffic(); err != nil {
+			logger.Warning("persist final Xray traffic on shutdown failed:", err)
 			err2 = common.Combine(err2, err)
 		}
 	}

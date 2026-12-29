@@ -6,6 +6,8 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+
+	"gorm.io/gorm"
 )
 
 const (
@@ -24,9 +26,13 @@ type ExternalTrafficInformConfig struct {
 }
 
 func (s *SettingService) GetExternalTrafficInformConfig() (ExternalTrafficInformConfig, error) {
+	db := database.GetDB()
+	if db == nil {
+		return ExternalTrafficInformConfig{}, gorm.ErrInvalidDB
+	}
 	keys := []string{"externalTrafficInformEnable", "externalTrafficInformURI", externalTrafficInformIntervalKey}
 	var rows []model.Setting
-	if err := database.GetDB().Where("key IN ?", keys).Find(&rows).Error; err != nil {
+	if err := db.Where("key IN ?", keys).Find(&rows).Error; err != nil {
 		return ExternalTrafficInformConfig{}, err
 	}
 	stored := make(map[string]string, len(rows))

@@ -2,8 +2,8 @@
 
 Since 1.4.0, still-ui ships its own build of the Xray core instead of the
 official release archive. It is upstream
-[Xray-core v26.10.31](https://github.com/XTLS/Xray-core/releases/tag/v26.10.31)
-with two local patches.
+[Xray-core v26.12.22](https://github.com/XTLS/Xray-core/releases/tag/v26.12.22)
+with three local patches.
 
 ## TCP byte counters
 
@@ -16,11 +16,25 @@ The patch adds the number of bytes accepted by the underlying writer. The
 build runs a loopback test that checks the first flush and subsequent single
 and multi-buffer writes against the bytes received.
 
+## Upstream v26.12.22 regressions
+
+[`v26.12.22-fixes.patch`](v26.12.22-fixes.patch) fixes two regressions in the
+upstream `v26.12.22` tag:
+
+- `NewLocalDNSClient` left `timeoutMs` at zero when a `dns` block did not list
+  `servers`, causing every local DNS query to fail immediately with a deadline
+  error (`XTLS/Xray-core#7739`). It now uses the standard 4000 ms timeout.
+- `ServerSession.handshake5` panicked on SOCKS5 `UDP ASSOCIATE` when
+  `settings.ip` was configured as an empty string or domain (`XTLS/Xray-core#7762`).
+  Non-IP values now fall back to the inbound connection's local IP address.
+
+Both fixes are verified by unit tests during `build.sh`.
+
 ## REALITY compatibility
 
 [`reality-accept-no-mlkem.patch`](reality-accept-no-mlkem.patch) changes one
 hunk in `tls.go` in
-[XTLS/REALITY@83f6217](https://github.com/XTLS/REALITY/commit/83f621788ca88b83179810b12baa7ae518aacb83).
+[XTLS/REALITY@4bb46b2](https://github.com/XTLS/REALITY/commit/4bb46b2afd8b4f1f082fbaccae34fd3c7a3f8973).
 
 Since Xray 26.9.9, a REALITY server accepts a TLS Client Hello only if it
 carries an X25519MLKEM768 key share. Every other Client Hello gets the real
@@ -50,8 +64,8 @@ that do send X25519MLKEM768 are served exactly as before.
 
 | | |
 | --- | --- |
-| Xray-core | tag `v26.10.31`, commit `a4a3dff5b20c2faae567b742c172c7b95e75c083` + counter patch |
-| REALITY | commit `83f621788ca88b83179810b12baa7ae518aacb83` + the patch |
+| Xray-core | tag `v26.12.22`, commit `cb0b20ee851d7fd68a903756b0c6ae3cd6486349` + counter and v26.12.22 regression patches |
+| REALITY | commit `4bb46b2afd8b4f1f082fbaccae34fd3c7a3f8973` + the patch |
 | Go | 1.27.5, image `golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb` |
 | Flags | `CGO_ENABLED=0`, `-trimpath -ldflags "-s -w -buildid= -X github.com/xtls/xray-core/core.build=sp-ios"` |
 
@@ -70,12 +84,12 @@ Expected sha256:
 
 | File | sha256 |
 | --- | --- |
-| `xray-linux-amd64` | `e1b018ab88778afd27d94e1b09870a2ffee9469bc0e87110f3f289020c46e346` |
-| `xray-linux-arm64` | `662add70e9f49a891c4b5d9d21ca408fa82634f352fb4cd9dc3914db983caa7d` |
+| `xray-linux-amd64` | `07bf3649e544a4e2cd9b2c87f7388b9a4c65dea59b61c344b911c416915fbadb` |
+| `xray-linux-arm64` | `13dc5fc8f9809a293e53ffcb81bee4972a94bf96d9dbb085d443830765022e56` |
 
 The script fails if a build gives another sum. The arm64 binary is
 cross-compiled with the same amd64 Go image, so the host does not change it.
-`xray version` prints `Xray 26.10.31 (Xray, Penetrates Everything.) sp-ios
+`xray version` prints `Xray 26.12.22 (Xray, Penetrates Everything.) sp-ios
 (go1.27.5 linux/amd64)`.
 
 `scripts/still-release.sh` runs `build.sh` for every arch it packages, and the
@@ -90,7 +104,7 @@ release (the panel shows a warning that this replaces the still-ui build).
 
 To build a still-ui release with the official core, replace the Xray step in
 `scripts/still-release.sh` with a download of
-`https://github.com/XTLS/Xray-core/releases/download/v26.10.31/Xray-linux-<64|arm64-v8a>.zip`
+`https://github.com/XTLS/Xray-core/releases/download/v26.12.22/Xray-linux-<64|arm64-v8a>.zip`
 (that is what 1.3.0 and earlier did).
 
 With an official Xray 26.9.9 or newer, REALITY clients must send an

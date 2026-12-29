@@ -271,7 +271,7 @@ func TestNodeBillingResetReenables(t *testing.T) {
 			if hand, err := handDisabledEmails(db, []string{email}); err != nil || len(hand) != 0 {
 				t.Fatalf("a quota cut read as a hand disable: %v %v", hand, err)
 			}
-			if err := (&InboundService{}).ResetClientTrafficByEmail(email); err != nil {
+			if _, err := (&ClientService{}).ResetTrafficByEmail(&InboundService{}, email); err != nil {
 				t.Fatal(err)
 			}
 			if !runNodeQuotaLoop(t, db, email) {

@@ -181,6 +181,13 @@ const subBalancerBodyParams: EndpointParam[] = [
     optional: true,
   },
   {
+    name: 'observatory',
+    in: 'body (form)',
+    type: 'object',
+    desc: 'leastPing/leastLoad only: JSON object overriding the panel-wide probe for this balancer, e.g. {"destination":"https://www.google.com/generate_204","interval":"1m","sampling":3}. Omitted or empty members keep the panel value; rejected for other strategies.',
+    optional: true,
+  },
+  {
     name: 'sortOrder',
     in: 'body (form)',
     type: 'integer',
@@ -621,7 +628,7 @@ export const sections: readonly Section[] = [
         path: '/panel/api/inbounds/:id/mixedLinks',
         summary: 'List the proxy links of an owned Mixed inbound.',
         description:
-          'Returns SOCKS5, SOCKS5h, HTTP, Telegram and host:port:username:password copies. Each endpoint is an address the inbound’s share links advertise: its enabled Hosts, or its own resolved address when it has none. Hosts that are all excluded from raw links leave no endpoint. Links carry one entry per usable account, numbered by its position in settings.accounts, or a single anonymous entry with account 0 for noauth. Credentials are percent-encoded on their own; plain is empty when the host or a credential contains a colon. The response holds the passwords and is sent with Cache-Control: no-store.',
+          'Returns SOCKS5, SOCKS5h, HTTP, Telegram and host:port:username:password copies. Each endpoint is an address the inbound’s share links advertise: its enabled Hosts, or its own resolved address when it has none. Hosts that are all excluded from raw links leave no endpoint. Links carry one entry per usable account, numbered by its position in settings.accounts, or a single anonymous entry with account 0 for noauth. Credentials are percent-encoded on their own; plain is empty when the host or a credential contains a colon. Behind TLS only http is set, as an https:// link, and an endpoint behind REALITY has no links. The response holds the passwords and is sent with Cache-Control: no-store.',
         params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Inbound ID.' }],
         responseSchema: 'MixedProxyLinks',
       },
@@ -792,7 +799,13 @@ export const sections: readonly Section[] = [
             name: 'traffics',
             in: 'body (json)',
             type: 'object[]',
-            desc: 'Client traffic rows; only email/up/down are read.',
+            desc: 'Client traffic rows; only email/up/down are read, and resetCount with judgesByEpoch.',
+          },
+          {
+            name: 'judgesByEpoch',
+            in: 'body (json)',
+            type: 'boolean',
+            desc: 'The master tells a renewal the node made itself by counterEpoch. Only then does the node take over a higher resetCount of a prepaid plan.',
           },
           {
             name: 'trafficMultiplier',
@@ -802,7 +815,7 @@ export const sections: readonly Section[] = [
             desc: "The master's billing multiplier for this node (0.1–100), kept per master. For that master's clients the node checks quotas by the master's last pushed count plus its own traffic since that push × this value (the node stores its counters with each push), so quotas hold while the master is unreachable.",
           },
         ],
-        body: '{\n  "masterGuid": "9f6c2d-…",\n  "trafficMultiplier": 0.5,\n  "traffics": [\n    { "email": "alice", "up": 1048576, "down": 2097152 }\n  ]\n}',
+        body: '{\n  "masterGuid": "9f6c2d-…",\n  "trafficMultiplier": 0.5,\n  "traffics": [\n    { "email": "alice", "up": 1048576, "down": 2097152, "resetCount": 2 }\n  ],\n  "judgesByEpoch": true\n}',
         response: '{\n  "success": true\n}',
       },
       {
@@ -1002,7 +1015,17 @@ export const sections: readonly Section[] = [
       {
         method: 'GET',
         path: '/panel/api/server/getPanelUpdateInfo',
-        summary: 'Check whether a newer 3x-ui release is available on GitHub.',
+        summary:
+          'Check whether a newer 3x-ui release is available on GitHub. Optional query parameter channel ("stable" or "dev") requests release metadata for that specific track without changing this panel’s own setting.',
+        params: [
+          {
+            name: 'channel',
+            in: 'query',
+            type: 'string',
+            optional: true,
+            desc: 'Optional channel selector: "stable" or "dev". Omit to use this panel’s configured channel.',
+          },
+        ],
       },
       {
         method: 'GET',
@@ -2878,6 +2901,30 @@ export const sections: readonly Section[] = [
           '{\n  "success": true,\n  "obj": [\n    "vless://uuid@host:443?security=reality&...#user1",\n    "vmess://eyJ2IjoyLC..."\n  ]\n}',
       },
       {
+        method: 'GET',
+        path: '/panel/api/clients/subscription/download/:subId',
+        summary:
+          'Render a client subscription payload through the panel origin using the active subscription server so browser downloads avoid cross-origin and mixed-content blocking; the format selector chooses the raw subscription, JSON, or Clash payload.',
+        params: [
+          {
+            name: 'subId',
+            in: 'path',
+            type: 'string',
+            desc: 'Subscription ID (client subId), used as one path segment at the configured subscription endpoint.',
+          },
+          {
+            name: 'format',
+            in: 'query',
+            type: 'string',
+            enum: ['standard', 'json', 'clash'],
+            defaultValue: 'standard',
+            optional: true,
+            desc: 'Payload format: standard raw subscription (base64 when subEncrypt is on), JSON, or Clash/Mihomo YAML.',
+          },
+        ],
+        responseSchema: 'subscriptionPayload',
+      },
+      {
         method: 'POST',
         path: '/panel/api/clients/happLink/:id',
         summary:
@@ -2925,6 +2972,14 @@ export const sections: readonly Section[] = [
         path: '/panel/api/nodes/mtls/ca',
         summary:
           "This panel's node-auth CA certificate (public, PEM) to paste into a node's mTLS trust setting. Lazily mints the CA and the master client cert on first call. Pair with setting tlsVerifyMode=mtls on the node.",
+        response:
+          '{\n  "success": true,\n  "obj": {\n    "caCert": "-----BEGIN CERTIFICATE-----\\n...\\n-----END CERTIFICATE-----\\n"\n  }\n}',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/nodes/mtls/trustCA',
+        summary:
+          'The stored CA certificate bundle this panel trusts for incoming node-API client certificates. caCert is empty while none is trusted.',
         response:
           '{\n  "success": true,\n  "obj": {\n    "caCert": "-----BEGIN CERTIFICATE-----\\n...\\n-----END CERTIFICATE-----\\n"\n  }\n}',
       },
@@ -2984,16 +3039,16 @@ export const sections: readonly Section[] = [
         path: '/panel/api/nodes/add',
         summary:
           'Register a new remote node. Provide its URL, write-only apiToken, and optional remark / allowPrivateAddress flag. Responses expose hasApiToken only.',
-        body: '{\n  "name": "de-fra-1",\n  "remark": "",\n  "scheme": "https",\n  "address": "node1.example.com",\n  "port": 2053,\n  "basePath": "/",\n  "apiToken": "abcdef...",\n  "clearApiToken": false,\n  "enable": true,\n  "allowPrivateAddress": false\n}',
+        body: '{\n  "name": "de-fra-1",\n  "remark": "",\n  "scheme": "https",\n  "address": "node1.example.com",\n  "port": 2053,\n  "basePath": "/",\n  "apiToken": "abcdef...",\n  "clearApiToken": false,\n  "enable": true,\n  "allowPrivateAddress": false,\n  "tlsVerifyMode": "verify",\n  "pinnedCertSha256": "",\n  "inboundSyncMode": "all",\n  "inboundTags": [],\n  "outboundTag": ""\n}',
         responseSchema: 'NodeView',
       },
       {
         method: 'POST',
         path: '/panel/api/nodes/update/:id',
         summary:
-          'Replace a node\u2019s connection details. apiToken is write-only: omit it or send an empty string to keep the stored token; set clearApiToken=true to clear it.',
+          'Replace a node\u2019s connection details. apiToken is write-only: omit it or send an empty string to keep the stored token; set clearApiToken=true to clear it. enable also keeps its value when omitted. Every other field left out is reset to its default, tlsVerifyMode, pinnedCertSha256, inboundSyncMode, inboundTags and outboundTag included, so send back what nodes/get returned.',
         params: [{ name: 'id', in: 'path', type: 'number', desc: 'Node ID.' }],
-        body: '{\n  "name": "de-fra-1",\n  "remark": "",\n  "scheme": "https",\n  "address": "node1.example.com",\n  "port": 2053,\n  "basePath": "/",\n  "apiToken": "",\n  "clearApiToken": false,\n  "enable": true,\n  "allowPrivateAddress": false\n}',
+        body: '{\n  "name": "de-fra-1",\n  "remark": "",\n  "scheme": "https",\n  "address": "node1.example.com",\n  "port": 2053,\n  "basePath": "/",\n  "apiToken": "",\n  "clearApiToken": false,\n  "enable": true,\n  "allowPrivateAddress": false,\n  "tlsVerifyMode": "verify",\n  "pinnedCertSha256": "",\n  "inboundSyncMode": "all",\n  "inboundTags": [],\n  "outboundTag": ""\n}',
       },
       {
         method: 'POST',
@@ -3021,7 +3076,7 @@ export const sections: readonly Section[] = [
         path: '/panel/api/nodes/test',
         summary:
           'Probe a node without saving it. Uses the body as connection details and returns the same heartbeat snapshot a registered node would have.',
-        body: '{\n  "scheme": "https",\n  "address": "node1.example.com",\n  "port": 2053,\n  "basePath": "/",\n  "apiToken": "abcdef..."\n}',
+        body: '{\n  "name": "de-fra-1",\n  "scheme": "https",\n  "address": "node1.example.com",\n  "port": 2053,\n  "basePath": "/",\n  "apiToken": "abcdef..."\n}',
         responseSchema: 'ProbeResultUI',
       },
       {
@@ -3029,7 +3084,7 @@ export const sections: readonly Section[] = [
         path: '/panel/api/nodes/certFingerprint',
         summary:
           "Connect to the node over HTTPS without verifying its certificate and return the leaf certificate's SHA-256 (base64). Used by the Add/Edit Node dialog to fetch and pin a self-signed certificate. Uses the same body as /test.",
-        body: '{\n  "scheme": "https",\n  "address": "node1.example.com",\n  "port": 2053,\n  "basePath": "/"\n}',
+        body: '{\n  "name": "de-fra-1",\n  "scheme": "https",\n  "address": "node1.example.com",\n  "port": 2053,\n  "basePath": "/"\n}',
         response: '{\n  "success": true,\n  "obj": "k3b1...base64-sha256...="\n}',
       },
       {
@@ -3065,8 +3120,8 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/nodes/updatePanel',
         summary:
-          'Trigger the official panel self-updater on each given node (downloads the latest release and restarts). Only enabled, online nodes are updated; offline/disabled ones are reported as skipped. "dev": true is refused (still-ui publishes no dev builds). Returns a per-node result list.',
-        body: '{\n  "ids": [1, 2, 3],\n  "dev": false\n}',
+          'Trigger the official panel self-updater on each given node (downloads the latest verified release and restarts). Only enabled, online nodes are updated; offline/disabled ones are reported as skipped. Accepts "channel": "preserve" or "stable" (cannot be combined with "dev"); "channel": "dev" or "dev": true is refused because still-ui publishes no dev builds. Returns a per-node result list.',
+        body: '{\n  "ids": [1, 2, 3],\n  "channel": "preserve"\n}',
         response:
           '{\n  "success": true,\n  "obj": [\n    { "id": 1, "name": "de-1", "ok": true },\n    { "id": 2, "name": "fr-1", "ok": false, "error": "node is offline" }\n  ]\n}',
       },
@@ -3114,6 +3169,39 @@ export const sections: readonly Section[] = [
             desc: 'Bucket size in seconds. Allowed: 2, 5, 30, 60, 180, 360, 720, 1440, 2880, 10080.',
           },
         ],
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/nodes/pendingDeletes/:id',
+        summary:
+          'Read-only, keyset-paginated diagnostics for pending and quarantined client deletions on one directly enrolled node.',
+        description:
+          'Read-only POST using a JSON body so sensitive client email cursors stay out of URLs and HTTP request logs, and stored cursors of any length round-trip within the existing 10 MiB global request body limit. Admin session (with normal CSRF protection) or admin API token only (Cache-Control: no-store). Reads only the local pending-delete queue without triggering node RPCs, Xray inventory probes, or queue mutations. Deployment-controlled reverse proxies must not log request bodies for this route.',
+        params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Directly enrolled node ID.' }],
+        requestSchema: {
+          type: 'object',
+          properties: {
+            afterEmail: {
+              type: 'string',
+              description:
+                'Exclusive exact-email keyset cursor returned by the previous page (nextCursor).',
+            },
+            limit: {
+              type: 'integer',
+              minimum: 1,
+              maximum: 100,
+              default: 50,
+              description: 'Maximum rows per page (1-100, default 50).',
+            },
+            includeSummary: {
+              type: 'boolean',
+              description:
+                'Include aggregate counts by reason, oldest known queue timestamp, and earliest nominal retry eligibility (defaults to true on the first page and false on subsequent pages).',
+            },
+          },
+        },
+        body: JSON.stringify({ limit: 50, includeSummary: true }, null, 2),
+        responseSchema: 'NodePendingDeletesPage',
       },
     ],
   },
@@ -3912,7 +4000,7 @@ export const sections: readonly Section[] = [
         body: 'link=trojan%3A%2F%2Fsecret%40example.com%3A443%3Fsecurity%3Dtls%26sni%3Dexample.com%23edge',
         responseObjectSchema: { type: 'object', additionalProperties: true },
         response:
-          '{\n  "success": true,\n  "obj": {\n    "protocol": "trojan",\n    "tag": "edge",\n    "settings": { "servers": [{ "address": "example.com", "port": 443, "password": "secret" }] },\n    "streamSettings": {\n      "network": "tcp",\n      "security": "tls",\n      "tcpSettings": { "header": { "type": "none" } },\n      "tlsSettings": { "serverName": "example.com", "alpn": [], "fingerprint": "", "echConfigList": "", "verifyPeerCertByName": "", "pinnedPeerCertSha256": "" }\n    }\n  }\n}',
+          '{\n  "success": true,\n  "obj": {\n    "protocol": "trojan",\n    "tag": "edge",\n    "settings": { "address": "example.com", "port": 443, "password": "secret" },\n    "streamSettings": {\n      "network": "tcp",\n      "security": "tls",\n      "tcpSettings": { "header": { "type": "none" } },\n      "tlsSettings": { "serverName": "example.com", "alpn": [], "fingerprint": "", "echConfigList": "", "verifyPeerCertByName": "", "pinnedPeerCertSha256": "" }\n    }\n  }\n}',
       },
       {
         method: 'POST',
@@ -4321,7 +4409,7 @@ export const sections: readonly Section[] = [
         path: '/panel/api/sub-balancers',
         summary: 'List all subscription balancers in sort order, with problems[] advisories.',
         description:
-          'Each balancer carries a problems[] array of diagnostic advisories: unknown_inbound, disabled_inbound, json_incapable_protocol, inbound_without_clients, hosts_excluded_from_json, no_members. Advisories never change the emitted config — a balancer with no resolvable member is still omitted from the JSON subscription. sort_order asc, id asc.',
+          'Each balancer carries a problems[] array of diagnostic advisories: unknown_inbound, disabled_inbound, json_incapable_protocol, inbound_without_clients, hosts_excluded_from_json, no_members, invalid_observatory_destination, invalid_observatory_interval, invalid_observatory_sampling, invalid_observatory_timing. Advisories never change the emitted config — a balancer with no resolvable member is still omitted from the JSON subscription. sort_order asc, id asc.',
         responseSchema: 'SubBalancerWithProblems',
         responseSchemaArray: true,
       },
@@ -4337,7 +4425,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/sub-balancers/:id',
         summary:
-          'Update a balancer by id. Accepts the same form fields as create (full-row update); omitting memberWeights clears stored weights, while omitting enabled keeps its current value.',
+          'Update a balancer by id. Accepts the same form fields as create (full-row update); omitting memberWeights or observatory clears their stored values, while omitting enabled keeps its current value.',
         params: [
           { name: 'id', in: 'path', type: 'integer', desc: 'Balancer id.' },
           ...subBalancerBodyParams,
