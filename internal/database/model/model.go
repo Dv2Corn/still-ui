@@ -83,6 +83,25 @@ type Inbound struct {
 	ShareAddrStrategy string   `json:"shareAddrStrategy" form:"shareAddrStrategy" gorm:"column:share_addr_strategy;default:node" validate:"omitempty,oneof=node listen custom"`
 	ShareAddr         string   `json:"shareAddr" form:"shareAddr" gorm:"column:share_addr"`
 
+	// Last confirmed wire payload SHA-256 on this inbound's node (#7762); empty means unknown.
+	NodeDeliveredFp string `json:"-" form:"-" gorm:"->;column:node_delivered_fp;not null;default:''"`
+
+	// CounterEpoch counts how often Up and Down started again from zero; 0 is a node that does not tell.
+	CounterEpoch int64 `json:"-" form:"-" gorm:"not null;default:1"`
+	// What the node's own counters held when they were last added here. Epoch 0 is none yet, when the
+	// panel's count is the node's, and NodeCountersUnknown another server's.
+	NodeCounterUp    int64 `json:"-" form:"-" gorm:"not null;default:0"`
+	NodeCounterDown  int64 `json:"-" form:"-" gorm:"not null;default:0"`
+	NodeCounterEpoch int64 `json:"-" form:"-" gorm:"not null;default:0"`
+
+	// Transport only: a scoped push keeps the node's clients it neither lists nor names as removed.
+	RosterScoped   bool     `json:"-" form:"rosterScoped" gorm:"-"`
+	RemovedClients []string `json:"-" form:"removedClients" gorm:"-"`
+	// Highest removal row a push carries, which its delivery acknowledges.
+	RosterRemovalMark int64 `json:"-" form:"-" gorm:"-"`
+	// The id its node gave it, kept for the push that deletes the copy once the row and its record are gone.
+	RemoteId int `json:"-" form:"-" gorm:"-"`
+
 	DisableFlow bool `json:"disableFlow" form:"disableFlow" gorm:"column:disable_flow;default:false" example:"false"`
 
 	// OriginNodeGuid is the panelGuid of the node that physically hosts this
@@ -192,6 +211,15 @@ type ApiToken struct {
 	CreatedAt int64  `json:"createdAt" gorm:"autoCreateTime"`
 	Scope     string `json:"scope" gorm:"not null;default:admin"`
 	ExpiresAt int64  `json:"expiresAt" gorm:"not null;default:0"`
+}
+
+// NodeCountersUnknown marks an inbound whose node was replaced. What the copy on the new server counts can be
+// what the old one did, so its first sample is where counting goes on.
+const NodeCountersUnknown = -1
+
+// KnownToNode reports that the inbound's node has reported it or accepted a push of it.
+func (i *Inbound) KnownToNode() bool {
+	return i.OriginNodeGuid != "" || i.NodeDeliveredFp != ""
 }
 
 // PreservesClientTraffic reports whether a scheduled inbound reset keeps client usage.
@@ -492,6 +520,13 @@ func (i *Inbound) GenXrayInboundConfig() *xray.InboundConfig {
 	case MASQUE:
 		if converted, ok := MasqueClientsToCore(settings); ok {
 			settings = converted
+		}
+	case Mixed:
+		if healed, ok := xray.DropUnusableSocksIP([]byte(settings)); ok {
+			if i.Tag != "" {
+				logger.Warningf("Inbound %q: dropping \"ip\", it is not an IP address and Xray-core crashes on it", i.Tag)
+			}
+			settings = string(healed)
 		}
 	}
 	streamSettings := i.StreamSettings
@@ -1001,6 +1036,9 @@ type Node struct {
 	// save that grows the selection zeroes it so reconcile waits before sweeping.
 	InboundsAdoptedAt int64 `json:"-" gorm:"column:inbounds_adopted_at;default:0"`
 
+	// ConfigSequence is the node's last seen config counter; see database.ConfigSequence.
+	ConfigSequence int64 `json:"-" gorm:"column:config_sequence;not null;default:0"`
+
 	DownNotified bool `json:"-" gorm:"column:down_notified;default:false"`
 	// LastSeenAt is the last answered heartbeat (LastHeartbeat moves on failures too);
 	// SilenceAlertAt is the last node.silent alert, both unix seconds.
@@ -1066,6 +1104,21 @@ type NodeSummary struct {
 	Enabled   *bool          `json:"enabled,omitempty"`
 	BasePath  string         `json:"basePath,omitempty"`
 	Telemetry *NodeTelemetry `json:"telemetry,omitempty"`
+	// Instance is the process that answers as this node now, empty while that is not known.
+	Instance string `json:"instance,omitempty"`
+	// Below lists the enabled servers under this node, however many levels down.
+	Below []ServerRef `json:"below,omitempty"`
+}
+
+// ServerRef names a server in a chain of nodes. A server installed from a copy of another has the same
+// GUID, so two are the same one only when their processes do not say otherwise.
+type ServerRef struct {
+	Guid     string `json:"guid"`
+	Instance string `json:"instance,omitempty"`
+}
+
+func (r ServerRef) Same(other ServerRef) bool {
+	return r.Guid == other.Guid && (r.Instance == "" || other.Instance == "" || r.Instance == other.Instance)
 }
 
 type ClientReverse struct {
@@ -1676,12 +1729,23 @@ type SubBalancer struct {
 	// inboundId -> leastLoad weight; absent entries mean 1.0. Only meaningful
 	// with Strategy "leastLoad" — xray ignores costs on every other strategy.
 	MemberWeights map[int]float64 `json:"memberWeights,omitempty" form:"memberWeights" gorm:"serializer:json;column:member_weights"`
-	SortOrder     int             `json:"sortOrder" form:"sortOrder" gorm:"column:sort_order" validate:"omitempty,gte=1" example:"1"`
+	// Per-balancer probe override for leastPing/leastLoad; nil uses the panel
+	// subJsonObservatory setting, and an empty member keeps the panel value.
+	Observatory *SubBalancerObservatory `json:"observatory,omitempty" form:"observatory" gorm:"serializer:json;column:observatory" validate:"omitempty" example:"{\"destination\":\"https://www.gstatic.com/generate_204\",\"interval\":\"2m\",\"sampling\":3}"`
+	SortOrder   int                     `json:"sortOrder" form:"sortOrder" gorm:"column:sort_order" validate:"omitempty,gte=1" example:"1"`
 	// No gorm default:true — a bool default makes an explicit false at insert
 	// collapse back to the column default (zero value is skipped).
 	Enabled   bool  `json:"enabled" form:"enabled" example:"true"`
 	CreatedAt int64 `json:"createdAt" gorm:"autoCreateTime:milli" example:"1710000000000"`
 	UpdatedAt int64 `json:"updatedAt" gorm:"autoUpdateTime:milli" example:"1710000000000"`
+}
+
+// SubBalancerObservatory overrides the burst observatory probe of one
+// leastPing/leastLoad balancer: interval >= 60s, sampling 1-1000, http(s) URL.
+type SubBalancerObservatory struct {
+	Destination string `json:"destination,omitempty" form:"destination" validate:"omitempty" example:"https://www.gstatic.com/generate_204"`
+	Interval    string `json:"interval,omitempty" form:"interval" validate:"omitempty" example:"2m"`
+	Sampling    int    `json:"sampling,omitempty" form:"sampling" validate:"omitempty,gte=1,lte=1000" example:"3"`
 }
 
 func MergeClientRecord(existing *ClientRecord, incoming *ClientRecord) []ClientMergeConflict {

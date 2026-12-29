@@ -242,12 +242,12 @@ func TestNodeSnapshotVersionCompatibility(t *testing.T) {
 				if got := clientAdds.Load(); got != 1 {
 					t.Fatalf("node-sync received %d add requests, want one", got)
 				}
-				var tags []string
+				var inbounds []*model.Inbound
 				for _, port := range []int{inboundPort, secondaryPort} {
 					if ib, ok := node.inboundOnPort(port); !ok || ib.client(email) == nil {
 						t.Fatalf("node did not apply the grouped client on port %d", port)
 					} else {
-						tags = append(tags, ib.Tag)
+						inbounds = append(inbounds, &model.Inbound{Tag: ib.Tag})
 					}
 				}
 				admin := runtime.NewRemote(&model.Node{
@@ -261,7 +261,7 @@ func TestNodeSnapshotVersionCompatibility(t *testing.T) {
 				}
 				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 				defer cancel()
-				if _, ack, err := admin.AddClientGroup(ctx, tags, raw); err != nil || !slices.Equal(ack, []bool{true, true}) {
+				if _, ack, err := admin.AddClientGroup(ctx, inbounds, raw); err != nil || !slices.Equal(ack, []bool{true, true}) {
 					t.Fatalf("admin grouped add acknowledged %v, err=%v", ack, err)
 				}
 				if got := clientAdds.Load(); got != 2 {
@@ -277,9 +277,15 @@ func TestNodeSnapshotVersionCompatibility(t *testing.T) {
 			var blocker inboundView
 			if payloadTarget != nil {
 				unaffectedPort := matrixUnaffectedNode(t, master, current, payloadTarget)
-				if err := json.Unmarshal(node.call(http.MethodPost, "/panel/api/inbounds/add", vlessInbound("pending-cleanup", freePort(t), nil)), &blocker); err != nil {
+				blockerPort := freePort(t)
+				if err := json.Unmarshal(node.call(http.MethodPost, "/panel/api/inbounds/add", vlessInbound("pending-cleanup", blockerPort, nil)), &blocker); err != nil {
 					t.Fatal(err)
 				}
+				// A sync removes node inbounds the master has not adopted, and a pending delete no longer postpones it.
+				eventually(t, settleTimeout, "master adopts the inbound that will hold the legacy membership", func() (bool, string) {
+					_, adopted := master.inboundOnPort(blockerPort)
+					return adopted, ""
+				})
 				verifyTraffic = matrixTrafficOracle(t, master, node, inboundPort, unaffectedPort, payloadTarget, &interruptedSnapshot, &holdSnapshots, &holdDeleteReplay, &unchanged)
 				setFixtureInboundSettings(node, blocker.Id, `{"decryption":"none","clients":[{"email":"matrix-added","created_at":1,"enable":false}]}`)
 			}

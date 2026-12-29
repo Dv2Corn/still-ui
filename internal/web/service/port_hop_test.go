@@ -206,7 +206,7 @@ func TestPortHopRangesAndAmneziaWGForwardsStayApart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, err := svc.loadPortConflictContext(database.GetDB(), nil)
+	ctx, err := svc.loadPortConflictContext(database.GetDB(), nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

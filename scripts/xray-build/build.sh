@@ -3,8 +3,9 @@
 #
 #   scripts/xray-build/build.sh <output-dir> [amd64 arm64 armv7 armv6 386 ...]
 #
-# Xray-core v26.10.31 with two patches for TCP byte counters and REALITY
-# compatibility. See README.md for details and build instructions.
+# Xray-core v26.12.22 with three patches for TCP byte counters, v26.12.22 DNS
+# and SOCKS5 UDP regressions, and REALITY compatibility. See README.md for
+# details and build instructions.
 #
 # Writes <output-dir>/xray-linux-<arch> and prints its sha256. For amd64 and
 # arm64 the sum must equal the pinned one below, or the script fails: the build
@@ -17,9 +18,9 @@
 # sum check (for experiments only).
 set -euo pipefail
 
-XRAY_TAG=v26.10.31
-XRAY_COMMIT=a4a3dff5b20c2faae567b742c172c7b95e75c083
-REALITY_COMMIT=83f621788ca88b83179810b12baa7ae518aacb83
+XRAY_TAG=v26.12.22
+XRAY_COMMIT=cb0b20ee851d7fd68a903756b0c6ae3cd6486349
+REALITY_COMMIT=4bb46b2afd8b4f1f082fbaccae34fd3c7a3f8973
 GO_VERSION=go1.27.5
 GO_IMAGE=golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
 # The version string `xray version` prints after the codename. It is part of the
@@ -29,9 +30,9 @@ LDFLAGS="-s -w -buildid= -X github.com/xtls/xray-core/core.build=${XRAY_BUILD_NA
 
 # Pinned sums of xray-linux-<arch>, read below through ${!want_var}.
 # shellcheck disable=SC2034
-SHA256_amd64=e1b018ab88778afd27d94e1b09870a2ffee9469bc0e87110f3f289020c46e346
+SHA256_amd64=07bf3649e544a4e2cd9b2c87f7388b9a4c65dea59b61c344b911c416915fbadb
 # shellcheck disable=SC2034
-SHA256_arm64=662add70e9f49a891c4b5d9d21ca408fa82634f352fb4cd9dc3914db983caa7d
+SHA256_arm64=13dc5fc8f9809a293e53ffcb81bee4972a94bf96d9dbb085d443830765022e56
 
 die() { echo "xray-build: $*" >&2; exit 1; }
 
@@ -52,11 +53,12 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 # Sources: the Xray tag (checked against its commit) and the REALITY commit
-# Xray v26.10.31 requires, each with its own patch applied.
+# Xray v26.12.22 requires, each with its own patch applied.
 git -c advice.detachedHead=false clone -q --depth 1 --branch "$XRAY_TAG" \
     https://github.com/XTLS/Xray-core "$WORK/xray"
 [[ $(git -C "$WORK/xray" rev-parse HEAD) == "$XRAY_COMMIT" ]] || die "tag $XRAY_TAG is not commit $XRAY_COMMIT"
 git -C "$WORK/xray" apply "$HERE/first-write-counter.patch"
+git -C "$WORK/xray" apply "$HERE/v26.12.22-fixes.patch"
 git init -q "$WORK/reality"
 git -C "$WORK/reality" fetch -q --depth 1 https://github.com/XTLS/REALITY "$REALITY_COMMIT"
 git -C "$WORK/reality" -c advice.detachedHead=false checkout -q FETCH_HEAD
@@ -82,6 +84,8 @@ mkdir -p "$WORK/out"
 GO_SCRIPT='set -e
     go mod tidy >/tmp/xray-tidy.log 2>&1 || { cat /tmp/xray-tidy.log >&2; exit 1; }
     go test -trimpath -count=1 -run "^TestBufferedTCPWriterCountsFirstFlushAndLaterWritesOnce$" ./common/buf
+    go test -trimpath -count=1 -run "^TestNewLocalDNSClientResolvesLocalhost$" ./app/dns
+    go test -trimpath -count=1 -run "^TestSocks5UDPAssociateEmptyConfiguredAddressFallsBackToLocalIP$" ./proxy/socks
     for t in $XRAY_TARGETS; do
         goarch=${t%%:*}; rest=${t#*:}; goarm=${rest%%:*}; name=${rest#*:}
         if [ -n "$goarm" ]; then export GOARM="$goarm"; else unset GOARM; fi
@@ -102,6 +106,7 @@ else
         "$GO_IMAGE" sh -c "$GO_SCRIPT"
 fi
 
+mismatch=0
 for arch in "${ARCHES[@]}"; do
     dest="$OUT/xray-linux-$arch"
     install -m 0755 "$WORK/out/xray-linux-$arch" "$dest"
@@ -109,7 +114,9 @@ for arch in "${ARCHES[@]}"; do
     echo "xray-build: $dest $sum"
     want_var="SHA256_$arch"
     want=${!want_var:-}
-    if [[ -n $want && ${XRAY_BUILD_NO_VERIFY:-0} != 1 ]]; then
-        [[ $sum == "$want" ]] || die "xray-linux-$arch sha256 $sum, pinned $want: not the pinned build"
+    if [[ -n $want && ${XRAY_BUILD_NO_VERIFY:-0} != 1 && $sum != "$want" ]]; then
+        echo "xray-build: xray-linux-$arch sha256 $sum, pinned $want: not the pinned build" >&2
+        mismatch=1
     fi
 done
+[[ $mismatch -eq 0 ]] || exit 1

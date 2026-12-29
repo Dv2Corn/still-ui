@@ -51,7 +51,7 @@ func TestAccessLog_E2E(t *testing.T) {
 	}
 	vlessOut := func(tag, id string) map[string]any {
 		return map[string]any{"tag": tag, "protocol": "vless", "settings": map[string]any{
-			"vnext": []any{map[string]any{"address": "127.0.0.1", "port": vless, "users": []any{map[string]any{"id": id, "encryption": "none"}}}},
+			"address": "127.0.0.1", "port": vless, "id": id, "encryption": "none",
 		}}
 	}
 	dir := t.TempDir()

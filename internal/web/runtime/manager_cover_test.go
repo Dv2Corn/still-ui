@@ -11,16 +11,16 @@ import (
 
 type egressStub string
 
-func (e egressStub) NodeEgressProxyURL(int) string { return string(e) }
+func (e egressStub) NodeEgressProxyURL(int, string) (string, error) { return string(e), nil }
 
 func TestManagerOverridesAndEgress(t *testing.T) {
 	m := NewManager(LocalDeps{})
-	if m.NodeEgressProxyURL(1) != "" {
-		t.Fatal("no resolver must give no proxy")
+	if got, err := m.NodeEgressProxyURL(1, "proxy-a"); err != nil || got != "" {
+		t.Fatalf("no resolver must give no proxy: %q, %v", got, err)
 	}
 	m.SetNodeEgressResolver(egressStub("socks5://e"))
-	if m.NodeEgressProxyURL(1) != "socks5://e" {
-		t.Fatal("resolver not used")
+	if got, err := m.NodeEgressProxyURL(1, "proxy-a"); err != nil || got != "socks5://e" {
+		t.Fatalf("resolver not used: %q, %v", got, err)
 	}
 
 	if rt, err := m.RuntimeFor(nil); err != nil || rt != m.Local() {

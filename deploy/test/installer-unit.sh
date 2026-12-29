@@ -1227,6 +1227,7 @@ t "x-ui.sh: delete_script removes the menu and exits with the uninstall's status
 
 legacy_tags() {
     fresh_root
+    load "$XUI_SH" refuse_update_in_docker_image || return 1
     load "$XUI_SH" legacy_version || return 1
     still_run_release_script() { log_call "release-script $*"; }
     local bad
@@ -1242,6 +1243,7 @@ legacy_tags() {
 t "x-ui.sh: legacy accepts only a version number and runs the latest installer with it" legacy_tags
 update_dev_refused() {
     fresh_root
+    load "$XUI_SH" refuse_update_in_docker_image || return 1
     load "$XUI_SH" update_dev || return 1
     LOGE() { echo "$*"; }
     out=$(update_dev 0) && return 1

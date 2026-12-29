@@ -148,7 +148,11 @@ func checkPortHopConflict(db *gorm.DB, inbound *model.Inbound, ignoreId int) err
 		if err := q.Find(&rows).Error; err != nil {
 			return nil, err
 		}
-		return slices.DeleteFunc(rows, func(row *model.Inbound) bool { return !sameNode(row.NodeID, inbound.NodeID) }), nil
+		onServer, err := inboundsOnServer(db, inbound.NodeID, ignoreId)
+		if err != nil {
+			return nil, err
+		}
+		return slices.DeleteFunc(rows, func(row *model.Inbound) bool { return !onServer(row) }), nil
 	}
 	hopping, err := others("protocol = ?", model.Hysteria)
 	if err != nil {

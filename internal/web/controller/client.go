@@ -69,6 +69,7 @@ func (a *ClientController) initRouter(g *gin.RouterGroup) {
 	g.GET("/traffic/:email", a.getTrafficByEmail)
 	g.GET("/usageHistory/:email", a.getUsageHistory)
 	g.GET("/subLinks/:subId", a.getSubLinks)
+	g.GET("/subscription/download/:subId", a.downloadSubscription)
 	g.POST("/subLinks/lookup", a.lookupSubLinkIdentities)
 	g.GET("/links/:email", a.getClientLinks)
 	g.POST("/happLink/:id", a.generateHappLink)
@@ -1006,7 +1007,11 @@ func (a *ClientController) rotationCheck(c *gin.Context) {
 
 func (a *ClientController) resetTrafficByEmail(c *gin.Context) {
 	email := c.Param("email")
-	needRestart, err := a.clientService.ResetTrafficByEmail(&a.inboundService, email)
+	reset := a.clientService.ResetTrafficByEmail
+	if isScheduledReset(c) {
+		reset = a.clientService.ResetTrafficOnSchedule
+	}
+	needRestart, err := reset(&a.inboundService, email)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
@@ -1268,7 +1273,11 @@ func (a *ClientController) bulkResetTraffic(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	affected, needRestart, err := a.clientService.BulkResetTrafficWithRestart(&a.inboundService, req.Emails)
+	reset := a.clientService.BulkResetTrafficWithRestart
+	if isScheduledReset(c) {
+		reset = a.clientService.BulkResetTrafficOnSchedule
+	}
+	affected, needRestart, err := reset(&a.inboundService, req.Emails)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
