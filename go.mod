@@ -6,9 +6,9 @@ require (
 	filippo.io/age v1.4.0
 	github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20261221
 	github.com/apernet/quic-go v0.65.1-0.20261109005002-2895f039137a
-	github.com/gin-contrib/gzip v1.2.11
-	github.com/gin-contrib/sessions v1.1.6
-	github.com/gin-gonic/gin v1.12.0
+	github.com/gin-contrib/gzip v1.2.12
+	github.com/gin-contrib/sessions v1.1.7
+	github.com/gin-gonic/gin v1.13.0
 	github.com/go-ldap/ldap/v3 v3.4.15
 	github.com/go-playground/validator/v10 v10.30.6
 	github.com/goccy/go-json v0.12.0
@@ -16,7 +16,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
 	github.com/hamedsanaei/openvpn-go v0.2.0
-	github.com/jackc/pgx/v5 v5.14.0
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/joho/godotenv v1.5.1
 	github.com/klauspost/compress v1.21.0
 	github.com/mattn/go-sqlite3 v1.14.55
@@ -29,7 +29,7 @@ require (
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/shirou/gopsutil/v4 v4.26.11
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
-	github.com/valyala/fasthttp v1.84.0
+	github.com/valyala/fasthttp v1.85.0
 	github.com/vishvananda/netlink v1.3.1
 	github.com/xlzd/gotp v0.1.0
 	github.com/xtls/xray-core v1.260327.1-0.20261222153708-cb0b20ee851d
