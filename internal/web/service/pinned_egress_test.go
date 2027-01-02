@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -211,8 +212,36 @@ func TestPinToLostTargetIsNeverDialedDirectly(t *testing.T) {
 			}
 
 			storeTemplate(t, directOut+","+strings.ReplaceAll(tt.outbounds, `"enabled":false,`, ""), tt.balancers)
-			wantArrives(t, "enabled again", requests, hits)
+			wantArrives(t, "enabled again", map[string]func() error{"panel request": requests["panel request"]}, hits)
 		})
+	}
+}
+
+// The panel's own requests go on without the core, or nothing could repair it. A node would see this server's
+// address, token and all, whenever the core restarts.
+func TestNodeBehindAnOutboundWaitsForTheCore(t *testing.T) {
+	initDisabledOutboundsDB(t)
+	target, hits := egressTarget(t)
+	manager := useEgressManager(t)
+	storeTemplate(t, directOut+","+proxyOn, "")
+	if err := (&SettingService{}).SetPanelOutbound("proxy"); err != nil {
+		t.Fatal(err)
+	}
+	node := egressNode(t, target, "proxy")
+	requests := pinnedRequests(target, node, manager)
+	requests["certificate of the node"] = func() error {
+		overTLS := *node
+		overTLS.Scheme = "https"
+		_, err := (&NodeService{}).FetchCertFingerprint(t.Context(), &overTLS)
+		return err
+	}
+	wantArrives(t, "core stopped", map[string]func() error{"panel request": requests["panel request"]}, hits)
+	delete(requests, "panel request")
+	wantRefused(t, "core stopped", requests, hits)
+	for name, request := range requests {
+		if err := request(); !errors.Is(err, ErrNodeEgressDown) {
+			t.Errorf("%s = %v, which does not say that it is the core here", name, err)
+		}
 	}
 }
 
@@ -277,18 +306,22 @@ func TestPinnedEgressUsesLiveSharedTagBalancerOnARealCore(t *testing.T) {
 		t.Skip("set XRAY_E2E_BINARY to an xray built from go.mod's xray-core")
 	}
 	prepareV6OnlyE2E(t)
-	const selected = `{"protocol":"freedom","tag":"selected","sendThrough":"127.0.0.2",` + allowAll + `}`
+	answering := func(name string) *httptest.Server {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(name))
+		}))
+		t.Cleanup(server.Close)
+		return server
+	}
+	destination, member := answering("destination"), answering("selected")
+	selected := strings.Replace(`{"protocol":"freedom","tag":"selected",`+allowAll+`}`,
+		`"settings":{`, `"settings":{"redirect":"`+member.Listener.Addr().String()+`",`, 1)
 	const pool = `{"Tag":"proxy","Selector":["selected"]}`
 	const disabled = `{"protocol":"freedom","Tag":"proxy","enabled":false,` + allowAll + `}`
 	storeTemplateOnPort(t, freeLoopbackPort(t), directOut+","+selected+","+disabled, pool)
 	if err := (&SettingService{}).SetPanelOutbound("proxy"); err != nil {
 		t.Fatal(err)
 	}
-	destination := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host, _, _ := net.SplitHostPort(r.RemoteAddr)
-		_, _ = w.Write([]byte(host))
-	}))
-	t.Cleanup(destination.Close)
 	svc := &XrayService{}
 	if err := svc.RestartXrayFrom(true, XrayOriginPanelStartup); err != nil {
 		t.Fatalf("start the pinned core: %v", err)
@@ -300,8 +333,8 @@ func TestPinnedEgressUsesLiveSharedTagBalancerOnARealCore(t *testing.T) {
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(resp.Body)
-	if err != nil || string(body) != "127.0.0.2" {
-		t.Fatalf("destination client address = %q, %v; want the balancer member's address", body, err)
+	if err != nil || string(body) != "selected" {
+		t.Fatalf("the request reached %q, %v; want what the balancer's member redirects to", body, err)
 	}
 }
 

@@ -30,6 +30,8 @@ const (
 
 	nodeSilenceStartupGrace = 10 * time.Minute
 	nodeSilenceCooldown     = 6 * time.Hour
+	// nodeEgressGrace is how long the core here may lack the way to a pinned node before the node counts as down.
+	nodeEgressGrace = time.Minute
 )
 
 // processStartedAt anchors the node.silent startup grace: the web server restarts in-process.
@@ -110,6 +112,8 @@ type nodeHealth struct {
 	notified   bool
 	pending    int
 	presence   presenceLogState
+	// egressDownSince is zero while the core here leads to the node.
+	egressDownSince time.Time
 }
 
 type nodeHealthTransition struct {
@@ -338,7 +342,10 @@ func (j *NodeHeartbeatJob) probe(parent context.Context, n *model.Node, generati
 	ctx, cancel = context.WithTimeout(parent, nodeHeartbeatRequestTimeout)
 	patch, err := j.nodeService.Probe(ctx, n)
 	cancel()
-	patch.LastHeartbeat = j.now().Unix()
+	patch.ProbedAt = j.now().Unix()
+	if j.waitsForOwnCore(n, err) {
+		return service.HeartbeatPatch{}
+	}
 	if err != nil {
 		patch.Status = "offline"
 	} else {
@@ -431,6 +438,25 @@ func (j *NodeHeartbeatJob) publishSilence(n *model.Node, patch service.Heartbeat
 			"LastSeen": lastSeen.Local().Format("2006-01-02 15:04"),
 		}},
 	})
+}
+
+// waitsForOwnCore reports a probe that did not leave this panel, as its core is restarting or has not taken the
+// outbound of the node yet. The last word on the node then stands for a while.
+func (j *NodeHeartbeatJob) waitsForOwnCore(n *model.Node, probed error) bool {
+	j.dispatch.Lock()
+	defer j.dispatch.Unlock()
+	h := j.health[n.Id]
+	if h == nil {
+		return false
+	}
+	if !errors.Is(probed, service.ErrNodeEgressDown) {
+		h.egressDownSince = time.Time{}
+		return false
+	}
+	if h.egressDownSince.IsZero() {
+		h.egressDownSince = time.Now()
+	}
+	return time.Since(h.egressDownSince) < nodeEgressGrace
 }
 
 func (j *NodeHeartbeatJob) pollPresence(parent context.Context, node *model.Node, generation uint64) service.NodePresenceAttempt {

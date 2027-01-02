@@ -49,6 +49,10 @@ type HwidSlotStatus struct {
 const (
 	minHwidLength         = 6
 	hwidFingerprintLength = 12
+	// The devices listed for a subscription without a device limit: the ones seen last.
+	maxUnlimitedHwids = 100
+	// Advisory lock class, "XHWD".
+	hwidLockClass = 0x58485744
 )
 
 var errClientHwidWriteNotSerialized = errors.New("client HWID write requires the serialized transaction")
@@ -230,6 +234,16 @@ func subIDHasEnabledClient(tx *gorm.DB, subID string) (bool, error) {
 
 // EnforceHwidForSubID is the device gate of a subscription fetch. A registered device always
 // passes; a new one takes a slot while fewer than the limit are registered, else it is refused.
+
+// lockHwidsForSubID makes the writers of one subscription's devices take turns until tx ends, so what one
+// counted still holds when it writes. They share 1024 locks, or a bulk write could use up those of the server.
+func lockHwidsForSubID(tx *gorm.DB, subID string) error {
+	if tx.Name() != database.DialectPostgres {
+		return nil
+	}
+	return tx.Exec("SELECT pg_advisory_xact_lock(?, hashtext(?) & 1023)", hwidLockClass, subID).Error
+}
+
 func (s *ClientService) EnforceHwidForSubID(subID string, req HwidRequest) (HwidGateResult, error) {
 	return s.EnforceHwidForSubIDWithContext(context.Background(), subID, req)
 }
@@ -297,6 +311,9 @@ func (s *ClientService) EnforceHwidForSubIDWithContext(ctx context.Context, subI
 	}
 
 	err = db.Transaction(func(tx *gorm.DB) error {
+		if err := lockHwidsForSubID(tx, subID); err != nil {
+			return err
+		}
 		limit, err := lockHwidLimitForSubID(tx, subID, policy.defaultLimit)
 		if err != nil {
 			return err
@@ -368,6 +385,9 @@ func trackUnlimitedHwid(db *gorm.DB, subID string, req HwidRequest, policy hwidP
 	limited := false
 	now := time.Now().UnixMilli()
 	err := db.Transaction(func(tx *gorm.DB) error {
+		if err := lockHwidsForSubID(tx, subID); err != nil {
+			return err
+		}
 		// A row landing behind setClientLimitHwidByEmailTx's trim would stay registered
 		// above the limit, so the caller's read does not count here.
 		limit, err := effectiveHwidLimitForSubID(tx, subID, policy.defaultLimit)
@@ -380,10 +400,14 @@ func trackUnlimitedHwid(db *gorm.DB, subID string, req HwidRequest, policy hwidP
 		if err := policy.deleteStaleHwids(tx, subID); err != nil {
 			return err
 		}
-		return tx.Clauses(clause.OnConflict{
+		if err := tx.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "sub_id"}, {Name: "hwid_hash"}},
 			DoUpdates: clause.AssignmentColumns([]string{"last_seen", "user_agent", "device_os", "os_version", "device_model"}),
-		}).Create(&model.ClientHwid{SubID: subID, HwidHash: hashHwid(req.Hwid), FirstSeen: now, LastSeen: now, UserAgent: req.UserAgent, DeviceOS: req.DeviceOS, OsVersion: req.OsVersion, DeviceModel: req.DeviceModel}).Error
+		}).Create(&model.ClientHwid{SubID: subID, HwidHash: hashHwid(req.Hwid), FirstSeen: now, LastSeen: now, UserAgent: req.UserAgent, DeviceOS: req.DeviceOS, OsVersion: req.OsVersion, DeviceModel: req.DeviceModel}).Error; err != nil {
+			return err
+		}
+		// A subscription without a device limit still lists only the devices seen last.
+		return trimClientHwidsForSubID(tx, subID, maxUnlimitedHwids)
 	})
 	if err != nil {
 		logger.Warning("track HWID for unlimited subscription failed:", err)
@@ -613,6 +637,9 @@ func (s *ClientService) SetClientHwidBlocked(email string, id int, blocked bool)
 		if subID == "" {
 			return errors.New("client has no subscription id")
 		}
+		if err := lockHwidsForSubID(tx, subID); err != nil {
+			return err
+		}
 		if !blocked {
 			if err := requireFreeHwidSlotToUnblock(tx, subID, id); err != nil {
 				return err
@@ -741,6 +768,9 @@ func trimClientHwidsForSubID(tx *gorm.DB, subID string, limit int) error {
 	if subID == "" || limit <= 0 {
 		return nil
 	}
+	if err := lockHwidsForSubID(tx, subID); err != nil {
+		return err
+	}
 	var keep []int
 	if err := tx.Model(&model.ClientHwid{}).
 		Where("sub_id = ? AND blocked = ?", subID, false).
@@ -750,8 +780,8 @@ func trimClientHwidsForSubID(tx *gorm.DB, subID string, limit int) error {
 		Pluck("id", &keep).Error; err != nil {
 		return err
 	}
-	if len(keep) == 0 {
-		return tx.Where("sub_id = ? AND blocked = ?", subID, false).Delete(&model.ClientHwid{}).Error
+	if len(keep) < limit {
+		return nil
 	}
 	return tx.Where("sub_id = ? AND blocked = ? AND id NOT IN ?", subID, false, keep).Delete(&model.ClientHwid{}).Error
 }

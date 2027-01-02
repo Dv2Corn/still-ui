@@ -79,14 +79,10 @@ func ParseSubscriptionBody(body []byte) ([]Outbound, []string, error) {
 			// Ignore unparseable lines (comments, unsupported protocols, etc.)
 			continue
 		}
-		identity := res.Identity
 		// A repeated identity would share one stored tag, shifting both tags on every refresh.
-		if n := seen[res.Identity]; n > 0 {
-			identity = fmt.Sprintf("%s#%d", res.Identity, n)
-		}
+		identities = append(identities, RepeatedIdentity(res.Identity, seen[res.Identity]))
 		seen[res.Identity]++
 		outbounds = append(outbounds, res.Outbound)
-		identities = append(identities, identity)
 	}
 	return outbounds, identities, nil
 }
@@ -413,16 +409,53 @@ func applyXhttpParams(xh map[string]any, p url.Values) {
 }
 
 func vmessIdentity(j map[string]any) string {
-	// Remove ps (remark) for identity
+	reality := getString(j, "tls", "") == "reality"
 	core := map[string]any{}
 	for k, v := range j {
-		if k == "ps" {
+		if k == "ps" || (reality && realityPerRequestParams[k]) {
 			continue
 		}
 		core[k] = v
 	}
 	b, _ := json.Marshal(core)
 	return "vmess:" + string(b)
+}
+
+// RepeatedIdentity is the identity of the nth further link in a document that shares one.
+func RepeatedIdentity(identity string, n int) string {
+	if n == 0 {
+		return identity
+	}
+	return fmt.Sprintf("%s#%d", identity, n)
+}
+
+// OutdatedIdentity reports an identity stored when vmess still kept REALITY's per-request
+// params, with the one its link has now. A repeat number is dropped: it has to be given anew.
+func OutdatedIdentity(stored string) (current string, outdated bool) {
+	raw, isVmess := strings.CutPrefix(stored, "vmess:")
+	if !isVmess {
+		return stored, false
+	}
+	var j map[string]any
+	if err := json.NewDecoder(strings.NewReader(raw)).Decode(&j); err != nil {
+		return stored, false
+	}
+	current = vmessIdentity(j)
+	return current, !strings.HasPrefix(stored, current)
+}
+
+// ShadowsocksServer names the server of an ss identity the same under every name of its cipher. A repeat
+// number is dropped: an identity ends in the port, so a "#" and digits behind it are one.
+func ShadowsocksServer(identity string) (server string, ok bool) {
+	rest, ok := strings.CutPrefix(identity, "ss:")
+	if !ok {
+		return "", false
+	}
+	method, server, _ := strings.Cut(rest, ":")
+	if i := strings.LastIndexByte(server, '#'); i > strings.LastIndexByte(server, ':') {
+		server = server[:i]
+	}
+	return common.ShadowsocksClientMethod(method) + ":" + server, true
 }
 
 // --- vless / trojan (URL forms) ---
@@ -474,7 +507,7 @@ func parseTrojan(link string) (*ParseResult, error) {
 	if u.Scheme != "trojan" {
 		return nil, fmt.Errorf("not trojan")
 	}
-	pw := u.User.Username()
+	pw := userinfoSecret(u)
 	host := u.Hostname()
 	port := defaultPort(u.Port(), 443)
 	params := u.Query()
@@ -628,6 +661,17 @@ func rawQueryPlugin(rawQuery string) string {
 
 // --- hysteria2 ---
 
+// Hysteria2HopPorts is the hop range a link asks for in mport or in its address. An outbound drops it
+// beside a relay, while a client that knows no relay still hops.
+func Hysteria2HopPorts(link string) string {
+	link, hopPorts := cutHysteria2HopPorts(strings.TrimSpace(link))
+	u, _, err := parseShareURL(link)
+	if err != nil {
+		return ""
+	}
+	return firstNonEmpty(strings.TrimSpace(firstParam(u.Query(), "mport")), hopPorts)
+}
+
 func parseHysteria2(link string) (*ParseResult, error) {
 	link, hopPorts := cutHysteria2HopPorts(link)
 	u, remark, err := parseShareURL(link)
@@ -637,11 +681,7 @@ func parseHysteria2(link string) (*ParseResult, error) {
 	if u.Scheme != "hysteria2" && u.Scheme != "hy2" {
 		return nil, fmt.Errorf("not hysteria2")
 	}
-	// Userpass auth arrives as user:pass; apernet/hysteria parseURI joins the halves back.
-	auth := u.User.Username()
-	if password, ok := u.User.Password(); ok {
-		auth += ":" + password
-	}
+	auth := userinfoSecret(u)
 	host := u.Hostname()
 	port := defaultPort(u.Port(), 443)
 	params := u.Query()
@@ -669,6 +709,7 @@ func parseHysteria2(link string) (*ParseResult, error) {
 	applyFinalMask(stream, params)
 	applyHysteria2Obfs(stream, params)
 	applyHysteria2Hop(stream, params)
+	maskcompat.NormalizeSocketMask(stream["finalmask"])
 
 	identity := "hysteria2:" + auth + "@" + host + ":" + strconv.Itoa(port) + "?" + canonicalQuery(params)
 
@@ -723,7 +764,7 @@ func cutHysteria2HopPorts(link string) (string, string) {
 // --- wireguard ---
 
 func parseWireguard(link string) (*ParseResult, error) {
-	u, remark, err := parseShareURL(link)
+	u, remark, err := parseShareURL(escapeUserinfoSlashes(link))
 	if err != nil {
 		return nil, err
 	}
@@ -751,11 +792,11 @@ func parseWireguard(link string) (*ParseResult, error) {
 	}
 
 	peer := map[string]any{
-		"publicKey":  firstParam(params, "publickey", "publicKey", "public_key", "peerPublicKey"),
+		"publicKey":  keyParam(params, "publickey", "publicKey", "public_key", "peerPublicKey"),
 		"endpoint":   endpoint,
 		"allowedIPs": allowed,
 	}
-	if psk := firstParam(params, "presharedkey", "preshared_key", "pre-shared-key", "psk"); psk != "" {
+	if psk := keyParam(params, "presharedkey", "preshared_key", "pre-shared-key", "psk"); psk != "" {
 		peer["preSharedKey"] = psk
 	}
 	if ka := firstParam(params, "keepalive", "persistentkeepalive", "persistent_keepalive"); ka != "" {
@@ -806,6 +847,26 @@ func parseWireguard(link string) (*ParseResult, error) {
 	return &ParseResult{Outbound: ob, Identity: identity}, nil
 }
 
+// escapeUserinfoSlashes keeps a base64 private key pasted unescaped in the userinfo:
+// url.Parse ends the authority at the first "/" and would dial a host named after the key.
+func escapeUserinfoSlashes(link string) string {
+	start := strings.Index(link, "://") + len("://")
+	end := len(link)
+	if i := strings.IndexAny(link[start:], "?#"); i >= 0 {
+		end = start + i
+	}
+	at := strings.LastIndex(link[start:end], "@")
+	if at < 0 {
+		return link
+	}
+	return link[:start] + strings.ReplaceAll(link[start:start+at], "/", "%2F") + link[start+at:]
+}
+
+// keyParam reads a base64 key: it never holds a space, so one is a "+" the link left unescaped.
+func keyParam(p url.Values, keys ...string) string {
+	return strings.ReplaceAll(firstParam(p, keys...), " ", "+")
+}
+
 // --- amneziawg (vpn://) ---
 
 // maxAmneziaVPNPayload bounds the inflated AmneziaVPN key; a real one is a few KiB.
@@ -853,6 +914,8 @@ func amneziaVPNKeyConf(zlibData []byte, inflateBudget *int) (conf, description s
 	}
 	var key struct {
 		Description string `json:"description"`
+		DNS1        string `json:"dns1"`
+		DNS2        string `json:"dns2"`
 		Containers  []struct {
 			Awg *struct {
 				LastConfig string `json:"last_config"`
@@ -873,7 +936,9 @@ func amneziaVPNKeyConf(zlibData []byte, inflateBudget *int) (conf, description s
 			return "", "", err
 		}
 		if last.Config != "" {
-			return last.Config, key.Description, nil
+			// The app fills these only when it exports a .conf file, not in the key.
+			dns := strings.NewReplacer("$PRIMARY_DNS", key.DNS1, "$SECONDARY_DNS", key.DNS2)
+			return dns.Replace(last.Config), key.Description, nil
 		}
 	}
 	return "", "", fmt.Errorf("amneziavpn key has no amneziawg container")
@@ -1136,11 +1201,11 @@ func applyFinalMask(stream map[string]any, p url.Values) {
 			sanitizeFinalMaskQuicParams(parsed)
 			maskcompat.UpgradeLegacyXdns(parsed)
 			maskcompat.UpgradeLegacyUDPHop(parsed)
-			maskcompat.NormalizeSocketMask(parsed)
 			stream["finalmask"] = parsed
 		}
 	}
 	applyMkcpLegacyFromShare(stream, p)
+	maskcompat.NormalizeSocketMask(stream["finalmask"])
 	streamcompat.ReplaceRefusedValues(stream)
 }
 
@@ -1301,17 +1366,11 @@ func applyHysteria2Obfs(stream map[string]any, p url.Values) {
 // already supplied via fm= wins.
 func applyHysteria2Hop(stream map[string]any, p url.Values) {
 	ports := firstParam(p, "mport")
-	if ports == "" {
+	if ports == "" || maskcompat.HasUDPHopMask(stream["finalmask"]) {
 		return
 	}
 	finalmask := ensureChildMap(stream, "finalmask")
 	masks, _ := finalmask["udp"].([]any)
-	for _, rawMask := range masks {
-		mask, _ := rawMask.(map[string]any)
-		if maskType, _ := mask["type"].(string); maskType == "udphop" {
-			return
-		}
-	}
 	finalmask["udp"] = append(masks, map[string]any{
 		"type": "udphop",
 		"settings": map[string]any{
@@ -1461,6 +1520,16 @@ func parseShareURL(link string) (*url.URL, string, error) {
 	return u, decodeHash(fragment), err
 }
 
+// userinfoSecret is the whole userinfo of a scheme that has one secret there: url.Parse cuts a
+// raw ":" in it into user and password, and apernet/hysteria's parseURI joins them back too.
+func userinfoSecret(u *url.URL) string {
+	secret := u.User.Username()
+	if password, ok := u.User.Password(); ok {
+		secret += ":" + password
+	}
+	return secret
+}
+
 // decodeHash path-unescapes a remark, since a "+" in a fragment is a plus, not a space.
 func decodeHash(h string) string {
 	if h == "" {
@@ -1570,6 +1639,10 @@ func padBase64(s string) string {
 }
 
 func base64DecodeFlexible(s string) (string, error) {
+	// Exporters that escape the whole userinfo write the padding as %3D.
+	if dec, err := url.PathUnescape(s); err == nil {
+		s = dec
+	}
 	s = padBase64(s)
 	if b, err := base64.StdEncoding.DecodeString(s); err == nil {
 		return string(b), nil

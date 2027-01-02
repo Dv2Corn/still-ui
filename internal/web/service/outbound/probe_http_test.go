@@ -154,6 +154,77 @@ func mustJSON(t *testing.T, v any) string {
 	return string(b)
 }
 
+// The core opens a VLESS reverse tunnel at start, so a test of any outbound registered the
+// temporary instance as a second bridge at the portal and took part of its users.
+func TestBuildBatchTestConfigOpensNoReverseTunnel(t *testing.T) {
+	reverse := func(tag, protocol, key string) map[string]any {
+		return map[string]any{"tag": tag, "protocol": protocol, "settings": map[string]any{
+			"address": "portal.example.com", key: map[string]any{"tag": "from-portal"},
+		}}
+	}
+	items := []*httpBatchItem{
+		{tag: "other", outbound: map[string]any{"tag": "other", "protocol": "socks"}},
+		{tag: "tested-bridge", outbound: reverse("tested-bridge", "vless", "reverse")},
+	}
+	cfg := buildBatchTestConfig(items, []any{
+		reverse("bridge", "vless", "reverse"),
+		reverse("bridge-core-spelling", "VLESS", "Reverse"),
+	}, []int{61021, 61022})
+
+	var outbounds []struct {
+		Tag      string         `json:"tag"`
+		Settings map[string]any `json:"settings"`
+	}
+	if err := json.Unmarshal(cfg.OutboundConfigs, &outbounds); err != nil {
+		t.Fatalf("unmarshal outbounds: %v", err)
+	}
+	want := map[string]map[string]any{
+		"bridge":               {"address": "portal.example.com"},
+		"bridge-core-spelling": {"address": "portal.example.com"},
+		"other":                nil,
+		"tested-bridge":        {"address": "portal.example.com"},
+	}
+	got := map[string]map[string]any{}
+	for _, ob := range outbounds {
+		got[ob.Tag] = ob.Settings
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("temporary instance outbounds = %v, want %v", got, want)
+	}
+}
+
+// The running config puts a socket mask last, or the core refuses every dial. A test that does not
+// calls a working outbound dead.
+func TestBuildBatchTestConfigPutsSocketMasksLast(t *testing.T) {
+	outbound := func(tag string) map[string]any {
+		return map[string]any{"tag": tag, "protocol": "vless", "streamSettings": map[string]any{
+			"network": "kcp", "finalmask": map[string]any{"udp": []any{
+				map[string]any{"type": "xicmp"}, map[string]any{"type": "mkcp-legacy"},
+			}},
+		}}
+	}
+	items := []*httpBatchItem{{tag: "template"}, {tag: "subscription", outbound: outbound("subscription")}}
+	cfg := buildBatchTestConfig(items, []any{outbound("template")}, []int{61021, 61022})
+	var built []struct {
+		Tag            string `json:"tag"`
+		StreamSettings struct {
+			Finalmask struct {
+				UDP []struct {
+					Type string `json:"type"`
+				} `json:"udp"`
+			} `json:"finalmask"`
+		} `json:"streamSettings"`
+	}
+	if err := json.Unmarshal(cfg.OutboundConfigs, &built); err != nil || len(built) != 2 {
+		t.Fatalf("outbounds = %s, err %v, want both", cfg.OutboundConfigs, err)
+	}
+	for _, ob := range built {
+		if masks := ob.StreamSettings.Finalmask.UDP; len(masks) != 2 || masks[1].Type != "xicmp" {
+			t.Errorf("%s: udp masks = %v, want xicmp last", ob.Tag, masks)
+		}
+	}
+}
+
 func TestBuildBatchTestConfig(t *testing.T) {
 	items := []*httpBatchItem{
 		{tag: "wg-sub", outbound: map[string]any{"tag": "wg-sub", "protocol": "wireguard"}},

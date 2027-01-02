@@ -259,7 +259,7 @@ func recordExternalSubscriptionFetchContext(ctx context.Context, rawURL string, 
 	}
 	lastFetchError := ""
 	if fetchErr != nil {
-		lastFetchError = common.TruncateStatusText(service.WithoutRequestURL(fetchErr).Error())
+		lastFetchError = common.TruncateStatusText(netsafe.WithoutRequestURL(fetchErr).Error())
 	}
 	if err := db.WithContext(ctx).
 		Model(&model.ClientExternalLink{}).
@@ -280,7 +280,7 @@ func doFetchSubscriptionLinks(rawURL string) ([]string, error) {
 func doFetchSubscriptionLinksContext(ctx context.Context, rawURL string) ([]string, bool, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		return nil, false, service.WithoutRequestURL(err)
+		return nil, false, netsafe.WithoutRequestURL(err)
 	}
 	// A provider on the operator's own network is fetched; the hops a public provider picks by
 	// redirecting stay held to public addresses.
@@ -300,7 +300,7 @@ func doFetchSubscriptionLinksContext(ctx context.Context, rawURL string) ([]stri
 	}
 	resp, err := subscriptionHTTPClient.Do(req)
 	if err != nil {
-		return nil, true, service.WithoutRequestURL(err)
+		return nil, true, netsafe.WithoutRequestURL(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {

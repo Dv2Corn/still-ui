@@ -1,11 +1,22 @@
 package service
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
 	"errors"
+	"math/big"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
@@ -42,12 +53,57 @@ func useFakePortHopHost(t *testing.T) *fakePortHopHost {
 	return fake
 }
 
+var (
+	hopCertOnce sync.Once
+	hopCertFile string
+	hopKeyFile  string
+)
+
+// Hysteria does not start without TLS, so every hop fixture carries a certificate.
+func hopCertPaths() (string, string) {
+	hopCertOnce.Do(func() {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			panic(err)
+		}
+		template := x509.Certificate{
+			SerialNumber: big.NewInt(1),
+			Subject:      pkix.Name{CommonName: "hop.test"},
+			NotBefore:    time.Now().Add(-time.Hour),
+			NotAfter:     time.Now().Add(24 * time.Hour),
+			DNSNames:     []string{"hop.test"},
+		}
+		der, err := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)
+		if err != nil {
+			panic(err)
+		}
+		keyDER, err := x509.MarshalECPrivateKey(key)
+		if err != nil {
+			panic(err)
+		}
+		dir, err := os.MkdirTemp("", "hop-cert-")
+		if err != nil {
+			panic(err)
+		}
+		hopCertFile = filepath.Join(dir, "hop.crt")
+		hopKeyFile = filepath.Join(dir, "hop.key")
+		if err := os.WriteFile(hopCertFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
+			panic(err)
+		}
+		if err := os.WriteFile(hopKeyFile, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
+			panic(err)
+		}
+	})
+	return hopCertFile, hopKeyFile
+}
+
 func hopStream(ports string, redirect bool) string {
 	flag := "false"
 	if redirect {
 		flag = "true"
 	}
-	return `{"network":"hysteria","finalmask":{"quicParams":{"udpHop":{"ports":"` + ports + `","interval":"5-10","redirect":` + flag + `}}}}`
+	cert, key := hopCertPaths()
+	return `{"network":"hysteria","security":"tls","tlsSettings":{"certificates":[{"certificateFile":"` + cert + `","keyFile":"` + key + `"}]},"finalmask":{"quicParams":{"udpHop":{"ports":"` + ports + `","interval":"5-10","redirect":` + flag + `}}}}`
 }
 
 func hopInbound(port int, ports string, redirect bool) *model.Inbound {
@@ -159,7 +215,8 @@ func TestPortHopRangesAndUDPPortsOfOneHostStayApart(t *testing.T) {
 		return &model.Inbound{Enable: true, Port: port, Protocol: model.VLESS, StreamSettings: `{"network":"tcp"}`, Settings: vlessSettings}
 	}
 	udp := func(port int) *model.Inbound {
-		return &model.Inbound{Enable: true, Port: port, Protocol: model.Hysteria, StreamSettings: `{"network":"hysteria"}`, Settings: `{"clients":[]}`}
+		cert, key := hopCertPaths()
+		return &model.Inbound{Enable: true, Port: port, Protocol: model.Hysteria, StreamSettings: `{"network":"hysteria","security":"tls","tlsSettings":{"certificates":[{"certificateFile":"` + cert + `","keyFile":"` + key + `"}]}}`, Settings: `{"clients":[]}`}
 	}
 
 	// PostgreSQL may skip a sequence value, so the id is read back, not assumed to be 1.

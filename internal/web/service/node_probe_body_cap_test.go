@@ -74,6 +74,7 @@ func TestProbeRefusesAnOversizedPanelGuid(t *testing.T) {
 }
 
 func TestProbePresenceReportEnvelope(t *testing.T) {
+	setupSettingMtlsDB(t)
 	const zero = `{"hosts":{"peer":{"ageMs":0,"emails":[],"active":[],"coverage":true}}}`
 	const empty = `{"hosts":{"peer":{"emails":[""],"active":[]}}}`
 	reportAtSize := func(n int) string {

@@ -32,7 +32,7 @@ func TestPushGuardChecksKeysSpelledWithFoldingRunes(t *testing.T) {
 		},
 	}
 	for name, ib := range cases {
-		if err := validatePushedInbound(ib, nil); err == nil {
+		if err := validatePushedInbound(nil, ib, nil); err == nil {
 			t.Errorf("%s: pushed inbound accepted, want refused", name)
 		}
 	}

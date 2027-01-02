@@ -356,7 +356,13 @@
         "nodeOutdated": "Um nó participante é antigo demais para transferir entradas. Atualize primeiro o painel dele.",
         "invalid": "Solicitação inválida ou entrada incompatível.",
         "conflict": "A entrada ou suas dependências conflitam com o destino.",
-        "changed": "A entrada mudou ou já está sendo movida."
+        "changed": "A entrada mudou ou já está sendo movida.",
+        "abandon": "Desistir desta transferência",
+        "abandonConfirm": "A entrada fica em {name} e continua desativada se a transferência já a tiver parado. Faça isso somente se o outro servidor não existir mais ou estiver inacessível. Se ele voltar, será instruído a remover a cópia que não deveria ter.",
+        "held": "Outro painel está transferindo {name} desde {time}, por isso não é possível alterá-la aqui.",
+        "release": "Liberar",
+        "releaseConfirm": "Libere somente se o outro painel não existir mais ou tiver desistido da transferência. A entrada fica aqui como está agora.",
+        "hostBound": "A entrada usa algo do servidor em que é executada, como um arquivo, um socket ou um endereço local, ou uma variável de ambiente. Remova essa configuração, transfira a entrada e configure-a novamente no destino."
       },
       "totalDownUp": "Total Enviado/Recebido",
       "totalUsage": "Uso Total",
@@ -725,8 +731,8 @@
         "realClientIpPresetOff": "Desligado / direto",
         "realClientIpPresetCloudflare": "Cloudflare CDN",
         "realClientIpPresetProxyProtocol": "Relay L4 / Spectrum (PROXY)",
-        "realClientIpTrustedHeaderTransportWarn": "Trusted X-Forwarded-For é válido apenas em WebSocket, HTTPUpgrade e XHTTP. No transporte atual este cabeçalho é ignorado.",
-        "realClientIpProxyProtocolTransportWarn": "PROXY protocol não é suportado neste transporte (mKCP). Use TCP/RAW, WebSocket, HTTPUpgrade, gRPC ou XHTTP.",
+        "realClientIpTrustedHeaderTransportWarn": "Trusted X-Forwarded-For é válido apenas em WebSocket, HTTPUpgrade, gRPC e XHTTP. No transporte atual este cabeçalho é ignorado.",
+        "realClientIpProxyProtocolTransportWarn": "PROXY protocol não é suportado neste transporte (UDP). Use TCP/RAW, WebSocket, HTTPUpgrade, gRPC ou XHTTP.",
         "addressPortStrategy": "Estratégia endereço+porta",
         "tryDelayMs": "Atraso de tentativa (ms)",
         "prioritizeIPv6": "Priorizar IPv6",
@@ -851,7 +857,7 @@
         },
         "masque": {
           "addressPool": "Pool de endereços",
-          "addressPoolDesc": "Os endereços do túnel são atribuídos a partir destes prefixos — no máximo um IPv4 e um IPv6."
+          "addressPoolDesc": "Os endereços do túnel são atribuídos a partir destes prefixos — no máximo um IPv4 e um IPv6. Informe o endereço do próprio servidor com o tamanho do prefixo, por exemplo 10.14.0.1/24."
         },
         "tunDesc": "Tipo de adaptador",
         "tunDescTooltip": "Somente Windows: o tipo de túnel com que um novo adaptador Wintun é criado. Vazio significa Wintun.",
@@ -887,7 +893,17 @@
           "ruMobileReality": "Escolha um destino abaixo: Buscar alvos verifica sites candidatos a partir deste servidor. Prefira um site popular e não bloqueado no país dos seus clientes em vez de um único site estrangeiro conhecido. Dê aos clientes o flow xtls-rprx-vision.",
           "ruMobileXhttp": "Escolha um destino abaixo: Buscar alvos verifica sites candidatos a partir deste servidor. Deixe o flow dos clientes vazio: XTLS Vision não funciona sobre XHTTP. O cliente precisa de suporte a XHTTP: apps baseados em Xray-core ou mihomo 1.19.22 e posteriores. Um download continua sendo uma única resposta HTTP em uma única conexão TCP, então o XHTTP sozinho não evita o corte após os primeiros 12–16 KB.",
           "ruMobileHysteria": "Defina o certificado abaixo. UDP 443 costuma funcionar no modo de lista branca, quando o TCP é cortado após os primeiros 12–16 KB. A ofuscação está desligada para máxima compatibilidade com clientes."
-        }
+        },
+        "visionTestseedHint": "Aplica-se apenas a clientes que usam o flow xtls-rprx-vision; nos demais casos é ignorado.",
+        "xhttpDownloadStreamOne": "O download separado é incompatível com stream-one.",
+        "xhttpDownloadNetwork": "Selecione XHTTP como transporte de download.",
+        "xhttpDownloadAddress": "Informe um endereço de download.",
+        "xhttpDownloadPort": "Informe uma porta de 1 a 65535.",
+        "xhttpDownloadSecurity": "Selecione none, TLS ou REALITY.",
+        "realityPublicKeyInvalid": "Informe uma chave pública REALITY de 32 bytes em base64url sem preenchimento.",
+        "realityShortIdInvalid": "Informe até 8 bytes hexadecimais.",
+        "mldsa65VerifyInvalid": "Informe uma chave ML-DSA-65 de 1952 bytes em base64url sem preenchimento.",
+        "shadowsocksUdpPortTaken": "mKCP e XHTTP sobre HTTP/3 já usam esta porta para UDP, então o Shadowsocks não pode oferecer UDP nela também. Defina a rede do Shadowsocks como TCP."
       },
       "info": {
         "mode": "Modo",
@@ -911,7 +927,8 @@
         "showCredentials": "Mostrar credenciais",
         "hideCredentials": "Ocultar credenciais",
         "remoteDnsHint": "Em clientes compatíveis, use socks5h:// para que o proxy resolva os nomes de domínio e aplique as regras de roteamento por domínio.",
-        "peerNumberConfig": "Config Peer {n}"
+        "peerNumberConfig": "Config Peer {n}",
+        "peerNumberLink": "Link Peer {n}"
       },
       "sniffingDestOverride": "Substituição de destino",
       "changeIdLabel": "ID do Inbound (tag)",
@@ -960,7 +977,11 @@
       "firstRun": {
         "title": "Comece com uma entrada pronta",
         "manual": "Configurar manualmente"
-      }
+      },
+      "vlessRttLabel": "Modo RTT do cliente",
+      "vlessRtt0": "0-RTT (reuso de ticket)",
+      "vlessRtt1": "1-RTT (handshake completo)",
+      "trafficResetZoneHint": "É executada no fuso horário {zone} do painel que gerencia esta entrada. Se você alterar o agendamento aqui, ele seguirá o fuso horário deste painel, a menos que aquele painel ainda gerencie a entrada."
     },
     "clients": {
       "tabBasics": "Básico",
@@ -1313,7 +1334,6 @@
       "resetConfirmTitle": "Redefinir tráfego do grupo {name}?",
       "resetConfirmContent": "Isso redefine apenas o contador de tráfego do grupo. Os contadores de cada cliente não são afetados.",
       "resetSuccess": "Tráfego do grupo {name} redefinido.",
-      "adjustSuccess": "Ajustados {count} cliente(s) em {name}.",
       "emptyForAction": "Este grupo ainda não tem clientes.",
       "deleteGroupOnly": "Excluir grupo (manter clientes)",
       "deleteClients": "Excluir clientes do grupo",
@@ -1356,7 +1376,7 @@
       "restartPanel": "Reiniciar painel",
       "restartConfirmTitle": "Reiniciar {name}?",
       "restartXrayContent": "As conexões Xray ativas neste nó serão interrompidas.",
-      "restartPanelContent": "O painel e os serviços de assinatura do nó serão reiniciados e poderão ficar indisponíveis temporariamente. Requer um token de API node-admin ou admin no nó.",
+      "restartPanelContent": "O painel e os serviços de assinatura do nó serão reiniciados e poderão ficar indisponíveis temporariamente. Requer um token de API node-admin ou admin no nó. Com mTLS, só funciona um token node-admin.",
       "addNode": "Adicionar nó",
       "editNode": "Editar nó",
       "onlineOnNode": "{synced} online nos inbounds importados para este painel, {total} online no nó no total",
@@ -1376,7 +1396,7 @@
       "allowPrivateAddress": "Permitir endereço privado",
       "allowPrivateAddressHint": "Ativar apenas para nós em uma rede privada ou VPN.",
       "outboundTag": "Outbound de conexão",
-      "outboundTagHint": "Roteie o tráfego da API do painel deste nó pelo outbound Xray selecionado. Um inbound de ponte loopback é adicionado automaticamente à configuração em execução e aplicado ao vivo. Deixe em branco para uma conexão direta.",
+      "outboundTagHint": "Roteie o tráfego da API do painel deste nó pelo outbound Xray selecionado. Um inbound de ponte loopback é adicionado automaticamente à configuração em execução e aplicado ao vivo. Deixe em branco para uma conexão direta. Com um outbound selecionado, o nó nunca é contatado diretamente; portanto, não pode ser alcançado enquanto o Xray estiver parado neste painel.",
       "outboundTagPlaceholder": "Conexão direta",
       "inboundSyncMode": "Importação de inbounds",
       "inboundSyncModeHint": "Escolha quais inbounds importar deste nó. Nós existentes importam todos por padrão.",
@@ -1418,7 +1438,7 @@
       "subNode": "Subnó",
       "subNodeTip": "Somente leitura: um nó descendente acessado através de {parent}. Gerencie-o pelo próprio painel de {parent}.",
       "deleteConfirmTitle": "Excluir o nó \"{name}\"?",
-      "deleteConfirmContent": "Isso interrompe o monitoramento do nó. O painel remoto em si não é afetado.",
+      "deleteConfirmContent": "Este painel deixa de gerenciar e monitorar o nó. Exclua ou mova antes as entradas dele. O servidor continua funcionando, mas sem as regras do roteamento compartilhado.",
       "onlineStale": "Última contagem online conhecida",
       "onlineUnavailable": "Contagem online indisponível",
       "onlineIncomplete": "A contagem online da frota está incompleta",
@@ -1489,7 +1509,7 @@
         "tooMany": "No máximo 200 regras.",
         "saved": "Roteamento compartilhado salvo",
         "unsupported": "O painel deste nó é antigo demais. Atualize-o.",
-        "forbidden": "O token de API do nó não pode gerenciar o roteamento. Use um token de Administrador ou Administrador de nó.",
+        "forbidden": "O token de API do nó não pode gerenciar o roteamento. Use um token de Administrador ou Administrador de nó. Com mTLS, só funciona um token de Administrador de nó.",
         "refused": "Roteamento recusado",
         "state": {
           "synced": "Sincronizado",
@@ -1600,7 +1620,8 @@
           "expired": "Expirado",
           "revoked": "Revogado"
         }
-      }
+      },
+      "apiTokenOtherServer": "O token salvo pertence ao servidor para o qual foi informado. Informe o token deste servidor ou crie um novo nele."
     },
     "settings": {
       "defaultTag": "Padrão",
@@ -1648,7 +1669,7 @@
       "pageSize": "Tamanho da Paginação",
       "pageSizeDesc": "Definir o tamanho da página para a tabela de entradas. (0 = desativado)",
       "panelOutbound": "Saída do tráfego do painel",
-      "panelOutboundDesc": "Encaminha as requisições do próprio painel — verificações de versão e downloads do painel/Xray, Telegram e a atualização normal de arquivos geo — por esta saída do Xray para contornar a filtragem de GitHub/Telegram no servidor. Uma entrada ponte local é adicionada automaticamente à configuração em execução e aplicada ao vivo. A Atualização Automática de Geodata nativa do Xray não é afetada; ela tem sua própria saída de download. Deixe vazio para conexão direta.",
+      "panelOutboundDesc": "Encaminha as requisições do próprio painel — verificações de versão e downloads do painel/Xray, Telegram, as solicitações de conta de WARP/NordVPN/PIA e a atualização normal de arquivos geo — por esta saída do Xray para contornar a filtragem de GitHub/Telegram no servidor. Uma entrada ponte local é adicionada automaticamente à configuração em execução e aplicada ao vivo. A Atualização Automática de Geodata nativa do Xray não é afetada; ela tem sua própria saída de download. Deixe vazio para conexão direta.",
       "panelOutboundPh": "Conexão direta",
       "datepicker": "Tipo de Calendário",
       "datepickerPlaceholder": "Selecionar data",
@@ -2484,7 +2505,11 @@
       "connLogSourceMasked": "Somente a rede (/24 em IPv4, /48 em IPv6)",
       "connLogPrivacyHint": "Este registro contém dados pessoais: guarde só o necessário. Ele fica ao lado do banco de dados do painel, não dentro dele nem nos backups. Uma mudança vale para as conexões novas; o que já foi gravado fica como está até expirar.",
       "auditLogRetention": "Manter entradas de auditoria (dias)",
-      "auditLogRetentionDesc": "Entradas mais antigas são apagadas a cada hora; a cadeia continua verificável."
+      "auditLogRetentionDesc": "Entradas mais antigas são apagadas a cada hora; a cadeia continua verificável.",
+      "subHappProxyPingMode": "Modo de ping via proxy",
+      "subHappProxyPingModeDesc": "Como o Happ faz o ping via proxy (GET ou HEAD). Duas requisições podem usar conexões separadas ou compartilhar uma só (Keep-Alive). O Happ exige um Provider ID para isso.",
+      "subHappProxyPingDouble": "Duas requisições (sem Keep-Alive)",
+      "subHappProxyPingKeepalive": "Duas requisições (Keep-Alive)"
     },
     "xray": {
       "openvpnImport": {
@@ -2763,7 +2788,8 @@
         "tcpKeepAliveIdleS": "TCP keep-alive idle (s)",
         "masqueWarpDesc": "Conecta ao Cloudflare WARP via MASQUE com uma chave ECDSA P-256 registrada; host e path usam por padrão o endpoint da Cloudflare.",
         "masqueWarpPublicKey": "Chave pública do endpoint",
-        "masqueWarpAddress": "Endereços do túnel"
+        "masqueWarpAddress": "Endereços do túnel",
+        "fragmentPacketsInvalid": "Use \"tlshello\" ou um intervalo de pacotes como 1-3"
       },
       "outbound": {
         "tag": "Tag",
@@ -2798,7 +2824,10 @@
         "disableFallThrough": "O tráfego de uma regra ignorada segue para a próxima regra correspondente ou para a saída padrão.",
         "lastEnabled": "Pelo menos uma saída deve permanecer ativada.",
         "unavailable": "Indisponível",
-        "unavailableVia": "Conecta-se por {tag}, que está desativada ou indisponível."
+        "unavailableVia": "Conecta-se por {tag}, que está desativada ou indisponível.",
+        "testAllSkipped": "Não testadas, pois o teste pode interromper um túnel WireGuard em uso. Teste uma de cada vez:",
+        "testWireguardTitle": "Testar {tag}?",
+        "testWireguardContent": "O teste abre um segundo túnel WireGuard com a mesma chave. O tráfego do túnel em uso pode parar por cerca de 15 segundos."
       },
       "outboundSub": {
         "manage": "Assinaturas",
@@ -2816,7 +2845,7 @@
         "intervalHint": "Padrão de 10 minutos. A tarefa em segundo plano verifica com frequência; cada assinatura só é buscada novamente quando o seu próprio intervalo é atingido.",
         "enabled": "Ativado",
         "allowPrivate": "Permitir endereço privado",
-        "allowPrivateHint": "Permite localhost / LAN / IPs privados para a URL desta assinatura. Desativado por padrão por segurança — ative apenas para uma fonte local confiável.",
+        "allowPrivateHint": "Permite localhost / LAN / IPs privados para a URL desta assinatura e para os servidores que ela contém. Desativado por padrão por segurança — ative apenas para uma fonte local confiável.",
         "prepend": "Antes das saídas manuais",
         "prependHint": "Coloca as saídas desta assinatura antes das suas saídas configuradas manualmente, para que uma delas possa se tornar a padrão.",
         "preview": "Pré-visualizar",
@@ -2840,11 +2869,9 @@
         "toastLoadFailed": "Falha ao carregar as assinaturas",
         "toastUrlRequired": "A URL da assinatura é obrigatória",
         "toastAdded": "Assinatura adicionada",
-        "toastAddFailed": "Falha ao adicionar a assinatura",
         "toastRefreshed": "Atualizado",
         "toastRefreshFailed": "Falha na atualização",
-        "toastDeleted": "Excluído",
-        "toastDeleteFailed": "Falha ao excluir"
+        "toastDeleted": "Excluído"
       },
       "pia": {
         "menu": "PIA",
@@ -2902,9 +2929,8 @@
         "ruleRemoved": "Regra {label} — removida (sem destino restante)",
         "ruleModified": "Regra {label} — mantida (agora usa {keeps})",
         "balancerRemoved": "Balanceador {tag} — removido (sem destinos restantes)",
-        "targetRemoved": "O balanceador {owner} perderá o destino {tag}",
-        "fallbackRemoved": "O balanceador {owner} perderá a saída de reserva {tag}",
-        "dialerRemoved": "A saída {owner} deixará de se conectar por {tag}"
+        "fallbackCleared": "Balanceador {tag} — mantido (sem fallback a partir de agora)",
+        "chainUnlinked": "Saída {tag} — mantida (agora se conecta diretamente)"
       },
       "balancer": {
         "balancerStrategy": "Estratégia",
@@ -3240,7 +3266,6 @@
         "vlessRoute": "Rota VLESS",
         "mihomoIpVersion": "Versão de IP",
         "mihomoX25519": "Mihomo X25519",
-        "shuffleHost": "Embaralhar host",
         "randomCount": "Contagem de IPs aleatórios",
         "tags": "Tags",
         "nodeGuids": "Nós",
@@ -3250,7 +3275,7 @@
       "hints": {
         "address": "Deixe em branco para herdar o próprio endereço da entrada.",
         "port": "0 herda a porta da entrada.",
-        "tags": "Não visível aos usuários finais; enviado apenas na assinatura RAW. Apenas letras maiúsculas, dígitos, _ e :.",
+        "tags": "Para seu próprio uso: as tags não fazem parte de nenhuma assinatura. Apenas letras maiúsculas, dígitos, _ e :.",
         "nodeGuids": "Escolha os nós que foram resolvidos a partir deste host. Apenas atribuição visual.",
         "serverDescription": "Nota opcional exibida abaixo da observação.",
         "allowInsecure": "Ignorar a verificação do certificado TLS (allowInsecure / skip-cert-verify).",

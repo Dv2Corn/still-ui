@@ -111,8 +111,8 @@ func (s *InboundService) AcceptGlobalTraffic(masterGuid string, traffics []*xray
 				rows = append(rows, model.ClientGlobalTraffic{
 					MasterGuid: masterGuid,
 					Email:      email,
-					Up:         t.Up,
-					Down:       t.Down,
+					Up:         clampTrafficCounter(t.Up),
+					Down:       clampTrafficCounter(t.Down),
 					UpdatedAt:  updatedAt,
 					BaseUp:     &own.Up,
 					BaseDown:   &own.Down,

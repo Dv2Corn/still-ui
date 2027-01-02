@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, Divider, Modal, Spin, Tabs, Tag, Tooltip } from 'antd';
 import { CopyOutlined, SyncOutlined, DeleteOutlined, DownloadOutlined } from '@ant-design/icons';
 
+import { subscriptionUrl } from '@/lib/clients/subscription-url';
 import { HttpUtil, IntlUtil, SizeFormatter, ColorUtils } from '@/utils';
 import { activateOnKey } from '@/utils/a11y';
 import { Protocols } from '@/schemas/primitives';
@@ -33,6 +34,7 @@ export default function InboundInfoModal({
   dbInbound,
   clientIndex = 0,
   peerOffset = 0,
+  peerEndpoints,
   peerTools,
   feedback,
   loading = false,
@@ -120,6 +122,7 @@ export default function InboundInfoModal({
     dbInbound: typeof dbInbound;
     clientIndex: typeof clientIndex;
     peerOffset: typeof peerOffset;
+    peerEndpoints: typeof peerEndpoints;
     nodeAddress: typeof nodeAddress;
     subSettings: typeof subSettings;
     hosts: typeof hosts;
@@ -133,6 +136,7 @@ export default function InboundInfoModal({
       syncedProps.dbInbound !== dbInbound ||
       syncedProps.clientIndex !== clientIndex ||
       syncedProps.peerOffset !== peerOffset ||
+      syncedProps.peerEndpoints !== peerEndpoints ||
       syncedProps.nodeAddress !== nodeAddress ||
       syncedProps.subSettings !== subSettings ||
       syncedProps.hosts !== hosts ||
@@ -143,6 +147,7 @@ export default function InboundInfoModal({
       dbInbound,
       clientIndex,
       peerOffset,
+      peerEndpoints,
       nodeAddress,
       subSettings,
       hosts,
@@ -162,20 +167,22 @@ export default function InboundInfoModal({
       : null;
     setClientStats(stats);
 
-    const input = infoLinkInput(dbInbound, hosts, nodeAddress, subSettings?.publicHost, peerOffset);
+    const input = infoLinkInput(
+      dbInbound,
+      hosts,
+      nodeAddress,
+      subSettings?.publicHost,
+      peerOffset,
+      peerEndpoints,
+    );
     const outputs = tunnelInfoOutputs(input, amneziaWGAllowedIPs);
     setPeerConfigs(outputs.configs);
     setPeerLinks(outputs.links);
 
-    if (clientSet?.subId) {
-      setSubLink((subSettings?.subURI || '') + clientSet.subId);
-      setSubJsonLink(
-        subSettings?.subJsonEnable ? (subSettings?.subJsonURI || '') + clientSet.subId : '',
-      );
-    } else {
-      setSubLink('');
-      setSubJsonLink('');
-    }
+    setSubLink(subscriptionUrl(subSettings?.subURI, clientSet?.subId));
+    setSubJsonLink(
+      subSettings?.subJsonEnable ? subscriptionUrl(subSettings.subJsonURI, clientSet?.subId) : '',
+    );
 
     setClientIpsArray([]);
     setClientIpsText('');
@@ -1042,7 +1049,9 @@ export default function InboundInfoModal({
                     link && (
                       <div key={`wg-link-${j}`} className="link-panel">
                         <div className="link-panel-header">
-                          <Tag>Peer {peerOffset + idx + 1} link</Tag>
+                          <Tag>
+                            {t('pages.inbounds.info.peerNumberLink', { n: peerOffset + idx + 1 })}
+                          </Tag>
                           <Tooltip title={t('copy')}>
                             <Button
                               size="small"
@@ -1103,7 +1112,9 @@ export default function InboundInfoModal({
                   link && (
                     <div key={`awg-link-${j}`} className="link-panel">
                       <div className="link-panel-header">
-                        <Tag>Peer {peerOffset + idx + 1} link</Tag>
+                        <Tag>
+                          {t('pages.inbounds.info.peerNumberLink', { n: peerOffset + idx + 1 })}
+                        </Tag>
                         <Tooltip title={t('copy')}>
                           <Button
                             size="small"

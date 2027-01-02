@@ -179,8 +179,8 @@ func TestRemoteListRemoteTags(t *testing.T) {
 
 func TestRemoteForgetPushedInboundEitherSpelling(t *testing.T) {
 	r := NewRemote(&model.Node{Id: 1}, nil)
-	for _, tag := range []string{nodeInboundTagPrefix(1) + "x", "x"} {
-		r.RecordAdoptedInbound(&model.Inbound{Tag: nodeInboundTagPrefix(1) + "x", Settings: "{}"})
+	for _, tag := range []string{model.NodeTagPrefix(1) + "x", "x"} {
+		r.RecordAdoptedInbound(&model.Inbound{Tag: model.NodeTagPrefix(1) + "x", Settings: "{}"})
 		r.ForgetPushedInbound(tag)
 		if len(r.pushedFP) != 0 {
 			t.Fatalf("ForgetPushedInbound(%q) left %v", tag, r.pushedFP)

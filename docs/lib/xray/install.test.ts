@@ -47,6 +47,7 @@ describe('buildDockerRun', () => {
     expect(cmd).toContain('still-ui:local');
     expect(cmd).not.toMatch(/ghcr\.io|mhsanaei/i);
     expect(cmd).toContain('-v $PWD/db/:/etc/x-ui/');
+    expect(cmd).toContain('-v $PWD/acme/:/root/.acme.sh/');
   });
 
   it('builds the image from the chosen release', () => {
@@ -71,5 +72,6 @@ describe('buildDockerCompose', () => {
     expect(yaml).toContain('network_mode: host');
     expect(yaml).toContain("XUI_PORT: '2096'");
     expect(yaml).toContain('- ./db/:/etc/x-ui/');
+    expect(yaml).toContain('- ./acme/:/root/.acme.sh/');
   });
 });

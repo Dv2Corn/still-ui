@@ -37,6 +37,7 @@ if [[ "$1" == migrate ]]; then
     printf 'migrate\n' >> "$state/migrations"
     printf 'migrate\n' >> "$state/lifecycle"
     if [[ "$TEST_READ_MODE" == migration_failure ]]; then exit 1; fi
+    if [[ -e "$state/running" ]]; then echo 'database maintenance lock is busy' >&2; exit 1; fi
     exit 0
 fi
 shift
@@ -63,11 +64,14 @@ case "$1" in
         esac
         exit 0 ;;
     -getCert)
-        if [[ "$TEST_READ_MODE" == ssl_failure || "$TEST_READ_MODE" == loopback_failure ]]; then
-            echo 'cert:'
-        else
-            echo 'cert: /tmp/panel.example/fullchain.pem'
-        fi
+        case "$TEST_READ_MODE" in
+            cert_failure) exit 1 ;;
+            cert_diagnostic) printf 'get cert file failed, error info: database is locked\ncert: \nkey: \n' ;;
+            ssl_failure | loopback_failure | ssl_restart* | cert_empty) echo 'cert: ' ;;
+            new_database) if [[ -s "$state/writes" ]]; then echo 'cert: '; else echo 'cert: /tmp/old-database.pem'; fi ;;
+            other_server) echo "cert: $state/only-on-the-old-server.pem" ;;
+            *) echo "cert: $state/panel.example/fullchain.pem" ;;
+        esac
         exit 0 ;;
     -getApiToken) echo 'apiToken: test-token'; exit 0 ;;
 esac
@@ -117,13 +121,17 @@ func runScriptConfig(t *testing.T, script, path string, defaults bool, mode stri
 	if defaults {
 		username, password = "admin", "admin"
 	}
+	if err := os.Mkdir(filepath.Join(dir, "panel.example"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	for name, value := range map[string]string{
 		"path": path, "username": username, "password": password,
 		"default": fmt.Sprint(defaults), "port": "54321", "x-ui": settingsCLIMock,
 		"writes": "", "path-writes": "", "restarts": "", "lifecycle": "", "migrations": "", "x-ui.service": "test unit",
 		// The release archive ships the unit; install.sh installs it from there
 		// and never downloads one.
-		"x-ui.service.debian": "test unit",
+		"x-ui.service.debian": "test unit", "panel.example/fullchain.pem": "certificate",
+		"x-ui.rc": "test unit",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(value), 0o700); err != nil {
 			t.Fatal(err)
@@ -143,17 +151,36 @@ xui_service=$TEST_SETTINGS_DIR
 tag_version=test
 NONINTERACTIVE=1
 release=ubuntu
+if [[ "$TEST_READ_MODE" == *_openrc ]]; then release=alpine; fi
 SSL_SCHEME=https
 SSL_HOST=panel.example
 LOGI() { printf '%s\n' "$1"; }
 LOGE() { printf '%s\n' "$1"; }
+# The mawk 1.3.3 of Debian 10 and Ubuntu 18.04 ends a class at its first "]".
+awk() {
+    local arg args=()
+    for arg in "$@"; do args+=("${arg//'[[:space:]]'/'[s:pace[]]'}"); done
+    command awk "${args[@]}"
+}
 xui_env_file_path() { echo "$TEST_SETTINGS_DIR/x-ui.env"; }
 curl() {
     if [[ "$TEST_READ_MODE" == no_ip ]]; then return 7; fi
     printf '203.0.113.10\n200\n'
 }
-systemctl() { printf '%s\n' "$*" >> "$TEST_SETTINGS_DIR/restarts"; }
-rc-service() { printf '%s\n' "$*" >> "$TEST_SETTINGS_DIR/restarts"; }
+systemctl() {
+    printf '%s\n' "$*" >> "$TEST_SETTINGS_DIR/restarts"
+    case "$1" in
+        start | restart) touch "$TEST_SETTINGS_DIR/running" ;;
+        stop) rm -f "$TEST_SETTINGS_DIR/running" ;;
+    esac
+}
+rc-service() {
+    printf '%s\n' "$*" >> "$TEST_SETTINGS_DIR/restarts"
+    case "$2" in
+        start | restart) touch "$TEST_SETTINGS_DIR/running" ;;
+        stop) rm -f "$TEST_SETTINGS_DIR/running" ;;
+    esac
+}
 prompt_and_setup_ssl() {
     printf '%s\n' "$*" > "$TEST_SETTINGS_DIR/ssl"
     if [[ "$TEST_READ_MODE" == ssl_failure ]]; then
@@ -163,6 +190,10 @@ prompt_and_setup_ssl() {
     if [[ "$TEST_READ_MODE" == loopback_failure ]]; then
         printf 'ssl\n' >> "$TEST_SETTINGS_DIR/lifecycle"
         return 2
+    fi
+    if [[ "$TEST_READ_MODE" == ssl_restart* ]]; then
+        printf 'ssl\n' >> "$TEST_SETTINGS_DIR/lifecycle"
+        if [[ $release == alpine ]]; then rc-service still-ui restart; else systemctl restart still-ui; fi
     fi
 }
 write_install_result() { printf '%s\n' "$@" > "$TEST_SETTINGS_DIR/result"; }
@@ -176,7 +207,7 @@ fail2ban_mode=install
 `
 	driver += scriptFunction(t, script, "gen_random_string") + scriptFunction(t, script, function)
 	if script == "install.sh" {
-		for _, helper := range []string{"is_port_in_use", "normalize_panel_port", "select_panel_port"} {
+		for _, helper := range []string{"is_port_in_use", "normalize_panel_port", "select_panel_port", "read_existing_cert"} {
 			driver += scriptFunction(t, script, helper)
 		}
 	}
@@ -404,7 +435,7 @@ func TestScriptConfigReadFailureKeepsServiceSetup(t *testing.T) {
 			}
 			wantLifecycle, wantServices := "migrate\nfail2ban\nunit\n", "daemon-reload\nenable still-ui\nstart still-ui\n"
 			if script == "install.sh" {
-				wantServices = "daemon-reload\nenable still-ui\nrestart still-ui\n"
+				wantServices = "stop still-ui\ndaemon-reload\nenable still-ui\nrestart still-ui\n"
 			}
 			for name, want := range map[string]string{
 				"path": "/a/", "username": "admin", "password": "admin", "writes": "",
@@ -427,10 +458,110 @@ func TestInstallerSSLFailureKeepsServiceSetup(t *testing.T) {
 		t.Fatalf("SSL setup was not attempted: %v\n%s", err, out)
 	}
 	for name, want := range map[string]string{
-		"lifecycle": "ssl\nmigrate\nfail2ban\nunit\n", "restarts": "daemon-reload\nenable still-ui\nrestart still-ui\n",
+		"lifecycle": "ssl\nmigrate\nfail2ban\nunit\n", "restarts": "stop still-ui\ndaemon-reload\nenable still-ui\nrestart still-ui\n",
 	} {
 		if actual := readScriptState(t, dir, name); actual != want {
 			t.Errorf("%s after a failed certificate = %q, want %q: the panel must still be installed and started", name, actual, want)
+		}
+	}
+}
+
+// #7925: a failed -getCert read as "no certificate" and replaced a working domain certificate.
+func TestInstallerKeepsTLSWhenCertificateLookupFails(t *testing.T) {
+	for _, panel := range []struct {
+		path     string
+		defaults bool
+	}{{"/a/", false}, {"/", false}, {"/", true}} {
+		for _, tc := range []struct {
+			mode     string
+			wantSSL  bool
+			wantDiag bool
+		}{
+			{"cert_failure", false, true},
+			{"cert_diagnostic", false, true},
+			{"cert_empty", true, false},
+			{"", false, false},
+		} {
+			t.Run(fmt.Sprintf("path=%q default login=%t/mode=%q", panel.path, panel.defaults, tc.mode), func(t *testing.T) {
+				dir, out, err := runScriptConfig(t, "install.sh", panel.path, panel.defaults, tc.mode, 1, false)
+				if err != nil {
+					t.Fatalf("configuration failed: %v\n%s", err, out)
+				}
+				_, statErr := os.Stat(filepath.Join(dir, "ssl"))
+				if gotSSL := statErr == nil; gotSSL != tc.wantSSL {
+					t.Errorf("SSL setup opened = %t, want %t\n%s", gotSSL, tc.wantSSL, out)
+				}
+				diag := "Unable to read certificate settings; leaving TLS unchanged."
+				if gotDiag := strings.Contains(out, diag); gotDiag != tc.wantDiag {
+					t.Errorf("diagnostic shown = %t, want %t\n%s", gotDiag, tc.wantDiag, out)
+				}
+			})
+		}
+	}
+}
+
+// #7925: the SSL reload command restarted the panel, whose database lock then failed migrate.
+func TestInstallerMigratesAfterSSLReloadStartedPanel(t *testing.T) {
+	dir, out, err := runScriptConfig(t, "install.sh", "/a/", false, "ssl_restart", 1, true)
+	if err != nil {
+		t.Fatalf("migration must not run against the panel SSL setup restarted: %v\n%s", err, out)
+	}
+	for name, want := range map[string]string{
+		"lifecycle": "ssl\nmigrate\nfail2ban\nunit\n",
+		"restarts":  "restart still-ui\nstop still-ui\ndaemon-reload\nenable still-ui\nrestart still-ui\n",
+	} {
+		if actual := readScriptState(t, dir, name); actual != want {
+			t.Errorf("%s = %q, want %q", name, actual, want)
+		}
+	}
+}
+
+// The harness has no /etc/init.d, so the install ends at the service file, after the migration.
+func TestInstallerStopsOpenRCPanelBeforeMigrating(t *testing.T) {
+	dir, out, err := runScriptConfig(t, "install.sh", "/a/", false, "ssl_restart_openrc", 1, true)
+	if err == nil || !strings.Contains(out, "Failed to install x-ui.rc") {
+		t.Fatalf("the install must get as far as the service file: %v\n%s", err, out)
+	}
+	for name, want := range map[string]string{
+		"lifecycle": "ssl\nmigrate\nfail2ban\n", "restarts": "still-ui restart\nstill-ui stop\n",
+	} {
+		if actual := readScriptState(t, dir, name); actual != want {
+			t.Errorf("%s = %q, want %q", name, actual, want)
+		}
+	}
+}
+
+// The database is chosen after the first lookup: a new one does not hold the old certificate, and one
+// of another server names a file that is not here, with which the panel would serve plain HTTP.
+func TestInstallerOffersSSLForTheChosenDatabase(t *testing.T) {
+	for _, mode := range []string{"new_database", "other_server"} {
+		t.Run(mode, func(t *testing.T) {
+			dir, out, err := runScriptConfig(t, "install.sh", "/", true, mode, 1, false)
+			if err != nil {
+				t.Fatalf("configuration failed: %v\n%s", err, out)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "ssl")); err != nil {
+				t.Fatalf("SSL setup was not offered: %v\n%s", err, out)
+			}
+		})
+	}
+}
+
+// A panel that serves TLS keeps its certificate, so the summary must not send the operator to http.
+func TestInstallerSummaryOfAPanelThatKeepsItsCertificate(t *testing.T) {
+	for mode, want := range map[string]string{
+		"":             "SSL Certificate: Enabled and configured",
+		"cert_failure": "SSL Certificate: unknown",
+	} {
+		dir, out, err := runScriptConfig(t, "install.sh", "/", true, mode, 1, false)
+		if err != nil {
+			t.Fatalf("configuration failed: %v\n%s", err, out)
+		}
+		if !strings.Contains(out, want) {
+			t.Errorf("mode %q: summary lacks %q:\n%s", mode, want, out)
+		}
+		if result := readScriptState(t, dir, "result"); !strings.Contains(result, "\nhttps\n203.0.113.10\n") {
+			t.Errorf("mode %q: install result = %q, want https on the server address", mode, result)
 		}
 	}
 }
@@ -456,11 +587,123 @@ func TestMigrationFailurePreventsServiceStart(t *testing.T) {
 			if err == nil || !strings.Contains(out, "Database migration failed") {
 				t.Fatalf("migration failure should abort the setup: %v\n%s", err, out)
 			}
-			if got := readScriptState(t, dir, "restarts"); got != "" {
+			wantRestarts := ""
+			if script == "install.sh" {
+				wantRestarts = "stop still-ui\n"
+			}
+			if got := readScriptState(t, dir, "restarts"); got != wantRestarts {
 				t.Fatalf("service started after a failed migration: %q", got)
 			}
 			if got := readScriptState(t, dir, "lifecycle"); got != "migrate\n" {
 				t.Fatalf("lifecycle after failed migration: %q", got)
+			}
+		})
+	}
+}
+
+func TestUpdateMigrationFailureKeepsServiceUnitForRetry(t *testing.T) {
+	bash := requireBash(t)
+	updateBody := stagedScript(t, "update.sh", "_fail",
+		"is_nonempty_regular_file", "require_service_unit", "_stage_update_archive",
+		"_backup_current_install", "_update_restore_and_start", "_report_update_exit",
+		"_write_update_status", "update_x-ui")
+	for _, distro := range []struct {
+		name, unit, stopped, started string
+	}{
+		{"ubuntu", "systemd/still-ui.service", "systemctl stop still-ui\n", "systemctl daemon-reload\nsystemctl enable still-ui\nsystemctl start still-ui\n"},
+		{"alpine", "etc/init.d/still-ui", "rc-service still-ui stop\n", "rc-update add still-ui\nrc-service still-ui start\n"},
+	} {
+		t.Run(distro.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for _, folder := range []string{"still-ui", "systemd", "etc/init.d", "release/still-ui", "bin"} {
+				if err := os.MkdirAll(filepath.Join(dir, folder), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			const binary = `#!/bin/bash
+if [[ $1 == migrate ]]; then
+    printf 'migrate\n' >> "$TEST_ROOT/events"
+    [[ $TEST_FAIL_MIGRATION == 0 ]]
+else
+    printf 'test version\n'
+fi
+`
+			for name, value := range map[string]string{
+				distro.unit:                         "old unit\n",
+				"still-ui/x-ui":                     binary,
+				"release/still-ui/x-ui":             binary,
+				"release/still-ui/x-ui.sh":          "#!/bin/bash\n",
+				"release/still-ui/still-ui.service": "new unit\n",
+				"release/still-ui/x-ui.rc":          "new unit\n",
+				"release/still-ui/still-setup.sh":   "_still_memory_dropin() { return 0; }\n_still_xray_unit() { return 0; }\n",
+				"bin/still-ui":                      "#!/bin/bash\n",
+				"events":                            "",
+			} {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(value), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			archive := filepath.Join(dir, "still-ui-linux-amd64.tar.gz")
+			if out, err := exec.Command("tar", "-czf", archive, "-C", filepath.Join(dir, "release"), "still-ui").CombinedOutput(); err != nil {
+				t.Fatalf("pack release archive: %v\n%s", err, out)
+			}
+			driver := `red= green= yellow= blue= plain=
+xui_folder="$TEST_ROOT/still-ui"
+xui_service="$TEST_ROOT/systemd"
+release="$TEST_DISTRO"
+curl_cmd=(fake_curl)
+arch() { printf 'amd64\n'; }
+update_stopped=0
+update_rollback_files=0
+update_backup_dir=""
+update_stage_dir=""
+update_backup_paths=()
+xui_update_run_id=1
+xui_update_status_file="$TEST_ROOT/status.json"
+load_xui_env() { :; }
+setup_fail2ban() { :; }
+config_after_update() { :; }
+refresh_ip_ssl_job() { :; }
+_xui_service_write_paths_dropin() { :; }
+_xui_warn_unsupported_hardening() { :; }
+_install_xui_service_unit() { command cp "$1" "$xui_service/still-ui.service"; }
+chown() { :; }
+pkill() { :; }
+systemctl() { printf 'systemctl %s\n' "$*" >> "$TEST_ROOT/events"; }
+rc-service() { printf 'rc-service %s\n' "$*" >> "$TEST_ROOT/events"; }
+rc-update() { printf 'rc-update %s\n' "$*" >> "$TEST_ROOT/events"; }
+fake_curl() { echo "unexpected curl $*" >&2; return 1; }
+` + updateBody + `
+trap _report_update_exit EXIT
+update_x-ui
+`
+			run := func(failMigration string) (string, error) {
+				t.Helper()
+				cmd := exec.Command(bash, "-c", driver)
+				cmd.Dir = dir
+				cmd.Env = append(filterEnv(os.Environ(), "XUI_", "STILL_UI_", "TEST_"),
+					"TEST_ROOT="+dir, "TEST_DISTRO="+distro.name, "TEST_FAIL_MIGRATION="+failMigration,
+					"STILL_UI_ARCHIVE="+archive)
+				out, err := cmd.CombinedOutput()
+				return string(out), err
+			}
+			if out, err := run("1"); err == nil || !strings.Contains(out, "Database migration failed") {
+				t.Fatalf("first update should fail in migration: %v\n%s", err, out)
+			}
+			if unit := readScriptState(t, dir, distro.unit); unit != "old unit\n" {
+				t.Fatalf("failed update changed the service unit: %q", unit)
+			}
+			if got := readScriptState(t, dir, "events"); got != distro.stopped+"migrate\n" {
+				t.Fatalf("failed update service actions: %q", got)
+			}
+			if out, err := run("0"); err != nil {
+				t.Fatalf("ordinary update retry failed: %v\n%s", err, out)
+			}
+			if unit := readScriptState(t, dir, distro.unit); unit != "new unit\n" {
+				t.Fatalf("retry did not install the replacement unit: %q", unit)
+			}
+			if got := readScriptState(t, dir, "events"); got != strings.Repeat(distro.stopped+"migrate\n", 2)+distro.started {
+				t.Fatalf("retry service actions: %q", got)
 			}
 		})
 	}

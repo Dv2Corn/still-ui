@@ -92,7 +92,7 @@ func TestTuicRawSubscriptionSurvivesSettingsCache(t *testing.T) {
 					if u.Scheme != "tuic" || u.Host != "203.0.113.78:18478" || u.User.Username() != subTuicUUID || password != subTuicPassword {
 						t.Fatalf("%s TUIC endpoint or credentials changed: %s", userAgent, lines[0])
 					}
-					want := url.Values{"congestion_control": {"cubic"}, "alpn": {"h3"}, "sni": {"tuic.example.test"}, "udp_relay_mode": {"quic"}, "allow_insecure": {"0"}}
+					want := url.Values{"congestion_control": {"cubic"}, "alpn": {"h3"}, "sni": {"tuic.example.test"}, "udp_relay_mode": {"quic"}, "allow_insecure": {"0"}, "zero_rtt_handshake": {"1"}}
 					if !reflect.DeepEqual(u.Query(), want) {
 						t.Fatalf("TUIC options=%v, want %v", u.Query(), want)
 					}

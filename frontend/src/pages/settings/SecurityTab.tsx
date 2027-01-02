@@ -16,7 +16,7 @@ import {
   message,
 } from 'antd';
 import { ApiOutlined, AuditOutlined, SafetyOutlined, UserOutlined } from '@ant-design/icons';
-import { endPanelSession } from '@/api/inboundInvalidation';
+import { signOut } from '@/api/signOut';
 import { ClipboardManager, HttpUtil, IntlUtil, RandomUtil } from '@/utils';
 import { onNumber } from '@/utils/onNumber';
 import type { AllSetting } from '@/models/setting';
@@ -141,9 +141,7 @@ export default function SecurityTab({
           ...user,
           twoFactorCode,
         })) as ApiMsg;
-        if (msg?.success) {
-          endPanelSession();
-          await HttpUtil.post('/logout');
+        if (msg?.success && (await signOut())) {
           const basePath = window.X_UI_BASE_PATH || '/';
           window.location.replace(basePath);
         }

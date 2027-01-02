@@ -687,13 +687,12 @@ func (s *XrayService) GetXrayResult() string {
 	return result
 }
 
-// GetXrayVersion returns the version of the running Xray process.
+// GetXrayVersion returns the version of the running core, or of the installed one while none runs.
 func (s *XrayService) GetXrayVersion() string {
-	process := currentXrayProcess()
-	if process == nil {
-		return "Unknown"
+	if process := currentXrayProcess(); process != nil && process.IsRunning() {
+		return process.GetXrayVersion()
 	}
-	return process.GetXrayVersion()
+	return installedCore.currentVersion()
 }
 
 // IsStillXrayBuild reports whether the local core is still-ui's own Xray build
@@ -917,6 +916,7 @@ func (s *XrayService) buildXrayConfig(db *gorm.DB, requireComplete, redactOpenVP
 			enableMap[clientTraffic.Email] = clientTraffic.Enable
 		}
 
+		ssMethod, _ := settings["method"].(string)
 		finalClients := make([]any, 0, len(dbClients))
 		var wgPeers []any
 		excludedBefore := excludedClients
@@ -927,6 +927,10 @@ func (s *XrayService) buildXrayConfig(db *gorm.DB, requireComplete, redactOpenVP
 				continue
 			}
 			if !c.Enable {
+				continue
+			}
+			if err := clientCoreError(inbound.Protocol, ssMethod, c.ID, c.Password); err != nil {
+				warnClientLeftOut(inbound.Tag, c.Email, err)
 				continue
 			}
 			if inbound.Protocol == model.WireGuard {
@@ -947,6 +951,9 @@ func (s *XrayService) buildXrayConfig(db *gorm.DB, requireComplete, redactOpenVP
 				continue
 			}
 			flow := coreClientFlow(c.Flow, flowAllowed)
+			if inbound.Protocol == model.VLESS {
+				flow = knownFlow(inbound.Tag, c.Email, flow)
+			}
 			finalClients = append(finalClients, c.XrayClientEntry(inbound.Protocol, flow))
 		}
 		if excludedClients > excludedBefore {
@@ -954,16 +961,18 @@ func (s *XrayService) buildXrayConfig(db *gorm.DB, requireComplete, redactOpenVP
 		}
 
 		var mutated bool
-		if inbound.Protocol == model.WireGuard {
+		// Peers without a client list are the core's own, as a hot add hands them over.
+		_, managed := settings["clients"]
+		ownPeers, _ := settings["peers"].([]any)
+		if inbound.Protocol == model.WireGuard && (managed || len(wgPeers) > 0 || len(ownPeers) == 0) {
 			delete(settings, "clients")
 			if wgPeers == nil {
 				wgPeers = []any{}
 			}
 			settings["peers"] = wgPeers
 			mutated = true
-		} else {
-			_, hadClients := settings["clients"]
-			mutated = hadClients || len(finalClients) > 0
+		} else if inbound.Protocol != model.WireGuard {
+			mutated = managed || len(finalClients) > 0
 			if mutated {
 				settings["clients"] = finalClients
 			}
@@ -1157,18 +1166,22 @@ func (s *XrayService) buildXrayConfig(db *gorm.DB, requireComplete, redactOpenVP
 // HTTP clients dial through it to egress via the chosen outbound.
 const PanelEgressInboundTag = "panel-egress"
 
+// PanelEgressPublicInboundTag is the bridge for an address that someone else names. It speaks Trojan because Xray
+// refuses private addresses to what enters that way, when it connects, unless the outbound's own rules allow them.
+const PanelEgressPublicInboundTag = "panel-egress-public"
+
 // panelEgressBasePort is the first port tried for the egress bridge; ports
 // already taken by other inbounds in the generated config are skipped.
 const panelEgressBasePort = 62790
 
-// injectPanelEgress appends a loopback SOCKS inbound and routing rule only when
+// injectPanelEgress appends the panel's two loopback inbounds and their routing rule only when
 // outboundTag resolves in the final outbound or balancer set. Otherwise the
 // entire injection is skipped. Generated state is hot-appliable and never
 // modifies the stored template or restarts the core.
 func injectPanelEgress(cfg *xray.Config, outboundTag string) {
 	for i := range cfg.InboundConfigs {
-		if cfg.InboundConfigs[i].Tag == PanelEgressInboundTag {
-			logger.Warning("panel egress: inbound tag [", PanelEgressInboundTag, "] already exists, skipping injection")
+		if tag := cfg.InboundConfigs[i].Tag; tag == PanelEgressInboundTag || tag == PanelEgressPublicInboundTag {
+			logger.Warning("panel egress: inbound tag [", tag, "] already exists, skipping injection")
 			return
 		}
 	}
@@ -1189,7 +1202,7 @@ func injectPanelEgress(cfg *xray.Config, outboundTag string) {
 	rules, _ := routing["rules"].([]any)
 	rule := map[string]any{
 		"type":       "field",
-		"inboundTag": []any{PanelEgressInboundTag},
+		"inboundTag": []any{PanelEgressInboundTag, PanelEgressPublicInboundTag},
 	}
 	// The configured tag may name a routing balancer instead of a concrete
 	// outbound. A field rule can target either, so emit the matching key —
@@ -1206,6 +1219,14 @@ func injectPanelEgress(cfg *xray.Config, outboundTag string) {
 		logger.Warning("panel egress: failed to rebuild routing section, skipping injection:", err)
 		return
 	}
+	// The user has no email, so that Xray keeps no traffic counter for it.
+	publicSettings, err := json.Marshal(map[string]any{
+		"clients": []any{map[string]any{"password": tuic.RelayPassword(PanelEgressPublicInboundTag)}},
+	})
+	if err != nil {
+		logger.Warning("panel egress: failed to build the public bridge, skipping injection:", err)
+		return
+	}
 	cfg.RouterConfig = json_util.RawMessage(newRouting)
 
 	used := make(map[int]struct{}, len(cfg.InboundConfigs))
@@ -1213,20 +1234,20 @@ func injectPanelEgress(cfg *xray.Config, outboundTag string) {
 		used[cfg.InboundConfigs[i].Port] = struct{}{}
 	}
 	port := panelEgressBasePort
-	for {
-		if _, taken := used[port]; !taken {
-			break
+	for _, bridge := range []xray.InboundConfig{
+		{Tag: PanelEgressInboundTag, Protocol: "socks", Settings: json_util.RawMessage(`{"auth":"noauth","udp":false}`)},
+		{Tag: PanelEgressPublicInboundTag, Protocol: "trojan", Settings: json_util.RawMessage(publicSettings)},
+	} {
+		for {
+			if _, taken := used[port]; !taken {
+				break
+			}
+			port++
 		}
-		port++
+		used[port] = struct{}{}
+		bridge.Listen, bridge.Port, bridge.PanelBridge = json_util.RawMessage(`"127.0.0.1"`), port, true
+		cfg.InboundConfigs = append(cfg.InboundConfigs, bridge)
 	}
-
-	cfg.InboundConfigs = append(cfg.InboundConfigs, xray.InboundConfig{
-		Listen:   json_util.RawMessage(`"127.0.0.1"`),
-		Port:     port,
-		Protocol: "socks",
-		Settings: json_util.RawMessage(`{"auth":"noauth","udp":false}`),
-		Tag:      PanelEgressInboundTag,
-	})
 }
 
 func outboundTagExists(outbounds json_util.RawMessage, tag string) bool {
@@ -3486,6 +3507,9 @@ func (s *XrayService) applyHotConfig(process *xray.Process, newCfg *xray.Config,
 		}
 		return hotFailed, nil
 	}
+	if ordinary.ChangesEgress() {
+		webruntime.ReconnectBridgedNodes()
+	}
 	balancerOverrides.reapply(process, &hotAPI, effective)
 	process.SetConfig(effective)
 	panelOpenVPN.Apply(effective.OpenVPN)
@@ -3503,8 +3527,8 @@ func applyXrayHotDiff(hotAPI *xray.XrayAPI, diff *xray.HotDiff) hotApplyFailure 
 
 func applyXrayHotDiffForProcess(process *xray.Process, hotAPI *xray.XrayAPI, diff *xray.HotDiff) hotApplyFailure {
 	inboundAdds := make([]func(*xray.XrayAPI) error, len(diff.AddedInbounds))
-	for i, inbound := range diff.AddedInbounds {
-		add, err := xray.PrepareAddInbound(inbound)
+	for i, added := range diff.AddedInbounds {
+		add, err := xray.PrepareAddInbound(added.JSON)
 		if err != nil {
 			return hotApplyFailure{step: "prepare_inbound", err: err}
 		}
@@ -3521,11 +3545,12 @@ func applyXrayHotDiffForProcess(process *xray.Process, hotAPI *xray.XrayAPI, dif
 	var applyRouting func(*xray.XrayAPI) error
 	if diff.RoutingConfig != nil {
 		var err error
-		applyRouting, err = xray.PrepareApplyRoutingConfig(diff.RoutingConfig)
+		applyRouting, err = xray.PrepareApplyRoutingConfig(withOpenBridges(process, diff.RoutingConfig))
 		if err != nil {
 			return hotApplyFailure{step: "prepare_routing", err: err}
 		}
 	}
+	served := servedHysteriaUsers(hotAPI, diff.AddedUsers)
 	// Removals first so changed handlers and port swaps never collide with
 	// the additions that follow.
 	for _, u := range diff.RemovedUsers {
@@ -3539,7 +3564,7 @@ func applyXrayHotDiffForProcess(process *xray.Process, hotAPI *xray.XrayAPI, dif
 			confirmRemoval = process.ConfirmUserRemoval(u.Tag, u.Email)
 			if u.Protocol == string(model.WireGuard) {
 				err = hotAPI.RemoveWireguardUsers(u.Tag, u.Email)
-			} else {
+			} else if !served[taggedEmail{u.Tag, u.Email}] {
 				err = hotAPI.RemoveUser(u.Tag, u.Email)
 				if xray.UserRemovalConfirmed(err) {
 					err = nil
@@ -3567,13 +3592,16 @@ func applyXrayHotDiffForProcess(process *xray.Process, hotAPI *xray.XrayAPI, dif
 			return hotApplyFailure{step: "add_outbound", err: err, uncertain: true}
 		}
 	}
-	for i, ib := range diff.AddedInbounds {
-		if err := addInboundReconciling(process, hotAPI, ib, inboundAdds[i]); err != nil {
+	for i, added := range diff.AddedInbounds {
+		if err := addInboundReconciling(process, hotAPI, added.Inbound, inboundAdds[i]); err != nil {
 			return hotApplyFailure{step: "add_inbound", err: err, uncertain: true}
 		}
 	}
 	for _, u := range diff.AddedUsers {
-		err := addUserReconciling(process, hotAPI, u)
+		var err error
+		if !served[taggedEmail{u.Tag, u.Email}] {
+			err = addUserReconciling(process, hotAPI, u)
+		}
 		if xray.UserAddMayHaveApplied(err) {
 			process.RecordServedUser(u.Tag, u.Protocol, u.User)
 		}
@@ -3597,6 +3625,34 @@ func persistHotConfig(process *xray.Process) {
 	}
 }
 
+type taggedEmail struct{ tag, email string }
+
+// servedHysteriaUsers finds the added users whose only live account is already the wanted one.
+// Hysteria accepts a repeated add, and the sessions of the first then outlive the user (#7923).
+func servedHysteriaUsers(api *xray.XrayAPI, added []xray.UserOp) map[taggedEmail]bool {
+	served := make(map[taggedEmail]bool)
+	live := make(map[string]map[string][]xray.HysteriaUser)
+	for _, u := range added {
+		// Elsewhere the repeated add also brings back a client whose shared login went with another one.
+		if u.Protocol != string(model.Hysteria) {
+			continue
+		}
+		users, listed := live[u.Tag]
+		if !listed {
+			var err error
+			if users, err = api.HysteriaUsers(u.Tag); err != nil {
+				logger.Warning("hot apply: cannot tell which clients the core already serves:", err)
+				users = nil
+			}
+			live[u.Tag] = users
+		}
+		if slices.Equal(users[u.Email], []xray.HysteriaUser{xray.WantedHysteriaUser(u.User)}) {
+			served[taggedEmail{u.Tag, u.Email}] = true
+		}
+	}
+	return served
+}
+
 // addUserReconciling adds a user, and on an email conflict (the user was
 // already applied through the runtime API) replaces the existing user instead.
 func addUserReconciling(process *xray.Process, api *xray.XrayAPI, u xray.UserOp) error {
@@ -3615,14 +3671,11 @@ func addUserReconciling(process *xray.Process, api *xray.XrayAPI, u xray.UserOp)
 // addInboundReconciling adds an inbound, and on a tag conflict (the handler
 // was already created through the runtime API while the stored snapshot was
 // stale) replaces the existing handler instead.
-func addInboundReconciling(process *xray.Process, api *xray.XrayAPI, inbound []byte, send func(*xray.XrayAPI) error) error {
+func addInboundReconciling(process *xray.Process, api *xray.XrayAPI, inbound *xray.InboundConfig, send func(*xray.XrayAPI) error) error {
 	add := func() error {
 		err := send(api)
 		if process != nil && xray.InboundAddMayHaveApplied(err) {
-			var config xray.InboundConfig
-			if json.Unmarshal(inbound, &config) == nil {
-				process.RecordServedInbound(&config)
-			}
+			process.RecordServedInbound(inbound)
 		}
 		return err
 	}
@@ -3630,16 +3683,13 @@ func addInboundReconciling(process *xray.Process, api *xray.XrayAPI, inbound []b
 	if err == nil || !xray.IsExistingTagErr(err) {
 		return err
 	}
-	var meta struct {
-		Tag string `json:"tag"`
-	}
-	if jsonErr := json.Unmarshal(inbound, &meta); jsonErr != nil || meta.Tag == "" {
+	if inbound.Tag == "" {
 		return err
 	}
-	if delErr := api.DelInbound(meta.Tag); delErr != nil && !xray.HandlerRemovalConfirmed(delErr) {
+	if delErr := api.DelInbound(inbound.Tag); delErr != nil && !xray.HandlerRemovalConfirmed(delErr) {
 		return delErr
 	}
-	process.ForgetInboundAuthorization(meta.Tag)
+	process.ForgetInboundAuthorization(inbound.Tag)
 	return add()
 }
 

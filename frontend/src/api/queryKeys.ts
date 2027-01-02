@@ -6,6 +6,7 @@ export const keys = {
     torrentBlock: () => ['server', 'torrentBlock'] as const,
     egressFilter: () => ['server', 'egressFilter'] as const,
     portHop: () => ['server', 'portHop'] as const,
+    panelUpdateInfo: (channel: string) => ['server', 'panelUpdateInfo', channel] as const,
   },
   nodes: {
     root: () => ['nodes'] as const,
@@ -52,6 +53,7 @@ export const keys = {
     badge: (id: number, category: string, page: number, revision: string) =>
       ['inbounds', 'badge', id, category, page, revision] as const,
     options: () => ['inbounds', 'options'] as const,
+    held: () => ['inbounds', 'held'] as const,
     amneziawgKernelReadiness: () => ['inbounds', 'amneziawgKernelReadiness'] as const,
   },
   // Outside the inbounds root and keyed by the inbound's own fields: an edit of the inbound
@@ -72,6 +74,7 @@ export const keys = {
     lastOnline: () => ['clients', 'lastOnline'] as const,
     groups: () => ['clients', 'groups'] as const,
     usageHistory: (email: string) => ['clients', 'usageHistory', email] as const,
+    wireguardDevices: (email: string) => ['clients', 'wireguardDevices', email] as const,
   },
   xray: {
     root: () => ['xray'] as const,
@@ -79,6 +82,7 @@ export const keys = {
     outboundsTraffic: () => ['xray', 'outboundsTraffic'] as const,
     openvpnStatus: () => ['xray', 'openvpnStatus'] as const,
     masterRouting: () => ['xray', 'masterRouting'] as const,
+    outboundSubs: () => ['xray', 'outboundSubs'] as const,
     geodata: {
       root: () => ['xray', 'geodata'] as const,
       files: () => ['xray', 'geodata', 'files'] as const,

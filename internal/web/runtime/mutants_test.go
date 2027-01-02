@@ -81,7 +81,7 @@ func TestNoCrossHostRedirectLimits(t *testing.T) {
 }
 
 func TestWireInboundTagAndResetDay(t *testing.T) {
-	ib := &model.Inbound{Tag: nodeInboundTagPrefix(0) + "x"}
+	ib := &model.Inbound{Tag: model.NodeTagPrefix(0) + "x"}
 	v := wireInbound(ib, 0)
 	if v.Get("tag") != ib.Tag {
 		t.Fatalf("remote node id 0 must keep the tag, got %q", v.Get("tag"))
@@ -89,7 +89,7 @@ func TestWireInboundTagAndResetDay(t *testing.T) {
 	if _, ok := v["trafficResetDay"]; ok {
 		t.Fatal("trafficResetDay sent for a zero value")
 	}
-	ib = &model.Inbound{Tag: nodeInboundTagPrefix(3) + "x", TrafficResetDay: 1}
+	ib = &model.Inbound{Tag: model.NodeTagPrefix(3) + "x", TrafficResetDay: 1}
 	v = wireInbound(ib, 3)
 	if v.Get("tag") != "x" || v.Get("trafficResetDay") != "1" {
 		t.Fatalf("tag=%q trafficResetDay=%q, want x and 1", v.Get("tag"), v.Get("trafficResetDay"))

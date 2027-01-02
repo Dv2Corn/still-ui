@@ -131,7 +131,7 @@ func (s *PanelImportService) Run(plan *panelimport.Plan, opts PanelImportOptions
 	err = runSerializedTx(func(tx *gorm.DB) error {
 		for i, p := range accepted {
 			outcomes[i] = &inboundAddOutcome{}
-			if err := s.inboundService.addInboundTx(tx, p.inbound, p.prep, outcomes[i]); err != nil {
+			if err := s.inboundService.addInboundTx(tx, p.inbound, p.prep, nil, outcomes[i]); err != nil {
 				return fmt.Errorf("inbound %q: %w", p.inbound.Tag, err)
 			}
 			for _, host := range p.hosts {

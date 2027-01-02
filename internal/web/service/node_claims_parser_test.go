@@ -131,7 +131,7 @@ func TestNodeCannotSlipSettingsPastTheClaimCheckBehindWhiteSpace(t *testing.T) {
 			if nodeHostsClient(t, db, "n1-in", "victim@x") {
 				t.Fatal("the node inbound adopted a master-only client")
 			}
-			if stored := storedInboundSettings(t, db, "n1-in"); stored != "" {
+			if stored := storedInboundSettings(t, db, "n1-in"); stored != `{"clients":[],"decryption":"none"}` {
 				t.Fatalf("the master stored the unreadable settings: %q", stored)
 			}
 		})

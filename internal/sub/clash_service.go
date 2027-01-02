@@ -485,8 +485,6 @@ func legacyShadowsocksCipher(value any) string {
 	cipher, _ := value.(string)
 	cipher = strings.ToLower(strings.TrimSpace(cipher))
 	switch cipher {
-	case "chacha20-poly1305":
-		return "chacha20-ietf-poly1305"
 	case "aes-128-gcm", "aes-192-gcm", "aes-256-gcm",
 		"aes-128-cfb", "aes-192-cfb", "aes-256-cfb",
 		"aes-128-ctr", "aes-192-ctr", "aes-256-ctr",
@@ -577,6 +575,8 @@ func (s *SubClashService) getProxies(subReq *SubService, inbound *model.Inbound,
 	}
 	delete(stream, "externalProxy")
 	network, _ := stream["network"].(string)
+	originalSecurity, _ := stream["security"].(string)
+	client.Flow = servedFlow(subReq, inbound, client.Flow, network, originalSecurity)
 
 	proxies := make([]map[string]any, 0, len(externalProxies))
 	for _, ep := range externalProxies {
@@ -677,8 +677,8 @@ func (s *SubClashService) buildProxy(subReq *SubService, inbound *model.Inbound,
 		proxy["uuid"] = applyVlessRoute(client.ID, hostVlessRoute(ep))
 		inboundSettings := subReq.linkSettings(inbound)
 		streamSecurity, _ := stream["security"].(string)
-		if client.Flow != "" && !inbound.DisableFlow && vlessFlowAllowed(network, streamSecurity, inboundSettings) {
-			proxy["flow"] = client.Flow
+		if flow := linkFlow(inbound, client.Flow, network, streamSecurity, inboundSettings); flow != "" {
+			proxy["flow"] = flow
 		}
 		if encryption, ok := inboundSettings["encryption"].(string); ok {
 			encryption = strings.TrimSpace(encryption)
@@ -697,7 +697,7 @@ func (s *SubClashService) buildProxy(subReq *SubService, inbound *model.Inbound,
 		if method == "" {
 			return nil
 		}
-		proxy["cipher"] = method
+		proxy["cipher"] = common.ShadowsocksClientMethod(method)
 		if strings.HasPrefix(method, "2022") {
 			if serverPassword, ok := inboundSettings["password"].(string); ok && serverPassword != "" {
 				proxy["password"] = fmt.Sprintf("%s:%s", serverPassword, client.Password)
@@ -736,6 +736,8 @@ func (s *SubClashService) applyStream(proxy, stream map[string]any, insecure boo
 	case proxy["type"] == "ss" && (network == "grpc" || network == "xhttp" || security == "tls"):
 		return false
 	case proxy["type"] != "vless" && network == "xhttp":
+		return false
+	case proxy["type"] == "trojan" && (security == "" || security == "none"):
 		return false
 	}
 	if !s.applyTransport(proxy, network, stream) || !s.applySecurity(proxy, security, stream) {
@@ -990,7 +992,7 @@ func (s *SubClashService) buildWireguardProxy(subReq *SubService, inbound *model
 		}
 	}
 	if mtu, ok := inboundSettings["mtu"].(float64); ok && mtu > 0 {
-		proxy["mtu"] = int(mtu)
+		proxy["mtu"] = clashWireguardMTU(proxy, int(mtu))
 	}
 	if dns, _ := inboundSettings["dns"].(string); dns != "" {
 		servers := make([]string, 0)
@@ -1051,9 +1053,7 @@ func (s *SubClashService) buildTuicProxy(subReq *SubService, inbound *model.Inbo
 	if inst.SNI != "" {
 		proxy["sni"] = inst.SNI
 	}
-	if sni, ok := externalProxySNI(ep); ok {
-		proxy["sni"] = sni
-	}
+	overrideSNI(ep, proxy, "sni")
 	if alpn, ok := externalProxyALPN(ep["alpn"]); ok {
 		proxy["alpn"] = strings.Split(alpn, ",")
 	}
@@ -1130,7 +1130,7 @@ func (s *SubClashService) buildAmneziaWGProxy(subReq *SubService, inbound *model
 
 	// Always emitted: mihomo's own 1408 default is slow on paths below a
 	// 1500-byte MTU; same value as the .conf files (amneziawg.ClientMTU).
-	proxy["mtu"] = amneziawg.ClientMTU(server.MTU)
+	proxy["mtu"] = clashWireguardMTU(proxy, amneziawg.ClientMTU(server.MTU))
 
 	var dns []string
 	if server.PrimaryDNS != "" {
