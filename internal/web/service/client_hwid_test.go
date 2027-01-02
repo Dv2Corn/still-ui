@@ -79,8 +79,10 @@ func TestClientHwidListKeepsTheLatestDevices(t *testing.T) {
 	rec := seedHwidClient(t, 0)
 	seedHwids(t, db, rec.SubID, 103)
 	// Recent enough to stay inside the expiry window, ordered so a lower id was seen earlier.
+	// Keep these times in the past: the new device is stamped with the current time, and a
+	// future last_seen makes that device look oldest whenever the check finishes within ~100 ms.
 	now := time.Now().UnixMilli()
-	if err := db.Model(&model.ClientHwid{}).Where("1 = 1").Update("last_seen", gorm.Expr("? + id", now)).Error; err != nil {
+	if err := db.Model(&model.ClientHwid{}).Where("1 = 1").Update("last_seen", gorm.Expr("? - 200 + id", now)).Error; err != nil {
 		t.Fatalf("age devices: %v", err)
 	}
 	if err := svc.SetClientHwidBlocked(rec.Email, 1, true); err != nil {

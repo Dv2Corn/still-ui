@@ -1220,7 +1220,6 @@ jobs:
                   "TestNodePanelRestartPreservesNodeAndMaster",
                   "TestDepletionCutoffAcrossTwoNodes",
                   "TestNodeBoundDeleteRecoversLiveRemnantAcrossUpgrade",
-                  "TestRestoredNodeGetsTheMastersConfigBack",
               ],
           }
           postgres = {

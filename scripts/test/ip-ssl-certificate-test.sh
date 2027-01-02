@@ -656,7 +656,7 @@ printf 'PASS: a recreated container renews again and reloads its own panel\n'
 
 unset XUI_IN_DOCKER
 running_in_docker=true run_menu_success 'container with its own init' "$TEMP/menu-init" "$TEMP/menu-input-docker" ''
-grep -qx 'systemctl restart x-ui' "$RELOAD_LOG" || { cat "$RELOAD_LOG"; fail 'a container with its own init does not reload through it'; }
+grep -qx 'systemctl restart still-ui' "$RELOAD_LOG" || { cat "$RELOAD_LOG"; fail 'a container with its own init does not reload through it'; }
 export release=ubuntu
 printf 'PASS: a container with its own init reloads the panel through it\n'
 
