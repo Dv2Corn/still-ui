@@ -146,7 +146,6 @@ func coreSockets(stream *internet.StreamConfig, proxy proto.Message) (transportB
 	return bits, true
 }
 
-
 // formerTagTransports is the rule tags were made by up to v3.13.5: XHTTP was TCP whatever its ALPN, and
 // a listed "tcp" was TCP over any transport. still-ui tags come from the core build; this only recognises a tag left by that rule.
 func formerTagTransports(inbound *model.Inbound) transportBits {
@@ -205,7 +204,6 @@ func settingsNetworks(protocol model.Protocol, settings string) (tcp, udp, ok bo
 	}
 	return tcp, udp, list != ""
 }
-
 
 func opensUDPPortTwice(inbound *model.Inbound) bool {
 	if inbound.Protocol != model.Shadowsocks && inbound.Protocol != model.Tunnel {

@@ -1036,10 +1036,10 @@ type Node struct {
 	Status        string `json:"status" gorm:"default:unknown" example:"online"` // online|offline|unknown
 	LastHeartbeat int64  `json:"lastHeartbeat" example:"1700000000"`             // unix seconds, 0 = never
 	// LastProbeAt is the last probe, answered or not; a build that does not know it leaves it behind LastHeartbeat.
-	LastProbeAt  int64   `json:"-" gorm:"column:last_probe_at;not null;default:0"`
-	LatencyMs    int     `json:"latencyMs" example:"42"`
-	XrayVersion  string  `json:"xrayVersion" example:"25.10.31"`
-	PanelVersion string  `json:"panelVersion" gorm:"column:panel_version" example:"v3.x.x"`
+	LastProbeAt  int64  `json:"-" gorm:"column:last_probe_at;not null;default:0"`
+	LatencyMs    int    `json:"latencyMs" example:"42"`
+	XrayVersion  string `json:"xrayVersion" example:"25.10.31"`
+	PanelVersion string `json:"panelVersion" gorm:"column:panel_version" example:"v3.x.x"`
 	// UpstreamVersion is the 3x-ui release a still-ui node is based on; empty for
 	// 3x-ui nodes and still-ui builds before 1.0.0.
 	UpstreamVersion string  `json:"upstreamVersion,omitempty" gorm:"column:upstream_version" example:"3.11.0"`

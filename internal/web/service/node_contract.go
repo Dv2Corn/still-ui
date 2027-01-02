@@ -67,10 +67,10 @@ type NodeView struct {
 	TrafficUsed        int64   `json:"trafficUsed" example:"53687091200"`
 	TrafficNextReset   int64   `json:"trafficNextReset" example:"1700000000000"`
 	TrafficLimited     bool    `json:"trafficLimited" example:"false"`
-	Key                 string               `json:"key,omitempty" example:"node-guid"`
-	ParentKey           string               `json:"parentKey,omitempty" example:""`
-	CreatedAt           int64                `json:"createdAt" example:"1700000000"`
-	UpdatedAt           int64                `json:"updatedAt" example:"1700003600"`
+	Key                string  `json:"key,omitempty" example:"node-guid"`
+	ParentKey          string  `json:"parentKey,omitempty" example:""`
+	CreatedAt          int64   `json:"createdAt" example:"1700000000"`
+	UpdatedAt          int64   `json:"updatedAt" example:"1700003600"`
 
 	OnlineObservation *xray.NodeOnlineObservation `json:"onlineObservation,omitempty"`
 }
