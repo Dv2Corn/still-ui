@@ -1,11 +1,12 @@
 import { ConfigProvider } from 'antd';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { keys } from '@/api/queryKeys';
 import NodesPage from '@/pages/nodes/NodesPage';
 import { HttpUtil, Msg } from '@/utils';
 import type { NodeRecord } from '@/schemas/node';
-import { renderWithProviders } from './test-utils';
+import { makeTestQueryClient, renderWithProviders } from './test-utils';
 
 const state = vi.hoisted(() => ({
   nodes: [] as NodeRecord[],
@@ -195,5 +196,34 @@ describe('nodes page release-only panel updates', () => {
       { ids: [1, 2], channel: 'preserve' },
       { headers: { 'Content-Type': 'application/json' } },
     );
+  });
+
+  // A node refresh must not ask GitHub again; only a fresh lookup replaces the last answer.
+  it('leaves the release lookup alone when the nodes are refreshed, and keeps its last answer', async () => {
+    let answers = true;
+    const get = vi.spyOn(HttpUtil, 'get').mockImplementation(async (url: string) => {
+      if (url !== '/panel/api/server/getPanelUpdateInfo?channel=stable')
+        return new Msg(true, '', {});
+      return answers
+        ? new Msg(true, '', { channel: 'stable', latestVersion: 'v1.14.0' })
+        : new Msg(false, 'unavailable', null);
+    });
+    const lookups = () =>
+      get.mock.calls.filter(
+        ([url]) => url === '/panel/api/server/getPanelUpdateInfo?channel=stable',
+      ).length;
+    const queryClient = makeTestQueryClient();
+    renderWithProviders(<NodesPage />, { queryClient });
+    const badges = () => screen.getAllByRole('button', { name: 'Update available' }).length;
+    await waitFor(() => expect(badges()).toBe(1));
+    expect(lookups()).toBe(1);
+
+    answers = false;
+    await act(() => queryClient.invalidateQueries({ queryKey: keys.nodes.root() }));
+    expect(lookups()).toBe(1);
+
+    await act(() => queryClient.invalidateQueries());
+    expect(lookups()).toBe(2);
+    expect(badges()).toBe(1);
   });
 });

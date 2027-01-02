@@ -43,6 +43,7 @@ func (a *NodeController) initRouter(g *gin.RouterGroup) {
 	g.GET("/overview", a.overview)
 	g.GET("/get/:id", a.get)
 	g.GET("/webCert/:id", a.webCert)
+	g.POST("/certHash/:id", a.certHash)
 
 	g.POST("/add", a.add)
 	g.POST("/update/:id", a.update)
@@ -167,6 +168,21 @@ func (a *NodeController) webCert(c *gin.Context) {
 		return
 	}
 	jsonObj(c, files, nil)
+}
+
+// certHash returns the pins of a certificate file on the node, for an inbound that runs there.
+func (a *NodeController) certHash(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "get"), err)
+		return
+	}
+	hashes, err := a.nodeService.GetCertHash(c.Request.Context(), id, c.PostForm("certFile"))
+	if err != nil {
+		jsonMsg(c, "get cert hash", err)
+		return
+	}
+	jsonObj(c, hashes, nil)
 }
 
 const nodeProbeTimeout = 6 * time.Second
@@ -331,7 +347,12 @@ func (a *NodeController) setEnable(c *gin.Context) {
 		}
 		answered = err == nil
 	}
-	if err := a.nodeService.SetEnable(id, body.Enable); err != nil {
+	if answered {
+		err = a.nodeService.SwitchOnAnswering(id, patch)
+	} else {
+		err = a.nodeService.SetEnable(id, body.Enable)
+	}
+	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.nodes.toasts.update"), err)
 		return
 	}

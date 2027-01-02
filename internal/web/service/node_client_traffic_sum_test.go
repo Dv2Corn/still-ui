@@ -32,7 +32,7 @@ func initTrafficTestDB(t *testing.T) *gorm.DB {
 func createNodeInbound(t *testing.T, db *gorm.DB, nodeID int, tag string, port int) {
 	t.Helper()
 	nid := nodeID
-	ib := &model.Inbound{UserId: 1, Tag: tag, Enable: true, Port: port, Protocol: model.VLESS, NodeID: &nid}
+	ib := &model.Inbound{UserId: 1, Tag: tag, Enable: true, Port: port, Protocol: model.VLESS, NodeID: &nid, Settings: `{"clients":[],"decryption":"none"}`, StreamSettings: `{"network":"tcp","security":"none"}`}
 	if err := db.Create(ib).Error; err != nil {
 		t.Fatalf("create node inbound %q: %v", tag, err)
 	}

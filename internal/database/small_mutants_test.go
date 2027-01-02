@@ -11,16 +11,6 @@ import (
 
 // Boundary tests written against surviving mutants reported by gremlins (nightly mutation run).
 
-func TestWireguardPeerEmailNumbering(t *testing.T) {
-	if got := wireguardPeerEmail("", map[string]any{}, 0, map[string]struct{}{}); got != "wg-1" {
-		t.Fatalf("first peer = %q, want wg-1", got)
-	}
-	used := map[string]struct{}{"my-wg-1": {}, "my-wg-1-2": {}}
-	if got := wireguardPeerEmail("my wg", map[string]any{}, 0, used); got != "my-wg-1-3" {
-		t.Fatalf("taken names: got %q, want my-wg-1-3", got)
-	}
-}
-
 func TestMtprotoInboundClientEmailNumbering(t *testing.T) {
 	if got := mtprotoInboundClientEmail("  ", map[string]struct{}{}); got != "mtproto" {
 		t.Fatalf("empty remark = %q, want mtproto", got)

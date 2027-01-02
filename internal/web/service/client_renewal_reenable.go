@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
 
@@ -43,28 +42,33 @@ func (s *ClientService) renewalReenables(email string, newTotal, newExpiry int64
 		return false // disabled by hand, not by the quota loop
 	}
 
-	// Does this renewal clear the depletion? The local branches against the
-	// projected row values, then the cross-panel branch the loop would apply
-	// to the projected total.
-	now := time.Now().UnixMilli()
-	billed := []xray.ClientTraffic{traffic}
-	billedUsage(db, billed)
-	used := clampedTrafficAdd(billed[0].Up, billed[0].Down)
-	if newTotal > 0 && used >= newTotal {
-		return false // still over quota
-	}
-	if newExpiry > 0 && newExpiry <= now {
-		return false // still expired
-	}
-	if newTotal > 0 {
-		var globalDepleted int64
-		if err := db.Model(&model.ClientGlobalTraffic{}).
-			Where("email = ? AND updated_at >= ? AND up + down >= ?", email, globalTrafficFreshSince(time.Now()), newTotal).
-			Count(&globalDepleted).Error; err == nil && globalDepleted > 0 {
-			return false // a master's pushed usage still depletes the fresh quota
+	// The renewed limits have to clear what every server of the client has counted.
+	traffic.Total, traffic.ExpiryTime = newTotal, newExpiry
+	still, err := depletedByAnyServer(db, []xray.ClientTraffic{traffic})
+	if err == nil && len(still) == 0 {
+		now := time.Now().UnixMilli()
+		if newExpiry > 0 && newExpiry <= now {
+			return false
 		}
+		return true
 	}
-	return true
+	return false
+}
+
+// cutOffWhileSaving reports a client that a traffic tick switched off during its save, by the limits that
+// the save replaced: under those it has now it would have stayed on.
+func cutOffWhileSaving(email string, oldTotal, oldExpiry int64) (bool, error) {
+	db := database.GetDB()
+	var now []xray.ClientTraffic
+	if err := db.Where("email = ? AND enable = ?", email, false).Find(&now).Error; err != nil || len(now) == 0 {
+		return false, err
+	}
+	if depleted, err := depletedByAnyServer(db, now); err != nil || len(depleted) > 0 {
+		return false, err
+	}
+	now[0].Total, now[0].ExpiryTime = oldTotal, oldExpiry
+	depleted, err := depletedByAnyServer(db, now)
+	return len(depleted) > 0, err
 }
 
 // storedTrafficLimits reads a client's enforcement row; the second result is

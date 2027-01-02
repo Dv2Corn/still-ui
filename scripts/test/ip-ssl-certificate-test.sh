@@ -11,7 +11,7 @@ export ISSUE_MODE=ok RENEW_MODE=ok INSTALL_MODE=ok RELOAD_FAIL=0
 export SSL_CERT_FILE="$TEMP/ca.pem"
 ipv4=198.51.100.8
 ipv6=2001:4860::1
-port=$((20000+RANDOM))
+port=$((20000+RANDOM%12000))
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3 \
     -subj /CN=IP-fixture-CA -keyout "$TEMP/ca.key" -out "$SSL_CERT_FILE" >/dev/null 2>&1
 serial=0
@@ -173,6 +173,24 @@ reject() {
     if "$@" > "$TEMP/rejected" 2>&1; then fail "unexpected success: $*"; fi
 }
 
+pointer="$TEMP/pointer"
+mkdir -p "$pointer"/{pending,old,new}
+ln -s old "$pointer/current"
+# uutils mv -T follows both links when comparing their types, and removes an empty directory it replaces.
+# shellcheck disable=SC2317,SC2329
+mv() {
+    local src="${*: -2:1}" dest="${!#}"
+    if [[ -d "$dest" && ! -d "$src" ]]; then return 1; fi
+    if [[ -d "$dest" && ! -L "$dest" ]]; then rmdir -- "$dest" || return 1; fi
+    command mv "$@"
+}
+ip_ssl_link "$pointer" new "$pointer/current" || fail 'could not replace the link to the previous generation'
+[[ "$(readlink "$pointer/current")" == new && -d "$pointer/old" ]] || fail 'generation swap changed the wrong path'
+reject ip_ssl_link "$pointer" new "$pointer/old"
+unset -f mv
+[[ -d "$pointer/old" && ! -L "$pointer/old" ]] || fail 'generation swap replaced a real directory'
+printf 'PASS: generation links resolve during promotion and real directories are preserved\n'
+
 fixture new
 : > "$ACME_LOG"
 CRON_FAIL=1 reject issue
@@ -260,7 +278,7 @@ ISSUE_MODE=ok
 # shellcheck disable=SC2317,SC2329
 mv() {
     command mv "$@" || return
-    if [[ "${!#}" == "$cert_dir/fullchain.pem" && "$*" == *'/pending/link '* ]]; then kill -KILL "$BASHPID"; fi
+    if [[ "${!#}" == "$cert_dir/fullchain.pem" && "$*" == *'/pending-link '* ]]; then kill -KILL "$BASHPID"; fi
 }
 reject issue
 unset -f mv
@@ -364,10 +382,19 @@ mv() {
 }
 reject ip_ssl_scheduled "$cert_dir"
 unset -f mv
+[[ ! -L "$state/pending-link" ]] || fail 'promotion failure left a staged link'
 if ! live_is new || ! cmp "$TEMP/working.conf" "$working_conf"; then fail 'promotion failure damaged the previous generation'; fi
 "$runner"
 if ! live_is later || ! grep -q advanced "$working_conf"; then fail 'valid persistent renewal did not commit files and ACME state'; fi
 printf 'PASS: actual TLS startup can read last known-good pair after rejected renewals; valid renewal promotes both files\n'
+
+cp -- "$runner" "$TEMP/current-runner"
+printf '#!/bin/bash\nexit 1\n' > "$runner"
+ip_ssl_refresh_runner "$cert_dir" || fail 'could not refresh the installed renewal job'
+if ! cmp "$TEMP/current-runner" "$runner" || [[ ! -x "$runner" ]]; then fail 'an update left the old renewal job in place'; fi
+ip_ssl_refresh_runner "$TEMP/no-certificate" || fail 'a server without an IP certificate failed the refresh'
+[[ ! -e "$TEMP/no-certificate" ]] || fail 'the refresh created a renewal job without a certificate'
+printf 'PASS: an update replaces the installed renewal job and creates none\n'
 
 # Pause renewal while it holds the destination lock. An unrelated destination
 # completes during the wait, while two competing manual requests share the lock.
@@ -462,7 +489,7 @@ SERVICE
 chmod +x "$TEMP/panel/x-ui" "$TEMP/mockbin/systemctl" "$TEMP/mockbin/ss"
 export PATH="$TEMP/mockbin:$PATH"
 export MOCK_SS_BUSY_PORTS=""
-export xui_folder="$TEMP/panel" release=ubuntu
+export xui_folder="$TEMP/panel" release=ubuntu running_in_docker=false
 export red='' green='' yellow='' blue='' plain=''
 LOGI() { printf '%s\n' "$*"; }
 LOGE() { printf '%s\n' "$*" >&2; }
@@ -587,6 +614,51 @@ grep -Fq 'Port 80 is busy; cannot proceed with issuance.' "$TEMP/menu-output" ||
 printf 'y\ny\n\nabc\n' > "$TEMP/menu-input-invalid-alt"
 run_menu_abort 'invalid alternative port' "$TEMP/menu-invalid-alt" "$TEMP/menu-input-invalid-alt" '80'
 grep -Fq 'Invalid port provided.' "$TEMP/menu-output" || fail 'invalid alternative did not report validation failure'
+
+cat > "$TEMP/mockbin/x-ui" <<'PANEL'
+#!/usr/bin/env bash
+running_in_docker=true
+LOGI() { :; }
+LOGE() { :; }
+sleep() { :; }
+check_status() { :; }
+signal_xui() { printf 'signal %s\n' "$1" >> "$RELOAD_LOG"; [[ "${PANEL_GONE:-0}" == 0 ]]; }
+source /dev/stdin < <(awk '/^restart\(\) \{/,/^\}/' "$ROOT/x-ui.sh")
+"$@" 0
+PANEL
+chmod +x "$TEMP/mockbin/x-ui"
+apk() { :; }
+ps() { :; }
+crond() { :; }
+export ROOT release=alpine XUI_IN_DOCKER=true
+printf 'y\ny\n%s\ny\n' "$port" > "$TEMP/menu-input-docker"
+run_menu_success 'container issuance' "$TEMP/menu-docker" "$TEMP/menu-input-docker" ''
+assert_menu_success_state 'container issuance' "$TEMP/menu-docker" "$port"
+[[ "$(cat "$RELOAD_LOG")" == $'signal HUP\nsignal USR1' ]] || { cat "$RELOAD_LOG"; fail 'container issuance did not signal the panel'; }
+[[ ! -e "$TEMP/menu-docker/.xui-ip-ssl/current/reload-pending" ]] || fail 'container reload stayed pending after it succeeded'
+PANEL_GONE=1 run_menu_success 'container issuance without a panel' "$TEMP/menu-docker" "$TEMP/menu-input-docker" ''
+[[ -f "$TEMP/menu-docker/.xui-ip-ssl/current/reload-pending" ]] || fail 'a container reload that reached no panel was not kept for retry'
+printf 'PASS: container issuance reloads the panel by signal and retries when none is running\n'
+
+# A new container has the volumes but no crontab, and the certificate may come from a server.
+docker_state="$TEMP/menu-docker/.xui-ip-ssl"
+source_function "$ROOT/x-ui.sh" restore_ip_ssl_job
+printf "managed_reload='systemctl restart x-ui || rc-service x-ui restart'\n" >> "$docker_state/current/config"
+printf '13 0 * * * /unrelated-cron\n' > "$CRON_FILE"
+: > "$RELOAD_LOG"
+restore_ip_ssl_job "$TEMP/menu-docker" "${acme%/*}" || fail 'the renewal job was not restored'
+[[ "$(cat "$CRON_FILE")" == "13 0 * * * /unrelated-cron"$'\n'"19 * * * * '$docker_state/renew-v1' # x-ui managed IP certificate" ]] ||
+    { cat "$CRON_FILE"; fail 'a recreated container lost its renewal job'; }
+"$docker_state/renew-v1" || fail 'the restored renewal job failed'
+grep -qx 'signal HUP' "$RELOAD_LOG" || { cat "$RELOAD_LOG"; fail 'the restored job reloads the panel with a command the image lacks'; }
+[[ ! -e "$docker_state/current/reload-pending" ]] || fail 'the restored job left its reload pending'
+printf 'PASS: a recreated container renews again and reloads its own panel\n'
+
+unset XUI_IN_DOCKER
+running_in_docker=true run_menu_success 'container with its own init' "$TEMP/menu-init" "$TEMP/menu-input-docker" ''
+grep -qx 'systemctl restart still-ui' "$RELOAD_LOG" || { cat "$RELOAD_LOG"; fail 'a container with its own init does not reload through it'; }
+export release=ubuntu
+printf 'PASS: a container with its own init reloads the panel through it\n'
 
 export MOCK_SS_BUSY_PORTS=""
 unset -f is_port_in_use

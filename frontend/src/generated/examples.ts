@@ -129,6 +129,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "subHappPerAppMode": "",
     "subHappPingType": "",
     "subHappProviderId": "",
+    "subHappProxyPingMode": "",
     "subHappSubExpire": false,
     "subHappSubExpireButtonLink": "",
     "subHappSubInfoButtonLink": "",
@@ -392,6 +393,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "subHappPerAppMode": "",
     "subHappPingType": "",
     "subHappProviderId": "",
+    "subHappProxyPingMode": "",
     "subHappSubExpire": false,
     "subHappSubExpireButtonLink": "",
     "subHappSubInfoButtonLink": "",
@@ -893,6 +895,7 @@ export const EXAMPLES: Record<string, unknown> = {
         "enable": true,
         "expiryTime": 1735689600000,
         "group": "staff",
+        "id": 1,
         "inboundIds": [
           3,
           5
@@ -1011,6 +1014,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "enable": true,
     "expiryTime": 1735689600000,
     "group": "staff",
+    "id": 1,
     "inboundIds": [
       3,
       5
@@ -1233,6 +1237,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "total": 1284
   },
   "GeoFile": {
+    "caseInsensitive": false,
     "categories": 1043,
     "error": "",
     "kind": "site",
@@ -1284,6 +1289,14 @@ export const EXAMPLES: Record<string, unknown> = {
   },
   "HappLinkResult": {
     "encryptedLink": "happ://crypt5/example"
+  },
+  "HeldInbound": {
+    "inboundId": 42,
+    "operationId": "6f1c2c7e-5c0e-4d1a-9f5e-2f0f6f2b7a10",
+    "remark": "Edge",
+    "role": "source",
+    "since": 1767225600000,
+    "tag": "in-443-tcp"
   },
   "HistoryOfSeeders": {
     "id": 0,
@@ -1378,6 +1391,13 @@ export const EXAMPLES: Record<string, unknown> = {
     "port": 0,
     "randomCount": 1,
     "remark": "",
+    "rows": [
+      {
+        "host": "cdn.example.com:443",
+        "id": 1,
+        "inboundId": 1
+      }
+    ],
     "security": "same",
     "serverDescription": "",
     "shuffleHost": false,
@@ -1393,6 +1413,11 @@ export const EXAMPLES: Record<string, unknown> = {
     ],
     "verifyPeerCertByName": "",
     "vlessRoute": ""
+  },
+  "HostRowRef": {
+    "host": "cdn.example.com:443",
+    "id": 1,
+    "inboundId": 1
   },
   "HwidSlotStatus": {
     "active": true,
@@ -1448,6 +1473,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "total": 0,
     "trafficReset": "never",
     "trafficResetDay": 1,
+    "trafficResetZone": "Europe/Berlin",
     "up": 0
   },
   "InboundBadgeClient": {
@@ -1488,6 +1514,7 @@ export const EXAMPLES: Record<string, unknown> = {
   },
   "InboundInfoPage": {
     "inbound": null,
+    "peerEndpoints": {},
     "peerOffset": 50,
     "totalPeers": 120
   },
@@ -1731,6 +1758,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "inboundTags": [
       ""
     ],
+    "key": "",
     "lastError": "",
     "lastHeartbeat": 1700000000,
     "latencyMs": 42,
@@ -1743,6 +1771,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "outboundTag": "",
     "panelVersion": "v3.x.x",
     "parentGuid": "",
+    "parentKey": "",
     "pinnedCertSha256": "",
     "port": 2053,
     "remark": "",
@@ -1786,6 +1815,8 @@ export const EXAMPLES: Record<string, unknown> = {
     "resetDay": 0,
     "resetMax": 0,
     "resetWeekday": 0,
+    "switchedAt": 1735680000000,
+    "switchedOff": false,
     "total": 10737418240,
     "up": 1048576
   },
@@ -1875,6 +1906,9 @@ export const EXAMPLES: Record<string, unknown> = {
     "id": 0,
     "inboundSyncMode": "all",
     "inboundTags": [
+      ""
+    ],
+    "knownInboundTags": [
       ""
     ],
     "name": "",
@@ -2030,10 +2064,13 @@ export const EXAMPLES: Record<string, unknown> = {
         "resetDay": 0,
         "resetMax": 0,
         "resetWeekday": 0,
+        "switchedAt": 1735680000000,
+        "switchedOff": false,
         "total": 10737418240,
         "up": 1048576
       }
     ],
+    "configRun": "6f1c2c7e-5c0e-4d1a-9f5e-2f0f6f2b7a10/0b9a4a52-0c55-4f0a-8a0e-0f6c1c5c9d11/40",
     "configSequence": 42,
     "inboundTraffic": [
       {
@@ -2075,6 +2112,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "inboundTags": [
       "in-443-tcp"
     ],
+    "key": "node-guid",
     "lastError": "",
     "lastHeartbeat": 1700000000,
     "latencyMs": 42,
@@ -2088,6 +2126,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "outboundTag": "direct",
     "panelVersion": "v3.x.x",
     "parentGuid": "",
+    "parentKey": "",
     "pinnedCertSha256": "",
     "port": 2053,
     "remark": "Primary edge",
@@ -2642,6 +2681,18 @@ export const EXAMPLES: Record<string, unknown> = {
     "sni": "",
     "udp_relay_mode": "",
     "zero_rtt_handshake": false
+  },
+  "TunnelEndpoint": {
+    "allowInsecure": false,
+    "alpn": [
+      ""
+    ],
+    "dest": "edge.example.com",
+    "finalMask": "",
+    "keepSniBlank": false,
+    "port": 443,
+    "remark": "",
+    "sni": ""
   },
   "User": {
     "id": 0,

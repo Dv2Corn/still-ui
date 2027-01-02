@@ -356,7 +356,13 @@
         "nodeOutdated": "إحدى العقد المشاركة قديمة ولا تدعم نقل الإدخالات. حدّث لوحتها أولًا.",
         "invalid": "طلب نقل غير صالح أو وارد غير مدعوم.",
         "conflict": "يوجد تعارض مع إعدادات الوجهة.",
-        "changed": "تغير الوارد أو يوجد نقل جارٍ."
+        "changed": "تغير الوارد أو يوجد نقل جارٍ.",
+        "abandon": "التخلي عن هذا النقل",
+        "abandonConfirm": "يبقى الوارد على {name}، ويبقى معطلاً إذا كان النقل قد أوقفه. لا تفعل ذلك إلا إذا اختفى الخادم الآخر أو تعذّر الوصول إليه. إذا عاد، يُطلب منه حذف النسخة التي لا ينبغي أن تكون لديه.",
+        "held": "لوحة أخرى تنقل {name} منذ {time}، لذلك لا يمكن تعديله هنا.",
+        "release": "تحرير",
+        "releaseConfirm": "حرّره فقط إذا اختفت اللوحة الأخرى أو تخلّت عن النقل. يبقى الوارد هنا كما هو الآن.",
+        "hostBound": "يستخدم الإدخال شيئًا خاصًا بالخادم الذي يعمل عليه، مثل ملف أو مقبس أو عنوان محلي أو متغير بيئة. أزل هذا الإعداد، ثم انقل الإدخال، واضبطه من جديد في الوجهة."
       },
       "totalDownUp": "إجمالي المرسل/المستقبل",
       "totalUsage": "إجمالي الاستخدام",
@@ -674,8 +680,8 @@
         "realClientIpPresetOff": "إيقاف / مباشر",
         "realClientIpPresetCloudflare": "Cloudflare CDN",
         "realClientIpPresetProxyProtocol": "مُرحِّل L4 / Spectrum (PROXY)",
-        "realClientIpTrustedHeaderTransportWarn": "Trusted X-Forwarded-For تعمل فقط على WebSocket و HTTPUpgrade و XHTTP. على وسيلة النقل الحالية يتم تجاهل هذه الترويسة.",
-        "realClientIpProxyProtocolTransportWarn": "PROXY protocol غير مدعوم على وسيلة النقل هذه (mKCP). استخدم TCP/RAW أو WebSocket أو HTTPUpgrade أو gRPC أو XHTTP.",
+        "realClientIpTrustedHeaderTransportWarn": "Trusted X-Forwarded-For تعمل فقط على WebSocket و HTTPUpgrade و gRPC و XHTTP. على وسيلة النقل الحالية يتم تجاهل هذه الترويسة.",
+        "realClientIpProxyProtocolTransportWarn": "PROXY protocol غير مدعوم على وسيلة النقل هذه (UDP). استخدم TCP/RAW أو WebSocket أو HTTPUpgrade أو gRPC أو XHTTP.",
         "addressPortStrategy": "استراتيجية العنوان+المنفذ",
         "tryDelayMs": "تأخير المحاولة (ms)",
         "prioritizeIPv6": "أولوية IPv6",
@@ -851,7 +857,7 @@
         },
         "masque": {
           "addressPool": "مجمّع العناوين",
-          "addressPoolDesc": "تُخصَّص عناوين النفق من هذه البادئات — بحد أقصى IPv4 واحد و IPv6 واحد."
+          "addressPoolDesc": "تُخصَّص عناوين النفق من هذه البادئات — بحد أقصى IPv4 واحد و IPv6 واحد. أدخل عنوان الخادم نفسه مع طول البادئة، مثل 10.14.0.1/24."
         },
         "tunDesc": "نوع المحوّل",
         "tunDescTooltip": "على ويندوز بس: نوع النفق اللي بيتعمل بيه محوّل Wintun جديد. لو فاضي يبقى Wintun.",
@@ -887,7 +893,17 @@
           "ruMobileReality": "اختر هدفًا أدناه: يفحص «البحث عن أهداف» المواقع المرشحة من هذا الخادم. فضّل موقعًا شائعًا وغير محجوب في بلد عملائك بدلًا من موقع أجنبي واحد معروف. اضبط flow ‏xtls-rprx-vision للعملاء.",
           "ruMobileXhttp": "اختر هدفًا أدناه: يفحص «البحث عن أهداف» المواقع المرشحة من هذا الخادم. اترك flow العملاء فارغًا: لا يعمل XTLS Vision عبر XHTTP. يحتاج العميل إلى دعم XHTTP: تطبيقات مبنية على Xray-core أو mihomo 1.19.22 وما بعده. يبقى التنزيل الواحد استجابة HTTP واحدة عبر اتصال TCP واحد، لذا لا يتجاوز XHTTP وحده القطع بعد أول 12–16 كيلوبايت.",
           "ruMobileHysteria": "اضبط الشهادة أدناه. يعمل UDP 443 غالبًا في وضع القائمة البيضاء عندما يُقطع TCP بعد أول 12–16 كيلوبايت. التمويه معطل لأوسع دعم للعملاء."
-        }
+        },
+        "visionTestseedHint": "ينطبق فقط على العملاء الذين يستخدمون تدفق xtls-rprx-vision، ويتم تجاهله في غير ذلك.",
+        "xhttpDownloadStreamOne": "قناة التنزيل المنفصلة غير متوافقة مع stream-one.",
+        "xhttpDownloadNetwork": "اختر XHTTP كوسيلة نقل للتنزيل.",
+        "xhttpDownloadAddress": "أدخل عنوان التنزيل.",
+        "xhttpDownloadPort": "أدخل منفذًا من 1 إلى 65535.",
+        "xhttpDownloadSecurity": "اختر none أو TLS أو REALITY.",
+        "realityPublicKeyInvalid": "أدخل مفتاح REALITY عامًا بطول 32 بايت بصيغة base64url بدون حشو.",
+        "realityShortIdInvalid": "أدخل 8 بايتات ست عشرية كحد أقصى.",
+        "mldsa65VerifyInvalid": "أدخل مفتاح ML-DSA-65 بطول 1952 بايت بصيغة base64url بدون حشو.",
+        "shadowsocksUdpPortTaken": "يستخدم mKCP وXHTTP عبر HTTP/3 هذا المنفذ لحركة UDP بالفعل، لذلك لا يمكن لـ Shadowsocks تقديم UDP عليه أيضًا. اضبط شبكة Shadowsocks على TCP."
       },
       "info": {
         "mode": "الوضع",
@@ -911,7 +927,8 @@
         "showCredentials": "إظهار بيانات الاعتماد",
         "hideCredentials": "إخفاء بيانات الاعتماد",
         "remoteDnsHint": "في التطبيقات المتوافقة، استخدم socks5h:// ليحلّ الوكيل أسماء النطاقات ويطبّق قواعد التوجيه حسب النطاق.",
-        "peerNumberConfig": "تكوين Peer {n}"
+        "peerNumberConfig": "تكوين Peer {n}",
+        "peerNumberLink": "رابط Peer {n}"
       },
       "sniffingDestOverride": "تجاوز الوجهة",
       "changeIdLabel": "معرّف الإدخال (tag)",
@@ -960,7 +977,11 @@
       "firstRun": {
         "title": "ابدأ بإعداد وارد جاهز",
         "manual": "الإعداد يدويًا"
-      }
+      },
+      "vlessRttLabel": "وضع RTT للعميل",
+      "vlessRtt0": "0-RTT (إعادة استخدام التذكرة)",
+      "vlessRtt1": "1-RTT (مصافحة كاملة)",
+      "trafficResetZoneHint": "يعمل حسب المنطقة الزمنية {zone} للوحة التي تدير هذا الاتصال الوارد. إذا غيّرت الجدول هنا فسيعمل حسب المنطقة الزمنية لهذه اللوحة، ما لم تكن تلك اللوحة لا تزال تدير الاتصال الوارد."
     },
     "clients": {
       "tabBasics": "أساسي",
@@ -1313,7 +1334,6 @@
       "resetConfirmTitle": "إعادة تعيين حركة المرور للمجموعة {name}؟",
       "resetConfirmContent": "يعيد تعيين عداد حركة مرور المجموعة فقط؛ ولا تتأثر عدادات العملاء الفرديين.",
       "resetSuccess": "تمت إعادة تعيين حركة مرور المجموعة {name}.",
-      "adjustSuccess": "تم ضبط {count} عميل في {name}.",
       "emptyForAction": "هذه المجموعة فارغة.",
       "deleteGroupOnly": "حذف المجموعة (مع الاحتفاظ بالعملاء)",
       "deleteClients": "حذف عملاء المجموعة",
@@ -1356,7 +1376,7 @@
       "restartPanel": "إعادة تشغيل اللوحة",
       "restartConfirmTitle": "إعادة تشغيل {name}؟",
       "restartXrayContent": "سيتم قطع اتصالات Xray النشطة على هذه العقدة.",
-      "restartPanelContent": "ستتم إعادة تشغيل لوحة العقدة وخدمات الاشتراك وقد تتوقف مؤقتًا. يتطلب رمز API بصلاحية node-admin أو admin على العقدة.",
+      "restartPanelContent": "ستتم إعادة تشغيل لوحة العقدة وخدمات الاشتراك وقد تتوقف مؤقتًا. يتطلب رمز API بصلاحية node-admin أو admin على العقدة. مع mTLS لا يعمل إلا رمز node-admin.",
       "addNode": "إضافة نود",
       "editNode": "تحرير العقدة",
       "onlineOnNode": "{synced} متصل على الاتصالات الواردة المستوردة إلى هذه اللوحة، و{total} متصل على العقدة إجمالاً",
@@ -1376,7 +1396,7 @@
       "allowPrivateAddress": "السماح بالعنوان الخاص",
       "allowPrivateAddressHint": "التفعيل فقط للعقد على شبكة خاصة أو VPN.",
       "outboundTag": "اتصال صادر",
-      "outboundTagHint": "وجه حركة مرور API اللوحة لهذه العقدة عبر outbound Xray المحدد. يتم إضافة inbound جسر loopback تلقائيًا إلى التكوين قيد التشغيل وتطبيقه مباشرة. اتركه فارغًا للاتصال المباشر.",
+      "outboundTagHint": "وجه حركة مرور API اللوحة لهذه العقدة عبر outbound Xray المحدد. يتم إضافة inbound جسر loopback تلقائيًا إلى التكوين قيد التشغيل وتطبيقه مباشرة. اتركه فارغًا للاتصال المباشر. عند اختيار outbound لا يتم الاتصال بالعقدة مباشرة أبدًا، لذلك لا يمكن الوصول إليها أثناء توقف Xray على هذه اللوحة.",
       "outboundTagPlaceholder": "اتصال مباشر",
       "inboundSyncMode": "استيراد الاتصالات الواردة",
       "inboundSyncModeHint": "اختر الاتصالات الواردة التي سيتم استيرادها من هذه العقدة. تستورد العقد الحالية جميع الاتصالات افتراضيًا.",
@@ -1418,7 +1438,7 @@
       "subNode": "نود فرعي",
       "subNodeTip": "للقراءة فقط: نود تابع يتم الوصول إليه عبر {parent}. تتم إدارته من لوحة {parent} نفسها.",
       "deleteConfirmTitle": "تحذف النود \"{name}\"؟",
-      "deleteConfirmContent": "ده هيوقّف مراقبة النود. البانل البعيد نفسه مش هيتأثر.",
+      "deleteConfirmContent": "لن تدير هذه اللوحة النود ولن تراقبها بعد الآن. احذف الواردات الموجودة عليها أو انقلها أولًا. يستمر السيرفر نفسه في العمل، لكن من دون قواعد التوجيه المشترك.",
       "onlineStale": "آخر عدد معروف للمتصلين",
       "onlineUnavailable": "عدد المتصلين غير متاح",
       "onlineIncomplete": "عدد المتصلين على مستوى المجموعة غير مكتمل",
@@ -1489,7 +1509,7 @@
         "tooMany": "200 قاعدة كحد أقصى.",
         "saved": "تم حفظ التوجيه المشترك",
         "unsupported": "لوحة هذا النود قديمة. حدّثها.",
-        "forbidden": "رمز هذا النود لا يسمح بإدارة التوجيه. استخدم رمز مسؤول أو مسؤول العقدة.",
+        "forbidden": "رمز هذا النود لا يسمح بإدارة التوجيه. استخدم رمز مسؤول أو مسؤول العقدة. مع mTLS لا يعمل إلا رمز مسؤول العقدة.",
         "refused": "رُفض التوجيه",
         "state": {
           "synced": "متزامن",
@@ -1600,7 +1620,8 @@
           "expired": "منتهية",
           "revoked": "ملغاة"
         }
-      }
+      },
+      "apiTokenOtherServer": "التوكن المخزَّن يخص الخادم الذي أُدخل من أجله. أدخل توكن هذا الخادم أو أنشئ توكنًا جديدًا فيه."
     },
     "settings": {
       "defaultTag": "افتراضي",
@@ -1648,7 +1669,7 @@
       "pageSize": "حجم الصفحة",
       "pageSizeDesc": "حدد حجم الصفحة لجدول الإدخالات. (0 = تعطيل)",
       "panelOutbound": "صادر ترافيك اللوحة",
-      "panelOutboundDesc": "بيوجه طلبات اللوحة نفسها — فحص إصدارات وتنزيلات اللوحة/Xray، تيليجرام، وتحديث ملفات geo العادي — عبر صادر Xray ده لتجاوز فلترة GitHub/تيليجرام على الخادم. وارد جسر محلي بيتضاف تلقائياً للإعداد الشغال وبيتطبق مباشرة. تحديث Geodata التلقائي الأصلي في Xray مش متأثر؛ ليه صادر تنزيل خاص بيه. اتركه فارغاً للاتصال المباشر.",
+      "panelOutboundDesc": "بيوجه طلبات اللوحة نفسها — فحص إصدارات وتنزيلات اللوحة/Xray، تيليجرام، وطلبات حسابات WARP/NordVPN/PIA، وتحديث ملفات geo العادي — عبر صادر Xray ده لتجاوز فلترة GitHub/تيليجرام على الخادم. وارد جسر محلي بيتضاف تلقائياً للإعداد الشغال وبيتطبق مباشرة. تحديث Geodata التلقائي الأصلي في Xray مش متأثر؛ ليه صادر تنزيل خاص بيه. اتركه فارغاً للاتصال المباشر.",
       "panelOutboundPh": "اتصال مباشر",
       "datepicker": "نوع التقويم",
       "datepickerPlaceholder": "اختار التاريخ",
@@ -2484,7 +2505,11 @@
       "connLogSourceMasked": "الشبكة فقط (‎/24 لـ IPv4 و ‎/48 لـ IPv6)",
       "connLogPrivacyHint": "يحتوي هذا السجل على بيانات شخصية: احتفظ بما تحتاجه فقط. يُخزَّن بجانب قاعدة بيانات اللوحة، لا داخلها ولا في نسخها الاحتياطية. يسري التغيير على الاتصالات الجديدة؛ وما حُفظ من قبل يبقى كما هو حتى تنتهي مدته.",
       "auditLogRetention": "الاحتفاظ بإدخالات التدقيق (أيام)",
-      "auditLogRetentionDesc": "تُحذف الإدخالات الأقدم كل ساعة؛ وتبقى السلسلة قابلة للتحقق."
+      "auditLogRetentionDesc": "تُحذف الإدخالات الأقدم كل ساعة؛ وتبقى السلسلة قابلة للتحقق.",
+      "subHappProxyPingMode": "وضع البينج عبر البروكسي",
+      "subHappProxyPingModeDesc": "كيفية تنفيذ Happ للبينج عبر البروكسي (GET أو HEAD). يمكن إرسال طلبين عبر اتصالين منفصلين أو عبر اتصال واحد (Keep-Alive). يتطلب Happ وجود Provider ID لذلك.",
+      "subHappProxyPingDouble": "طلبان (بدون Keep-Alive)",
+      "subHappProxyPingKeepalive": "طلبان (Keep-Alive)"
     },
     "xray": {
       "openvpnImport": {
@@ -2763,7 +2788,8 @@
         "tcpKeepAliveIdleS": "TCP keep-alive idle (ثانية)",
         "masqueWarpDesc": "الاتصال بـ Cloudflare WARP عبر MASQUE بمفتاح ECDSA P-256 مسجَّل؛ يكون host و path افتراضيًا نقطة نهاية Cloudflare.",
         "masqueWarpPublicKey": "المفتاح العام لنقطة النهاية",
-        "masqueWarpAddress": "عناوين النفق"
+        "masqueWarpAddress": "عناوين النفق",
+        "fragmentPacketsInvalid": "استخدم \"tlshello\" أو نطاق حزم مثل 1-3"
       },
       "outbound": {
         "tag": "الوسم",
@@ -2798,7 +2824,10 @@
         "disableFallThrough": "تنتقل حركة القاعدة المتخطاة إلى القاعدة المطابقة التالية أو إلى المخرج الافتراضي.",
         "lastEnabled": "يجب أن يبقى مخرج واحد على الأقل مفعّلاً.",
         "unavailable": "غير متاح",
-        "unavailableVia": "يتصل عبر {tag}، وهو معطّل أو غير متاح."
+        "unavailableVia": "يتصل عبر {tag}، وهو معطّل أو غير متاح.",
+        "testAllSkipped": "لم تُختبر لأن الاختبار قد يقطع نفق WireGuard قيد التشغيل. اختبرها واحدًا تلو الآخر:",
+        "testWireguardTitle": "اختبار {tag}؟",
+        "testWireguardContent": "يفتح الاختبار نفق WireGuard ثانيًا بالمفتاح نفسه. قد تتوقف حركة البيانات في النفق العامل حوالي 15 ثانية."
       },
       "outboundSub": {
         "manage": "الاشتراكات",
@@ -2816,7 +2845,7 @@
         "intervalHint": "الافتراضي 10 دقايق. المهمة اللي بتشتغل في الخلفية بتشيك بشكل متكرر؛ كل اشتراك بيعيد الجلب لما يعدّي الفاصل الخاص بيه بس.",
         "enabled": "مفعّل",
         "allowPrivate": "السماح بالعناوين الخاصة",
-        "allowPrivateHint": "اسمح بعناوين localhost / الشبكة المحلية (LAN) / عناوين IP الخاصة لرابط الاشتراك ده. متعطّل افتراضياً لدواعي الأمان — فعّله بس لو المصدر المحلي موثوق.",
+        "allowPrivateHint": "اسمح بعناوين localhost / الشبكة المحلية (LAN) / عناوين IP الخاصة لرابط الاشتراك ده وللسيرفرات اللي فيه. متعطّل افتراضياً لدواعي الأمان — فعّله بس لو المصدر المحلي موثوق.",
         "prepend": "قبل الصادرات اليدوية",
         "prependHint": "حُط صادرات الاشتراك ده قبل الصادرات اللي ضبطتها بإيدك، عشان واحد منها يقدر يبقى الافتراضي.",
         "preview": "معاينة",
@@ -2840,11 +2869,9 @@
         "toastLoadFailed": "فشل تحميل الاشتراكات",
         "toastUrlRequired": "رابط الاشتراك مطلوب",
         "toastAdded": "تمت إضافة الاشتراك",
-        "toastAddFailed": "فشلت إضافة الاشتراك",
         "toastRefreshed": "تم التحديث",
         "toastRefreshFailed": "فشل التحديث",
-        "toastDeleted": "تم الحذف",
-        "toastDeleteFailed": "فشل الحذف"
+        "toastDeleted": "تم الحذف"
       },
       "pia": {
         "menu": "PIA",
@@ -2902,9 +2929,8 @@
         "ruleRemoved": "القاعدة {label} — أُزيلت (لا توجد وجهة متبقية)",
         "ruleModified": "القاعدة {label} — مُحتفَظ بها (تستخدم الآن {keeps})",
         "balancerRemoved": "الموازن {tag} — أُزيل (لا توجد أهداف متبقية)",
-        "targetRemoved": "سيفقد الموازن {owner} الوجهة {tag}",
-        "fallbackRemoved": "سيفقد الموازن {owner} المخرج الاحتياطي {tag}",
-        "dialerRemoved": "لن يتصل المخرج {owner} عبر {tag} بعد الآن"
+        "fallbackCleared": "الموازن {tag} — مُحتفَظ به (لم يعد له بديل احتياطي)",
+        "chainUnlinked": "المخرج {tag} — مُحتفَظ به (يتصل الآن مباشرةً)"
       },
       "balancer": {
         "balancerStrategy": "استراتيجية الموازن",
@@ -3239,7 +3265,6 @@
         "vlessRoute": "مسار VLESS",
         "mihomoIpVersion": "إصدار IP",
         "mihomoX25519": "Mihomo X25519",
-        "shuffleHost": "خلط المضيف",
         "randomCount": "عدد عناوين IP العشوائية",
         "tags": "وسوم",
         "nodeGuids": "النودز",
@@ -3250,7 +3275,7 @@
       "hints": {
         "address": "اتركه فارغاً ليرث عنوان الوارد نفسه.",
         "port": "0 يرث منفذ الوارد.",
-        "tags": "غير مرئي للمستخدمين النهائيين؛ يُرسل مع اشتراك RAW فقط. أحرف كبيرة وأرقام و _ و : فقط.",
+        "tags": "لاستخدامك الخاص: لا تُرسل الوسوم في أي اشتراك. أحرف كبيرة وأرقام و _ و : فقط.",
         "nodeGuids": "اختر النودز التي تم تحليلها من هذا المضيف. تعيين بصري فقط.",
         "serverDescription": "ملاحظة اختيارية تظهر تحت الملاحظة.",
         "allowInsecure": "تخطّي التحقق من شهادة TLS (allowInsecure / skip-cert-verify).",

@@ -356,7 +356,13 @@
         "nodeOutdated": "Salah satu node yang terlibat terlalu lama untuk memindahkan inbound. Perbarui panelnya terlebih dahulu.",
         "invalid": "Permintaan tidak valid atau inbound tidak didukung.",
         "conflict": "Inbound atau dependensinya bentrok dengan tujuan.",
-        "changed": "Inbound berubah atau sedang dipindahkan."
+        "changed": "Inbound berubah atau sedang dipindahkan.",
+        "abandon": "Tinggalkan pemindahan ini",
+        "abandonConfirm": "Inbound tetap di {name}, dan tetap mati jika pemindahan sudah menghentikannya. Lakukan ini hanya bila server lain sudah tidak ada atau tidak terjangkau. Jika kembali, server itu diminta menghapus salinan yang tidak seharusnya ada.",
+        "held": "Panel lain sedang memindahkan {name} sejak {time}, jadi tidak dapat diubah di sini.",
+        "release": "Lepaskan",
+        "releaseConfirm": "Lepaskan hanya jika panel lain sudah tidak ada atau meninggalkan pemindahan. Inbound tetap di sini seperti sekarang.",
+        "hostBound": "Inbound ini memakai sesuatu milik server tempatnya berjalan, seperti berkas, soket, atau alamat lokal, atau variabel lingkungan. Hapus pengaturan itu, pindahkan inbound, lalu atur lagi di tujuan."
       },
       "totalDownUp": "Total Terkirim/Diterima",
       "totalUsage": "Penggunaan Total",
@@ -674,8 +680,8 @@
         "realClientIpPresetOff": "Mati / langsung",
         "realClientIpPresetCloudflare": "Cloudflare CDN",
         "realClientIpPresetProxyProtocol": "Relay L4 / Spectrum (PROXY)",
-        "realClientIpTrustedHeaderTransportWarn": "Trusted X-Forwarded-For hanya berlaku pada WebSocket, HTTPUpgrade, dan XHTTP. Pada transport saat ini header ini diabaikan.",
-        "realClientIpProxyProtocolTransportWarn": "PROXY protocol tidak didukung pada transport ini (mKCP). Gunakan TCP/RAW, WebSocket, HTTPUpgrade, gRPC, atau XHTTP.",
+        "realClientIpTrustedHeaderTransportWarn": "Trusted X-Forwarded-For hanya berlaku pada WebSocket, HTTPUpgrade, gRPC, dan XHTTP. Pada transport saat ini header ini diabaikan.",
+        "realClientIpProxyProtocolTransportWarn": "PROXY protocol tidak didukung pada transport ini (UDP). Gunakan TCP/RAW, WebSocket, HTTPUpgrade, gRPC, atau XHTTP.",
         "addressPortStrategy": "Strategi alamat+port",
         "tryDelayMs": "Penundaan percobaan (ms)",
         "prioritizeIPv6": "Prioritaskan IPv6",
@@ -851,7 +857,7 @@
         },
         "masque": {
           "addressPool": "Kumpulan alamat",
-          "addressPoolDesc": "Alamat terowongan diberikan dari prefiks ini — maksimal satu IPv4 dan satu IPv6."
+          "addressPoolDesc": "Alamat terowongan diberikan dari prefiks ini — maksimal satu IPv4 dan satu IPv6. Masukkan alamat server sendiri beserta panjang prefiks, misalnya 10.14.0.1/24."
         },
         "tunDesc": "Jenis adaptor",
         "tunDescTooltip": "Khusus Windows: jenis tunnel untuk adaptor Wintun baru. Kosong berarti Wintun.",
@@ -887,7 +893,17 @@
           "ruMobileReality": "Pilih target di bawah: Cari Target memeriksa situs kandidat dari server ini. Utamakan situs yang populer dan tidak diblokir di negara klien Anda, bukan satu situs asing terkenal. Beri klien flow xtls-rprx-vision.",
           "ruMobileXhttp": "Pilih target di bawah: Cari Target memeriksa situs kandidat dari server ini. Biarkan flow klien kosong: XTLS Vision tidak berfungsi di atas XHTTP. Klien perlu dukungan XHTTP: aplikasi berbasis Xray-core atau mihomo 1.19.22 dan yang lebih baru. Satu unduhan tetap berjalan sebagai satu respons HTTP lewat satu koneksi TCP, jadi XHTTP saja tidak melewati pemutusan setelah 12–16 KB pertama.",
           "ruMobileHysteria": "Atur sertifikat di bawah. UDP 443 sering tetap berfungsi dalam mode daftar putih, saat TCP diputus setelah 12–16 KB pertama. Obfuskasi dimatikan agar didukung lebih banyak klien."
-        }
+        },
+        "visionTestseedHint": "Hanya berlaku untuk klien yang memakai flow xtls-rprx-vision; selain itu diabaikan.",
+        "xhttpDownloadStreamOne": "Jalur unduh terpisah tidak kompatibel dengan stream-one.",
+        "xhttpDownloadNetwork": "Pilih XHTTP sebagai transport unduhan.",
+        "xhttpDownloadAddress": "Masukkan alamat unduhan.",
+        "xhttpDownloadPort": "Masukkan port dari 1 hingga 65535.",
+        "xhttpDownloadSecurity": "Pilih none, TLS, atau REALITY.",
+        "realityPublicKeyInvalid": "Masukkan kunci publik REALITY 32 byte dalam base64url tanpa padding.",
+        "realityShortIdInvalid": "Masukkan paling banyak 8 byte heksadesimal.",
+        "mldsa65VerifyInvalid": "Masukkan kunci ML-DSA-65 1952 byte dalam base64url tanpa padding.",
+        "shadowsocksUdpPortTaken": "mKCP dan XHTTP melalui HTTP/3 sudah memakai port ini untuk UDP, sehingga Shadowsocks tidak dapat melayani UDP di port yang sama. Atur jaringan Shadowsocks ke TCP."
       },
       "info": {
         "mode": "Mode",
@@ -911,7 +927,8 @@
         "showCredentials": "Tampilkan kredensial",
         "hideCredentials": "Sembunyikan kredensial",
         "remoteDnsHint": "Pada klien yang mendukungnya, gunakan socks5h:// agar proksi menerjemahkan nama domain untuk perutean berbasis domain.",
-        "peerNumberConfig": "Konfig Peer {n}"
+        "peerNumberConfig": "Konfig Peer {n}",
+        "peerNumberLink": "Tautan Peer {n}"
       },
       "sniffingDestOverride": "Penggantian tujuan",
       "changeIdLabel": "ID Inbound (tag)",
@@ -960,7 +977,11 @@
       "firstRun": {
         "title": "Mulai dengan inbound siap pakai",
         "manual": "Atur secara manual"
-      }
+      },
+      "vlessRttLabel": "Mode RTT klien",
+      "vlessRtt0": "0-RTT (gunakan ulang tiket)",
+      "vlessRtt1": "1-RTT (handshake penuh)",
+      "trafficResetZoneHint": "Berjalan menurut zona waktu {zone} milik panel yang mengelola inbound ini. Jika jadwal diubah di sini, jadwal mengikuti zona waktu panel ini, kecuali panel tersebut masih mengelola inbound ini."
     },
     "clients": {
       "tabBasics": "Dasar",
@@ -1313,7 +1334,6 @@
       "resetConfirmTitle": "Reset trafik grup {name}?",
       "resetConfirmContent": "Ini hanya mengatur ulang penghitung trafik grup. Penghitung tiap klien tidak terpengaruh.",
       "resetSuccess": "Trafik grup {name} direset.",
-      "adjustSuccess": "{count} klien di {name} disesuaikan.",
       "emptyForAction": "Grup ini belum memiliki klien.",
       "deleteGroupOnly": "Hapus grup (pertahankan klien)",
       "deleteClients": "Hapus klien di grup",
@@ -1356,7 +1376,7 @@
       "restartPanel": "Mulai ulang panel",
       "restartConfirmTitle": "Mulai ulang {name}?",
       "restartXrayContent": "Koneksi Xray aktif pada node ini akan terputus.",
-      "restartPanelContent": "Panel node dan layanan langganan akan dimulai ulang dan mungkin tidak tersedia sementara. Memerlukan token API node-admin atau admin pada node.",
+      "restartPanelContent": "Panel node dan layanan langganan akan dimulai ulang dan mungkin tidak tersedia sementara. Memerlukan token API node-admin atau admin pada node. Dengan mTLS hanya token node-admin yang berlaku.",
       "addNode": "Tambah Node",
       "editNode": "Edit node",
       "onlineOnNode": "{synced} online pada inbound yang diimpor ke panel ini, total {total} online di node",
@@ -1376,7 +1396,7 @@
       "allowPrivateAddress": "Izinkan alamat pribadi",
       "allowPrivateAddressHint": "Aktifkan hanya untuk node di jaringan pribadi atau VPN.",
       "outboundTag": "Outbound koneksi",
-      "outboundTagHint": "Rutekan lalu lintas API panel node ini melalui outbound Xray yang dipilih. Sebuah inbound jembatan loopback ditambahkan secara otomatis ke konfigurasi yang berjalan dan diterapkan secara langsung. Biarkan kosong untuk koneksi langsung.",
+      "outboundTagHint": "Rutekan lalu lintas API panel node ini melalui outbound Xray yang dipilih. Sebuah inbound jembatan loopback ditambahkan secara otomatis ke konfigurasi yang berjalan dan diterapkan secara langsung. Biarkan kosong untuk koneksi langsung. Jika sebuah outbound dipilih, node tidak pernah dihubungi secara langsung, sehingga tidak dapat dijangkau selama Xray berhenti di panel ini.",
       "outboundTagPlaceholder": "Koneksi langsung",
       "inboundSyncMode": "Impor inbound",
       "inboundSyncModeHint": "Pilih inbound yang diimpor dari node ini. Node yang sudah ada mengimpor semua inbound secara default.",
@@ -1418,7 +1438,7 @@
       "subNode": "Sub-node",
       "subNodeTip": "Hanya-baca: node turunan yang dijangkau melalui {parent}. Kelola dari panel {parent} sendiri.",
       "deleteConfirmTitle": "Hapus node \"{name}\"?",
-      "deleteConfirmContent": "Ini menghentikan pemantauan node. Panel jarak jauh itu sendiri tidak terpengaruh.",
+      "deleteConfirmContent": "Panel ini berhenti mengelola dan memantau node. Hapus atau pindahkan dulu inbound di node itu. Server tetap berjalan, tetapi tanpa aturan perutean bersama.",
       "onlineStale": "Jumlah daring terakhir yang diketahui",
       "onlineUnavailable": "Jumlah daring tidak tersedia",
       "onlineIncomplete": "Jumlah daring seluruh node belum lengkap",
@@ -1489,7 +1509,7 @@
         "tooMany": "Paling banyak 200 aturan.",
         "saved": "Perutean bersama disimpan",
         "unsupported": "Panel node ini terlalu lama. Perbarui.",
-        "forbidden": "Token API node tidak boleh mengelola perutean. Gunakan token Administrator atau Administrator node.",
+        "forbidden": "Token API node tidak boleh mengelola perutean. Gunakan token Administrator atau Administrator node. Dengan mTLS hanya token Administrator node yang berlaku.",
         "refused": "Perutean ditolak",
         "state": {
           "synced": "Sinkron",
@@ -1600,7 +1620,8 @@
           "expired": "Kedaluwarsa",
           "revoked": "Dicabut"
         }
-      }
+      },
+      "apiTokenOtherServer": "Token yang tersimpan milik server tempat token itu dimasukkan. Masukkan token server ini, atau buat yang baru di sana."
     },
     "settings": {
       "defaultTag": "Bawaan",
@@ -1648,7 +1669,7 @@
       "pageSize": "Ukuran Halaman",
       "pageSizeDesc": "Tentukan ukuran halaman untuk tabel masuk. (0 = nonaktif)",
       "panelOutbound": "Outbound lalu lintas panel",
-      "panelOutboundDesc": "Mengarahkan permintaan panel sendiri — pemeriksaan versi dan unduhan panel/Xray, Telegram, dan pembaruan file geo biasa — melalui outbound Xray ini untuk melewati pemfilteran GitHub/Telegram di sisi server. Inbound jembatan lokal ditambahkan secara otomatis ke konfigurasi yang berjalan dan diterapkan langsung. Pembaruan Otomatis Geodata bawaan Xray tidak terpengaruh; ia memiliki outbound unduhan sendiri. Kosongkan untuk koneksi langsung.",
+      "panelOutboundDesc": "Mengarahkan permintaan panel sendiri — pemeriksaan versi dan unduhan panel/Xray, Telegram, permintaan akun WARP/NordVPN/PIA, dan pembaruan file geo biasa — melalui outbound Xray ini untuk melewati pemfilteran GitHub/Telegram di sisi server. Inbound jembatan lokal ditambahkan secara otomatis ke konfigurasi yang berjalan dan diterapkan langsung. Pembaruan Otomatis Geodata bawaan Xray tidak terpengaruh; ia memiliki outbound unduhan sendiri. Kosongkan untuk koneksi langsung.",
       "panelOutboundPh": "Koneksi langsung",
       "datepicker": "Jenis Kalender",
       "datepickerPlaceholder": "Pilih tanggal",
@@ -2484,7 +2505,11 @@
       "connLogSourceMasked": "Hanya jaringan (/24 untuk IPv4, /48 untuk IPv6)",
       "connLogPrivacyHint": "Log ini berisi data pribadi: simpan hanya yang diperlukan. Log disimpan di samping basis data panel, bukan di dalamnya dan bukan di cadangannya. Perubahan berlaku untuk koneksi baru; yang sudah tersimpan tetap seperti adanya sampai kedaluwarsa.",
       "auditLogRetention": "Simpan entri audit (hari)",
-      "auditLogRetentionDesc": "Entri yang lebih lama dihapus setiap jam; rantai tetap dapat diverifikasi."
+      "auditLogRetentionDesc": "Entri yang lebih lama dihapus setiap jam; rantai tetap dapat diverifikasi.",
+      "subHappProxyPingMode": "Mode Ping Proxy",
+      "subHappProxyPingModeDesc": "Cara Happ melakukan ping melalui proxy (GET atau HEAD). Dua permintaan dapat memakai koneksi terpisah atau satu koneksi bersama (Keep-Alive). Happ memerlukan Provider ID untuk ini.",
+      "subHappProxyPingDouble": "Dua permintaan (tanpa Keep-Alive)",
+      "subHappProxyPingKeepalive": "Dua permintaan (Keep-Alive)"
     },
     "xray": {
       "openvpnImport": {
@@ -2763,7 +2788,8 @@
         "tcpKeepAliveIdleS": "TCP keep-alive idle (d)",
         "masqueWarpDesc": "Terhubung ke Cloudflare WARP melalui MASQUE dengan kunci ECDSA P-256 yang terdaftar; host dan path default ke endpoint Cloudflare.",
         "masqueWarpPublicKey": "Kunci publik endpoint",
-        "masqueWarpAddress": "Alamat terowongan"
+        "masqueWarpAddress": "Alamat terowongan",
+        "fragmentPacketsInvalid": "Gunakan \"tlshello\" atau rentang paket seperti 1-3"
       },
       "outbound": {
         "tag": "Tag",
@@ -2798,7 +2824,10 @@
         "disableFallThrough": "Lalu lintas aturan yang dilewati diteruskan ke aturan cocok berikutnya atau ke outbound default.",
         "lastEnabled": "Setidaknya satu outbound harus tetap aktif.",
         "unavailable": "Tidak tersedia",
-        "unavailableVia": "Terhubung melalui {tag}, yang nonaktif atau tidak tersedia."
+        "unavailableVia": "Terhubung melalui {tag}, yang nonaktif atau tidak tersedia.",
+        "testAllSkipped": "Tidak dites karena tes dapat mengganggu tunnel WireGuard yang sedang berjalan. Tes satu per satu:",
+        "testWireguardTitle": "Tes {tag}?",
+        "testWireguardContent": "Tes ini membuka tunnel WireGuard kedua dengan kunci yang sama. Lalu lintas di tunnel yang berjalan dapat terhenti sekitar 15 detik."
       },
       "outboundSub": {
         "manage": "Langganan",
@@ -2816,7 +2845,7 @@
         "intervalHint": "Default 10 menit. Tugas latar belakang memeriksa secara berkala; setiap langganan hanya diambil ulang ketika intervalnya sendiri telah terlewati.",
         "enabled": "Aktif",
         "allowPrivate": "Izinkan alamat privat",
-        "allowPrivateHint": "Izinkan localhost / LAN / IP privat untuk URL langganan ini. Nonaktif secara default demi keamanan — aktifkan hanya untuk sumber lokal yang tepercaya.",
+        "allowPrivateHint": "Izinkan localhost / LAN / IP privat untuk URL langganan ini dan server di dalamnya. Nonaktif secara default demi keamanan — aktifkan hanya untuk sumber lokal yang tepercaya.",
         "prepend": "Sebelum outbound manual",
         "prependHint": "Tempatkan outbound dari langganan ini sebelum outbound manual Anda, sehingga salah satunya dapat menjadi default.",
         "preview": "Pratinjau",
@@ -2840,11 +2869,9 @@
         "toastLoadFailed": "Gagal memuat langganan",
         "toastUrlRequired": "URL langganan wajib diisi",
         "toastAdded": "Langganan ditambahkan",
-        "toastAddFailed": "Gagal menambahkan langganan",
         "toastRefreshed": "Disegarkan",
         "toastRefreshFailed": "Gagal menyegarkan",
-        "toastDeleted": "Dihapus",
-        "toastDeleteFailed": "Gagal menghapus"
+        "toastDeleted": "Dihapus"
       },
       "pia": {
         "menu": "PIA",
@@ -2902,9 +2929,8 @@
         "ruleRemoved": "Aturan {label} — dihapus (tidak ada tujuan tersisa)",
         "ruleModified": "Aturan {label} — dipertahankan (kini memakai {keeps})",
         "balancerRemoved": "Balancer {tag} — dihapus (tidak ada target tersisa)",
-        "targetRemoved": "Balancer {owner} akan kehilangan target {tag}",
-        "fallbackRemoved": "Balancer {owner} akan kehilangan jalur cadangan {tag}",
-        "dialerRemoved": "Outbound {owner} tidak akan lagi terhubung melalui {tag}"
+        "fallbackCleared": "Balancer {tag} — dipertahankan (tidak lagi punya fallback)",
+        "chainUnlinked": "Outbound {tag} — dipertahankan (kini terhubung langsung)"
       },
       "balancer": {
         "balancerStrategy": "Strategi",
@@ -3239,7 +3265,6 @@
         "vlessRoute": "Rute VLESS",
         "mihomoIpVersion": "Versi IP",
         "mihomoX25519": "Mihomo X25519",
-        "shuffleHost": "Acak host",
         "randomCount": "Jumlah IP acak",
         "tags": "Tag",
         "nodeGuids": "Node",
@@ -3250,7 +3275,7 @@
       "hints": {
         "address": "Biarkan kosong untuk mewarisi alamat inbound itu sendiri.",
         "port": "0 mewarisi port inbound.",
-        "tags": "Tidak terlihat oleh pengguna akhir; hanya dikirim dengan langganan RAW. Hanya huruf kapital, angka, _ dan :.",
+        "tags": "Untuk keperluan Anda sendiri: tag tidak disertakan dalam langganan apa pun. Hanya huruf kapital, angka, _ dan :.",
         "nodeGuids": "Pilih node yang teresolusi dari host ini. Hanya penetapan visual.",
         "serverDescription": "Catatan opsional yang ditampilkan di bawah catatan.",
         "allowInsecure": "Lewati verifikasi sertifikat TLS (allowInsecure / skip-cert-verify).",

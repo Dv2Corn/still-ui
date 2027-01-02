@@ -480,6 +480,9 @@ export const SCHEMAS: Record<string, unknown> = {
       "subHappProviderId": {
         "type": "string"
       },
+      "subHappProxyPingMode": {
+        "type": "string"
+      },
       "subHappSubExpire": {
         "type": "boolean"
       },
@@ -1022,6 +1025,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "subHappPerAppMode",
       "subHappPingType",
       "subHappProviderId",
+      "subHappProxyPingMode",
       "subHappSubExpire",
       "subHappSubExpireButtonLink",
       "subHappSubInfoButtonLink",
@@ -1659,6 +1663,9 @@ export const SCHEMAS: Record<string, unknown> = {
       "subHappProviderId": {
         "type": "string"
       },
+      "subHappProxyPingMode": {
+        "type": "string"
+      },
       "subHappSubExpire": {
         "type": "boolean"
       },
@@ -2212,6 +2219,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "subHappPerAppMode",
       "subHappPingType",
       "subHappProviderId",
+      "subHappProxyPingMode",
       "subHappSubExpire",
       "subHappSubExpireButtonLink",
       "subHappSubInfoButtonLink",
@@ -3346,7 +3354,7 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "source": {
-        "description": "panel | tgbot | auto-renew",
+        "description": "panel | tgbot | auto-renew | node",
         "example": "panel",
         "type": "string"
       }
@@ -3477,7 +3485,7 @@ export const SCHEMAS: Record<string, unknown> = {
     "type": "object"
   },
   "ClientPageResponse": {
-    "description": "ClientPageResponse is the shape returned by ListPaged. `Total` is the\nrow count in the DB; `Filtered` is the count after Search/Filter/Protocol\nwere applied, before pagination. The page contains at most PageSize items.\nSummary is computed across the full DB row set so dashboard counters\non the clients page stay stable as the user paginates/filters.",
+    "description": "ClientPageResponse is one page of clients. Total counts all rows and Filtered those left by the filters;\nSummary covers all rows, so the counters stay stable while paging.",
     "properties": {
       "filtered": {
         "example": 47,
@@ -3800,7 +3808,7 @@ export const SCHEMAS: Record<string, unknown> = {
     "type": "object"
   },
   "ClientSlim": {
-    "description": "ClientSlim is the row-shape used by the clients page. It drops fields the\ntable never reads (UUID, password, auth, flow, security, reverse, tgId)\nso the list payload stays compact even when the panel manages thousands\nof clients. Modals that need the full record still call /get/:email.",
+    "description": "ClientSlim is a row of the clients page without the fields the table never reads. Dialogs that need the\nfull record call /get/:email.",
     "properties": {
       "comment": {
         "example": "Primary device",
@@ -3827,6 +3835,10 @@ export const SCHEMAS: Record<string, unknown> = {
       "group": {
         "example": "staff",
         "type": "string"
+      },
+      "id": {
+        "example": 1,
+        "type": "integer"
       },
       "inboundIds": {
         "example": [
@@ -3896,6 +3908,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "email",
       "enable",
       "expiryTime",
+      "id",
       "inboundIds",
       "limitHwid",
       "limitIp",
@@ -4136,7 +4149,7 @@ export const SCHEMAS: Record<string, unknown> = {
     "type": "object"
   },
   "ClientsSummary": {
-    "description": "ClientsSummary collects per-bucket counts plus the matching email lists so\nthe clients page can render the dashboard stat cards and their hover\npopovers without shipping the full client array. The counters are exact;\nthe lists stop at clientSummaryEmailCap entries and only back the popovers.",
+    "description": "ClientsSummary holds the exact count of each bucket, and for the hover popovers up to\nclientSummaryEmailCap of its emails.",
     "properties": {
       "active": {
         "example": 1850,
@@ -4613,6 +4626,11 @@ export const SCHEMAS: Record<string, unknown> = {
   "GeoFile": {
     "description": "GeoFile describes one .dat database found in the asset directory.",
     "properties": {
+      "caseInsensitive": {
+        "description": "CaseInsensitive reports that the host opens the file whatever letter case its name is typed in.",
+        "example": false,
+        "type": "boolean"
+      },
       "categories": {
         "example": 1043,
         "type": "integer"
@@ -4784,6 +4802,46 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
+  "HeldInbound": {
+    "description": "HeldInbound is an inbound of this panel that another panel's move keeps from being changed.",
+    "properties": {
+      "inboundId": {
+        "description": "InboundID is 0 while this panel only keeps the tag free for the inbound to come.",
+        "example": 42,
+        "type": "integer"
+      },
+      "operationId": {
+        "example": "6f1c2c7e-5c0e-4d1a-9f5e-2f0f6f2b7a10",
+        "type": "string"
+      },
+      "remark": {
+        "example": "Edge",
+        "type": "string"
+      },
+      "role": {
+        "example": "source",
+        "type": "string"
+      },
+      "since": {
+        "example": 1767225600000,
+        "format": "int64",
+        "type": "integer"
+      },
+      "tag": {
+        "example": "in-443-tcp",
+        "type": "string"
+      }
+    },
+    "required": [
+      "inboundId",
+      "operationId",
+      "remark",
+      "role",
+      "since",
+      "tag"
+    ],
+    "type": "object"
+  },
   "HistoryOfSeeders": {
     "description": "HistoryOfSeeders tracks which database seeders have been executed to prevent re-running.",
     "properties": {
@@ -4923,6 +4981,7 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "shuffleHost": {
+        "description": "ShuffleHost has no effect: it is kept for the nodes and API clients that still send it.",
         "type": "boolean"
       },
       "sni": {
@@ -5104,6 +5163,13 @@ export const SCHEMAS: Record<string, unknown> = {
         "maxLength": 256,
         "type": "string"
       },
+      "rows": {
+        "description": "Rows are the ids behind Hosts on each inbound, which the host bindings of clients name.",
+        "items": {
+          "$ref": "#/components/schemas/HostRowRef"
+        },
+        "type": "array"
+      },
       "security": {
         "enum": [
           "same",
@@ -5118,6 +5184,7 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "shuffleHost": {
+        "description": "ShuffleHost has no effect: it is kept for the nodes and API clients that still send it.",
         "type": "boolean"
       },
       "sni": {
@@ -5187,6 +5254,29 @@ export const SCHEMAS: Record<string, unknown> = {
       "tags",
       "verifyPeerCertByName",
       "vlessRoute"
+    ],
+    "type": "object"
+  },
+  "HostRowRef": {
+    "description": "HostRowRef is one address of a host group on one inbound.",
+    "properties": {
+      "host": {
+        "example": "cdn.example.com:443",
+        "type": "string"
+      },
+      "id": {
+        "example": 1,
+        "type": "integer"
+      },
+      "inboundId": {
+        "example": 1,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "host",
+      "id",
+      "inboundId"
     ],
     "type": "object"
   },
@@ -5376,6 +5466,12 @@ export const SCHEMAS: Record<string, unknown> = {
         "minimum": 1,
         "type": "integer"
       },
+      "trafficResetZone": {
+        "description": "TrafficResetZone is the time zone of the panel that manages this inbound; empty is this panel's own.",
+        "example": "Europe/Berlin",
+        "maxLength": 64,
+        "type": "string"
+      },
       "up": {
         "description": "Upload traffic in bytes",
         "format": "int64",
@@ -5547,6 +5643,16 @@ export const SCHEMAS: Record<string, unknown> = {
             "type": "object"
           }
         ]
+      },
+      "peerEndpoints": {
+        "additionalProperties": {
+          "items": {
+            "$ref": "#/components/schemas/TunnelEndpoint"
+          },
+          "type": "array"
+        },
+        "description": "The hosts that the rules of a tunnel peer choose, by email: none for a peer they close, no entry\nfor one that uses the hosts of the inbound.",
+        "type": "object"
       },
       "peerOffset": {
         "example": 50,
@@ -6460,6 +6566,10 @@ export const SCHEMAS: Record<string, unknown> = {
         },
         "type": "array"
       },
+      "key": {
+        "description": "Key tells the nodes of a tree apart, as copies of a server share its GUID. It is what an inbound of\nthe node names as its origin.",
+        "type": "string"
+      },
       "lastError": {
         "type": "string"
       },
@@ -6509,6 +6619,9 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "parentGuid": {
         "description": "ParentGuid + Transitive are set only when a node is surfaced as part of a\nnode tree (#4983): direct nodes carry the master panel's own GUID, a\ntransitive sub-node carries its parent node's GUID. Transitive nodes are\nread-only projections (Id == 0, not persisted) — never edited or deployed.",
+        "type": "string"
+      },
+      "parentKey": {
         "type": "string"
       },
       "pinnedCertSha256": {
@@ -6748,6 +6861,15 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "resetWeekday": {
         "type": "integer"
+      },
+      "switchedAt": {
+        "description": "SwitchedAt stamps the last time the node's own admin switched the client, SwitchedOff which way.",
+        "example": 1735680000000,
+        "format": "int64",
+        "type": "integer"
+      },
+      "switchedOff": {
+        "type": "boolean"
       },
       "total": {
         "example": 10737418240,
@@ -7063,6 +7185,13 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "inboundTags": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "knownInboundTags": {
+        "description": "KnownInboundTags is the inboundTags an edit started from. What the panel itself selected or dropped since then\nstays that way; without it, inboundTags replaces the whole selection.",
         "items": {
           "type": "string"
         },
@@ -7538,6 +7667,11 @@ export const SCHEMAS: Record<string, unknown> = {
         },
         "type": "array"
       },
+      "configRun": {
+        "description": "ConfigRun is the rest of the node's model.ConfigMark.",
+        "example": "6f1c2c7e-5c0e-4d1a-9f5e-2f0f6f2b7a10/0b9a4a52-0c55-4f0a-8a0e-0f6c1c5c9d11/40",
+        "type": "string"
+      },
       "configSequence": {
         "example": 42,
         "format": "int64",
@@ -7697,6 +7831,10 @@ export const SCHEMAS: Record<string, unknown> = {
         },
         "type": "array"
       },
+      "key": {
+        "example": "node-guid",
+        "type": "string"
+      },
       "lastError": {
         "type": "string"
       },
@@ -7758,6 +7896,9 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "parentGuid": {
+        "type": "string"
+      },
+      "parentKey": {
         "type": "string"
       },
       "pinnedCertSha256": {
@@ -9732,6 +9873,45 @@ export const SCHEMAS: Record<string, unknown> = {
       "private_key",
       "udp_relay_mode",
       "zero_rtt_handshake"
+    ],
+    "type": "object"
+  },
+  "TunnelEndpoint": {
+    "description": "TunnelEndpoint is one address of a tunnel config the panel builds for a client, with what its host\noverrides there.",
+    "properties": {
+      "allowInsecure": {
+        "type": "boolean"
+      },
+      "alpn": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "dest": {
+        "example": "edge.example.com",
+        "type": "string"
+      },
+      "finalMask": {
+        "type": "string"
+      },
+      "keepSniBlank": {
+        "type": "boolean"
+      },
+      "port": {
+        "example": 443,
+        "type": "integer"
+      },
+      "remark": {
+        "type": "string"
+      },
+      "sni": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "dest",
+      "port"
     ],
     "type": "object"
   },

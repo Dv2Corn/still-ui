@@ -25,6 +25,17 @@ func notifyClientsChanged() {
 	websocket.BroadcastInvalidate(websocket.MessageTypeClients)
 }
 
+// afterClientWrite runs before the error of a client write is answered: a write that failed late
+// has committed clients that need the restart, one that was refused has changed nothing.
+func (a *ClientController) afterClientWrite(needRestart bool, err error) {
+	if needRestart {
+		a.xrayService.SetToNeedRestart()
+	}
+	if needRestart || err == nil {
+		notifyClientsChanged()
+	}
+}
+
 func parseInboundIdsQuery(raw string) []int {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -227,7 +238,13 @@ func (a *ClientController) get(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
 		return
 	}
-	jsonObj(c, payloads[0], nil)
+	payload := payloads[0]
+	payload.TunnelEndpoints, err = a.inboundService.GetClientTunnelEndpoints(resolveHost(c), rec, payload.InboundIds)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
+		return
+	}
+	jsonObj(c, payload, nil)
 }
 
 const maxSubLinkLookupEmails = 1000
@@ -312,20 +329,12 @@ func (a *ClientController) create(c *gin.Context) {
 	clientSvc := a.clientService.TrackNodeApplies()
 	clientSvc.FromNodeSync = isMasterPush(c)
 	clientSvc.MasterGuid = masterPushGuid(c)
+	clientSvc.SwitchesKnown = switchesKnown(c)
 	if !clientSvc.FromNodeSync {
 		clientSvc.WriteOrigin = service.ClientWriteOriginLocalOperator
 	}
 	needRestart, err := clientSvc.CreateWithContext(c.Request.Context(), &a.inboundService, &payload)
-	// Flagged before the error check: a partly-applied create leaves clients
-	// committed on the inbounds that succeeded, and those still need the restart.
-	if needRestart {
-		a.xrayService.SetToNeedRestart()
-	}
-	// A partly-applied call committed real clients; a rejected one touched
-	// nothing, and broadcasting those would refetch every panel for nothing.
-	if needRestart || err == nil {
-		notifyClientsChanged()
-	}
+	a.afterClientWrite(needRestart, err)
 	resp := clientSvc.NodeApplyResponse()
 	if err != nil {
 		writeNodeMsgObj(c, I18nWeb(c, "somethingWentWrong"), resp, err, func() *nodepb.Envelope {
@@ -338,6 +347,18 @@ func (a *ClientController) create(c *gin.Context) {
 	})
 }
 
+// switchesKnown reads the switch by this panel's own admin that a master's push of one client knows of.
+func switchesKnown(c *gin.Context) map[string]int64 {
+	if c.GetHeader(wirecodec.NamesSwitchesHeader) == "" {
+		return nil
+	}
+	known := map[string]int64{}
+	if stamp, err := strconv.ParseInt(c.Query(runtime.KnownSwitchParam), 10, 64); err == nil {
+		known[strings.TrimSpace(c.Param("email"))] = stamp
+	}
+	return known
+}
+
 func (a *ClientController) update(c *gin.Context) {
 	email, ok := clientEmailParam(c)
 	if !ok {
@@ -347,6 +368,7 @@ func (a *ClientController) update(c *gin.Context) {
 	clientSvc := a.clientService.TrackNodeApplies()
 	clientSvc.FromNodeSync = isMasterPush(c)
 	clientSvc.MasterGuid = masterPushGuid(c)
+	clientSvc.SwitchesKnown = switchesKnown(c)
 	if !clientSvc.FromNodeSync {
 		clientSvc.WriteOrigin = service.ClientWriteOriginLocalOperator
 	}
@@ -370,16 +392,7 @@ func (a *ClientController) update(c *gin.Context) {
 		}
 		needRestart, err = clientSvc.UpdateByEmailJSON(&a.inboundService, email, body, inboundFilter...)
 	}
-	// Flagged before the error check: a partly-applied edit leaves the change
-	// committed on the inbounds that succeeded, and those still need the restart.
-	if needRestart {
-		a.xrayService.SetToNeedRestart()
-	}
-	// A partly-applied call committed real changes; a rejected one touched
-	// nothing, and broadcasting those would refetch every panel for nothing.
-	if needRestart || err == nil {
-		notifyClientsChanged()
-	}
+	a.afterClientWrite(needRestart, err)
 	resp := clientSvc.NodeApplyResponse()
 	if err != nil {
 		writeNodeMsgObj(c, I18nWeb(c, "somethingWentWrong"), resp, err, func() *nodepb.Envelope {
@@ -426,16 +439,7 @@ func (a *ClientController) delete(c *gin.Context) {
 	} else {
 		needRestart, err = clientSvc.DeleteByEmailContext(deleteCtx, &a.inboundService, email, keepTraffic)
 	}
-	// Flagged before the error check: a partly-applied delete already removed
-	// the client from the inbounds that succeeded, and those need the restart.
-	if needRestart {
-		a.xrayService.SetToNeedRestart()
-	}
-	// A partly-applied call committed real removals; a rejected one touched
-	// nothing, and broadcasting those would refetch every panel for nothing.
-	if needRestart || err == nil {
-		notifyClientsChanged()
-	}
+	a.afterClientWrite(needRestart, err)
 	response := clientSvc.NodeApplyResponse()
 	var pendingReason runtime.DeletePendingReason
 	if nodeOutcome && (err == nil || service.IsClientAlreadyAbsent(err) || errors.As(err, &pendingReason)) {
@@ -591,13 +595,18 @@ type attachDetachBody struct {
 	InboundIds []int `json:"inboundIds"`
 }
 
+type attachBody struct {
+	InboundIds []int           `json:"inboundIds"`
+	Client     json.RawMessage `json:"client"`
+}
+
 type externalLinksBody struct {
 	ExternalLinks []service.ExternalLinkInput `json:"externalLinks"`
 }
 
 func (a *ClientController) attach(c *gin.Context) {
 	email := c.Param("email")
-	var body attachDetachBody
+	var body attachBody
 	if err := c.ShouldBindJSON(&body); err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
@@ -605,18 +614,12 @@ func (a *ClientController) attach(c *gin.Context) {
 	clientSvc := a.clientService.TrackNodeApplies()
 	clientSvc.FromNodeSync = isMasterPush(c)
 	clientSvc.MasterGuid = masterPushGuid(c)
+	clientSvc.SwitchesKnown = switchesKnown(c)
 	if !clientSvc.FromNodeSync {
 		clientSvc.WriteOrigin = service.ClientWriteOriginLocalOperator
 	}
-	needRestart, err := clientSvc.AttachByEmail(&a.inboundService, email, body.InboundIds)
-	if needRestart {
-		a.xrayService.SetToNeedRestart()
-	}
-	// A partly-applied call committed real clients; a rejected one touched
-	// nothing, and broadcasting those would refetch every panel for nothing.
-	if needRestart || err == nil {
-		notifyClientsChanged()
-	}
+	needRestart, err := clientSvc.AttachByEmailJSON(&a.inboundService, email, body.InboundIds, body.Client)
+	a.afterClientWrite(needRestart, err)
 	if err != nil {
 		jsonMsgObj(c, I18nWeb(c, "somethingWentWrong"), clientSvc.NodeApplyResponse(), err)
 		return
@@ -641,15 +644,12 @@ func (a *ClientController) setExternalLinks(c *gin.Context) {
 
 func (a *ClientController) resetAllTraffics(c *gin.Context) {
 	needRestart, err := a.clientService.ResetAllTraffics()
+	a.afterClientWrite(needRestart, err)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
 	jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.resetAllClientTrafficSuccess"), nil)
-	if needRestart {
-		a.xrayService.SetToNeedRestart()
-	}
-	notifyClientsChanged()
 }
 
 type bulkAdjustRequest struct {
@@ -693,6 +693,7 @@ func (a *ClientController) bulkAdjust(c *gin.Context) {
 	} else {
 		result, needRestart, err = clientSvc.BulkAdjustGroup(&a.inboundService, scope, req.AddDays, req.AddBytes, req.Flow, req.LimitHwid, req.AdTag)
 	}
+	a.afterClientWrite(needRestart, err)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
@@ -705,10 +706,6 @@ func (a *ClientController) bulkAdjust(c *gin.Context) {
 		result.ClientNodeApplyResponse = *report
 	}
 	jsonObj(c, result, nil)
-	if needRestart {
-		a.xrayService.SetToNeedRestart()
-	}
-	notifyClientsChanged()
 }
 
 type bulkDeleteRequest struct {
@@ -753,6 +750,7 @@ func (a *ClientController) bulkAttach(c *gin.Context) {
 		clientSvc.WriteOrigin = service.ClientWriteOriginLocalOperator
 	}
 	result, needRestart, err := clientSvc.BulkAttach(&a.inboundService, req.Emails, req.InboundIds)
+	a.afterClientWrite(needRestart, err)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
@@ -761,10 +759,6 @@ func (a *ClientController) bulkAttach(c *gin.Context) {
 		result.ClientNodeApplyResponse = *report
 	}
 	jsonObj(c, result, nil)
-	if needRestart {
-		a.xrayService.SetToNeedRestart()
-	}
-	notifyClientsChanged()
 }
 
 type bulkDetachRequest struct {
@@ -786,6 +780,7 @@ func (a *ClientController) bulkDetach(c *gin.Context) {
 	}
 	clientSvc := a.clientService.TrackNodeApplies()
 	result, needRestart, err := clientSvc.BulkDetach(&a.inboundService, req.Emails, req.InboundIds)
+	a.afterClientWrite(needRestart, err)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
@@ -794,10 +789,6 @@ func (a *ClientController) bulkDetach(c *gin.Context) {
 		result.ClientNodeApplyResponse = *report
 	}
 	jsonObj(c, result, nil)
-	if needRestart {
-		a.xrayService.SetToNeedRestart()
-	}
-	notifyClientsChanged()
 }
 
 func (a *ClientController) bulkDelete(c *gin.Context) {
@@ -862,6 +853,7 @@ func (a *ClientController) bulkSetEnable(c *gin.Context, enable bool) {
 		clientSvc.WriteOrigin = service.ClientWriteOriginLocalOperator
 	}
 	result, needRestart, err := clientSvc.BulkSetEnable(&a.inboundService, req.Emails, enable)
+	a.afterClientWrite(needRestart, err)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
@@ -870,10 +862,6 @@ func (a *ClientController) bulkSetEnable(c *gin.Context, enable bool) {
 		result.ClientNodeApplyResponse = *report
 	}
 	jsonObj(c, result, nil)
-	if needRestart {
-		a.xrayService.SetToNeedRestart()
-	}
-	notifyClientsChanged()
 }
 
 func (a *ClientController) bulkCreate(c *gin.Context) {
@@ -887,6 +875,7 @@ func (a *ClientController) bulkCreate(c *gin.Context) {
 		clientSvc.WriteOrigin = service.ClientWriteOriginLocalOperator
 	}
 	result, needRestart, err := clientSvc.BulkCreate(&a.inboundService, payloads)
+	a.afterClientWrite(needRestart, err)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
@@ -895,28 +884,20 @@ func (a *ClientController) bulkCreate(c *gin.Context) {
 		result.ClientNodeApplyResponse = *report
 	}
 	jsonObj(c, result, nil)
-	if needRestart {
-		a.xrayService.SetToNeedRestart()
-	}
-	notifyClientsChanged()
 }
 
 func (a *ClientController) delDepleted(c *gin.Context) {
 	deleted, needRestart, err := a.clientService.DelDepleted(&a.inboundService)
+	a.afterClientWrite(needRestart, err)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
 	jsonObj(c, gin.H{"deleted": deleted}, nil)
-	if needRestart {
-		a.xrayService.SetToNeedRestart()
-	}
-	notifyClientsChanged()
 }
 
-// export returns every client as a {client, inboundIds} list in the standard
-// envelope. The frontend renders it in a read-only CodeMirror viewer (Copy /
-// Download), so this hands back data rather than streaming a file attachment.
+// export returns every client as {client, inboundIds}. The panel shows it in a viewer, so this is data and
+// not a file attachment.
 func (a *ClientController) export(c *gin.Context) {
 	items, err := a.clientService.ExportAll()
 	if err != nil {
@@ -930,9 +911,8 @@ type importClientsRequest struct {
 	Data string `json:"data"`
 }
 
-// importClients accepts the pasted export text as a JSON body { "data": "..." },
-// mirroring the inbound import flow. The data string is itself a JSON-encoded
-// []ClientCreatePayload, so it is unmarshalled in a second step.
+// importClients takes {"data": "..."} like the inbound import; the string is itself a JSON-encoded
+// []ClientCreatePayload.
 func (a *ClientController) importClients(c *gin.Context) {
 	var req importClientsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -944,7 +924,8 @@ func (a *ClientController) importClients(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	result, needRestart, err := a.clientService.ImportClients(&a.inboundService, items)
+	clientSvc := a.clientService.TrackNodeApplies()
+	result, needRestart, err := clientSvc.ImportClients(&a.inboundService, items)
 	// Flagged before the error check: a failed traffic restore still leaves the
 	// clients created before it committed, and those need the restart and refresh.
 	if needRestart {
@@ -956,6 +937,9 @@ func (a *ClientController) importClients(c *gin.Context) {
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
+	}
+	if report := clientSvc.NodeApplyResponse(); report != nil {
+		result.ClientNodeApplyResponse = *report
 	}
 	jsonObj(c, result, nil)
 }
@@ -1007,20 +991,13 @@ func (a *ClientController) rotationCheck(c *gin.Context) {
 
 func (a *ClientController) resetTrafficByEmail(c *gin.Context) {
 	email := c.Param("email")
-	reset := a.clientService.ResetTrafficByEmail
-	if isScheduledReset(c) {
-		reset = a.clientService.ResetTrafficOnSchedule
-	}
-	needRestart, err := reset(&a.inboundService, email)
+	needRestart, err := a.clientService.ResetTrafficFor(&a.inboundService, email, resetReason(c))
+	a.afterClientWrite(needRestart, err)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
 	jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.resetInboundClientTrafficSuccess"), nil)
-	if needRestart {
-		a.xrayService.SetToNeedRestart()
-	}
-	notifyClientsChanged()
 }
 
 type trafficUpdateRequest struct {
@@ -1035,12 +1012,13 @@ func (a *ClientController) updateTrafficByEmail(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	if err := a.inboundService.UpdateClientTrafficByEmail(email, req.Upload, req.Download); err != nil {
+	needRestart, err := a.clientService.SetTrafficByEmail(&a.inboundService, email, req.Upload, req.Download)
+	a.afterClientWrite(needRestart, err)
+	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
 	jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.inboundClientUpdateSuccess"), nil)
-	notifyClientsChanged()
 }
 
 func (a *ClientController) getIps(c *gin.Context) {
@@ -1232,16 +1210,7 @@ func (a *ClientController) detach(c *gin.Context) {
 	}
 	clientSvc := a.clientService.TrackNodeApplies()
 	needRestart, err := clientSvc.DetachByEmailMany(&a.inboundService, email, body.InboundIds)
-	// Flagged before the error check: a partly-applied detach already removed
-	// the client from the inbounds that succeeded, and those need the restart.
-	if needRestart {
-		a.xrayService.SetToNeedRestart()
-	}
-	// A partly-applied call committed real removals; a rejected one touched
-	// nothing, and broadcasting those would refetch every panel for nothing.
-	if needRestart || err == nil {
-		notifyClientsChanged()
-	}
+	a.afterClientWrite(needRestart, err)
 	resp := clientSvc.NodeApplyResponse()
 	if err != nil {
 		writeNodeMsgObj(c, I18nWeb(c, "somethingWentWrong"), resp, err, func() *nodepb.Envelope {
@@ -1273,11 +1242,8 @@ func (a *ClientController) bulkResetTraffic(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	reset := a.clientService.BulkResetTrafficWithRestart
-	if isScheduledReset(c) {
-		reset = a.clientService.BulkResetTrafficOnSchedule
-	}
-	affected, needRestart, err := reset(&a.inboundService, req.Emails)
+	affected, needRestart, err := a.clientService.BulkResetTrafficFor(&a.inboundService, req.Emails, resetReason(c))
+	a.afterClientWrite(needRestart, err)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
@@ -1289,8 +1255,4 @@ func (a *ClientController) bulkResetTraffic(c *gin.Context) {
 			},
 		}
 	})
-	if needRestart {
-		a.xrayService.SetToNeedRestart()
-	}
-	notifyClientsChanged()
 }

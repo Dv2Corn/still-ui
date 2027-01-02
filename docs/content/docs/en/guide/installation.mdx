@@ -59,8 +59,9 @@ repository's `Dockerfile`, with still-ui's own Xray build inside. For
 [IP limits](/docs/operations/security) the container needs `NET_ADMIN` (and
 `NET_RAW` for IPv6), as in `docker-compose.yml`.
 
-The `db/` volume holds the SQLite database (`/etc/x-ui/x-ui.db`) and `cert/`
-holds TLS certificates, so your data survives upgrades.
+The `db/` volume holds the SQLite database (`/etc/x-ui/x-ui.db`), `cert/` holds
+TLS certificates and `acme/` the acme.sh state that renews them, so your data
+survives upgrades.
 
 </Tab>
 

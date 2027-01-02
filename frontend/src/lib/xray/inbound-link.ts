@@ -3,6 +3,7 @@ import { clientMtu } from '@/lib/xray/amneziawg-obfuscation';
 import { AmneziaWGKeepAliveRangeSchema } from '@/schemas/primitives/keepalive';
 
 import type { Inbound } from '@/schemas/api/inbound';
+import type { TunnelEndpoint } from '@/schemas/client';
 import type { AmneziawgInboundSettings } from '@/schemas/protocols/inbound/amneziawg';
 import type {
   WireguardInboundPeer,
@@ -10,6 +11,7 @@ import type {
 } from '@/schemas/protocols/inbound/wireguard';
 import type { FinalMaskStreamSettings } from '@/schemas/protocols/stream/finalmask';
 
+import { clientFinalMaskParam } from './client-finalmask';
 import { hasWgQuickHook, joinConfLines, peerAllowedIPsLine } from './conf-lines';
 import { vlessEncryptionAuthKind } from './vless-encryption';
 
@@ -26,77 +28,6 @@ export function formatUrlHost(address: string): string {
   return bare.includes(':') ? `[${bare}]` : bare;
 }
 
-// Recursively checks whether a finalmask payload has any non-empty
-// content. Empty arrays / empty objects / empty strings all return false;
-// any truthy primitive returns true. Used to decide whether the link
-// should carry an `fm` blob at all.
-function hasShareableFinalMaskValue(value: unknown): boolean {
-  if (value == null) return false;
-  if (Array.isArray(value)) return value.some(hasShareableFinalMaskValue);
-  if (typeof value === 'object') {
-    return Object.values(value as Record<string, unknown>).some(hasShareableFinalMaskValue);
-  }
-  if (typeof value === 'string') return value.length > 0;
-  return true;
-}
-
-function withLegacyFragmentRanges(finalmask: FinalMaskStreamSettings): FinalMaskStreamSettings {
-  // Stored rows reach here unparsed: dropEmptyFinalMask deletes an empty `tcp` on save.
-  if (!Array.isArray(finalmask.tcp)) return finalmask;
-  let changed = false;
-  const tcp = finalmask.tcp.map((mask) => {
-    if (mask.type !== 'fragment' || !mask.settings) return mask;
-
-    const settings = mask.settings;
-    const legacy: Record<string, unknown> = {};
-    if (settings.length === undefined && Array.isArray(settings.lengths)) {
-      const length = settings.lengths.at(-1);
-      if (typeof length === 'string' && length.trim().length > 0) legacy.length = length;
-    }
-    if (settings.delay === undefined && Array.isArray(settings.delays)) {
-      const delay = settings.delays.at(-1);
-      if (typeof delay === 'string' && delay.trim().length > 0) legacy.delay = delay;
-    }
-    if (Object.keys(legacy).length === 0) return mask;
-
-    changed = true;
-    return { ...mask, settings: { ...settings, ...legacy } };
-  });
-
-  return changed ? { ...finalmask, tcp } : finalmask;
-}
-
-// The "filter" mask (xray-core 26.10.21) screens the listener's source IPs, and a client core older
-// than it refuses the unknown type. Mirrors dropServerOnlyFinalMasks in internal/sub.
-function withoutServerOnlyMasks(finalmask: FinalMaskStreamSettings): FinalMaskStreamSettings {
-  const next: Record<string, unknown> = { ...finalmask };
-  let changed = false;
-  for (const layer of ['tcp', 'udp'] as const) {
-    const masks = finalmask[layer];
-    if (!Array.isArray(masks)) continue;
-    const kept = masks.filter((mask) => mask?.type !== 'filter');
-    if (kept.length === masks.length) continue;
-    changed = true;
-    if (kept.length > 0) next[layer] = kept;
-    else delete next[layer];
-  }
-  return changed ? (next as FinalMaskStreamSettings) : finalmask;
-}
-
-function serializeFinalMask(finalmask: FinalMaskStreamSettings | undefined): string {
-  if (!finalmask) return '';
-  const shareable = withLegacyFragmentRanges(withoutServerOnlyMasks(finalmask));
-  return hasShareableFinalMaskValue(shareable) ? JSON.stringify(shareable) : '';
-}
-
-function applyFinalMaskToParams(
-  finalmask: FinalMaskStreamSettings | undefined,
-  params: URLSearchParams,
-): void {
-  const payload = serializeFinalMask(finalmask);
-  if (payload.length > 0) params.set('fm', payload);
-}
-
 export interface GenWireguardLinkInput {
   settings: WireguardInboundSettings;
   address: string;
@@ -105,6 +36,7 @@ export interface GenWireguardLinkInput {
   peerIndex: number;
   serverPublicKey?: string;
   finalmask?: FinalMaskStreamSettings;
+  hostFinalMask?: string;
 }
 
 export function wireguardServerPublicKey(secretKey: unknown): string {
@@ -137,7 +69,8 @@ export function genWireguardLink(input: GenWireguardLinkInput): string {
   if (typeof peer.keepAlive === 'number' && peer.keepAlive > 0) {
     url.searchParams.set('keepalive', String(peer.keepAlive));
   }
-  applyFinalMaskToParams(input.finalmask, url.searchParams);
+  const fm = clientFinalMaskParam(input.finalmask, input.hostFinalMask);
+  if (fm) url.searchParams.set('fm', fm);
 
   url.hash = encodeURIComponent(remark);
   return url.toString();
@@ -289,17 +222,8 @@ export function genAmneziaWGConfig(input: GenAmneziaWGLinkInput): string {
   return joinConfLines(lines);
 }
 
-export interface GenAmneziaWGFanoutInput {
-  inbound: Inbound;
-  remark?: string;
-  peerOffset?: number;
-  hostOverride?: string;
-  fallbackHostname: string;
-  amneziaWGAllowedIPs?: string;
-}
-
 function amneziaWGFanout(
-  input: GenAmneziaWGFanoutInput,
+  input: GenTunnelFanoutInput,
   render: (input: GenAmneziaWGLinkInput) => string,
 ): string[][] {
   const {
@@ -315,7 +239,7 @@ function amneziaWGFanout(
   const settings = inbound.settings as AmneziawgInboundSettings;
   const clients = settings.clients ?? [];
   return clients.map((c, i) =>
-    endpoints.map((e) =>
+    peerEndpointsOf(input, c, endpoints).map((e) =>
       render({
         settings,
         address: e.address,
@@ -329,19 +253,19 @@ function amneziaWGFanout(
 }
 
 // Per-peer lists with one entry per advertised endpoint (Host), peer-major.
-export function genAmneziaWGPeerLinks(input: GenAmneziaWGFanoutInput): string[][] {
+export function genAmneziaWGPeerLinks(input: GenTunnelFanoutInput): string[][] {
   return amneziaWGFanout(input, genAmneziaWGLink);
 }
 
-export function genAmneziaWGPeerConfigs(input: GenAmneziaWGFanoutInput): string[][] {
+export function genAmneziaWGPeerConfigs(input: GenTunnelFanoutInput): string[][] {
   return amneziaWGFanout(input, genAmneziaWGConfig);
 }
 
-export function genAmneziaWGLinks(input: GenAmneziaWGFanoutInput): string {
+export function genAmneziaWGLinks(input: GenTunnelFanoutInput): string {
   return genAmneziaWGPeerLinks(input).flat().join('\r\n');
 }
 
-export function genAmneziaWGConfigs(input: GenAmneziaWGFanoutInput): string {
+export function genAmneziaWGConfigs(input: GenTunnelFanoutInput): string {
   return genAmneziaWGPeerConfigs(input).flat().join('\r\n');
 }
 
@@ -463,6 +387,11 @@ function normalizeShareHost(host: string): string {
   return SHARE_HOSTNAME_RE.test(h) ? h : '';
 }
 
+/** Whether a share link can carry this host as its address. */
+export function isShareHost(host: string): boolean {
+  return normalizeShareHost(host) !== '';
+}
+
 function isShareableHost(host: string): boolean {
   const h = normalizeShareHost(host)
     .replace(/^\[|\]$/g, '')
@@ -533,34 +462,22 @@ export function resolveAddr(
   return resolveShareHost(inbound, hostOverride, fallbackHostname);
 }
 
-// A loopback browser host means the panel was reached through a tunnel (e.g.
-// SSH-forwarded 127.0.0.1/localhost), so it can never be a shareable link host.
-function isLoopbackHost(host: string): boolean {
-  const h = host
-    .trim()
-    .replace(/^\[|\]$/g, '')
-    .toLowerCase();
-  return h === 'localhost' || h === '::1' || h.startsWith('127.');
-}
-
-// preferPublicHost is the browser-side analog of the backend's
-// configuredPublicHost: when the panel is reached on a loopback host, prefer a
-// configured public host (Sub/Web Domain) for share/QR links instead of leaking
-// localhost. An explicit per-inbound listen or node override still wins, since
-// resolveAddr only reaches the fallbackHostname after those.
+// The last resort of resolveAddr, in the order of the server's resolveInboundAddress: the configured
+// Sub/Web domain, then the host the panel is open on.
 export function preferPublicHost(browserHost: string, publicHost: string): string {
-  return publicHost && isLoopbackHost(browserHost) ? publicHost : browserHost;
+  return publicHost || browserHost;
 }
 
-// Per-peer wireguard fanout. Each peer gets its own link (or .conf
-// block) with an index-suffixed remark, joined by \r\n. Matches the
-// legacy genWireguardLinks / genWireguardConfigs exactly.
-export interface GenWireguardFanoutInput {
+// One link or .conf per peer and advertised endpoint, numbered from peerOffset in the remark.
+export interface GenTunnelFanoutInput {
   inbound: Inbound;
   remark?: string;
   peerOffset?: number;
+  // The hosts that the rules of a peer choose, by email; a peer without an entry uses the inbound's.
+  peerEndpoints?: Record<string, TunnelEndpoint[]>;
   hostOverride?: string;
   fallbackHostname: string;
+  amneziaWGAllowedIPs?: string;
 }
 
 // WireGuard is multi-client: each client is one accepted peer. The canonical
@@ -578,15 +495,39 @@ function wgRenderPeers(settings: WireguardInboundSettings): WireguardInboundPeer
 
 // Hosts reach wireguard/amneziawg as externalProxy entries (withHostEndpoints);
 // with none, every peer is advertised on the inbound's own address.
-function tunnelEndpoints(
-  inbound: Inbound,
-  addr: string,
-): Array<{ address: string; port: number; remark: string }> {
+function tunnelEndpoints(inbound: Inbound, addr: string): AdvertisedEndpoint[] {
   const externals = inbound.streamSettings?.externalProxy;
-  if (Array.isArray(externals) && externals.length > 0) {
-    return externals.map((ep) => ({ address: ep.dest, port: ep.port, remark: ep.remark ?? '' }));
-  }
+  if (Array.isArray(externals) && externals.length > 0) return externals.map(advertisedEndpoint);
   return [{ address: addr, port: inbound.port, remark: '' }];
+}
+
+interface AdvertisedEndpoint {
+  address: string;
+  port: number;
+  remark: string;
+  finalMask?: string;
+}
+
+function advertisedEndpoint(
+  host: Pick<TunnelEndpoint, 'dest' | 'port' | 'remark' | 'finalMask'>,
+): AdvertisedEndpoint {
+  return {
+    address: host.dest,
+    port: host.port,
+    remark: host.remark ?? '',
+    finalMask: host.finalMask,
+  };
+}
+
+function peerEndpointsOf(
+  input: GenTunnelFanoutInput,
+  peer: unknown,
+  shared: AdvertisedEndpoint[],
+): AdvertisedEndpoint[] {
+  const email = (peer as { email?: unknown }).email;
+  const ruled = input.peerEndpoints;
+  if (!ruled || typeof email !== 'string' || !Object.hasOwn(ruled, email)) return shared;
+  return ruled[email]!.map(advertisedEndpoint);
 }
 
 function tunnelPeerRemark(
@@ -600,7 +541,7 @@ function tunnelPeerRemark(
 }
 
 function wireguardFanout(
-  input: GenWireguardFanoutInput,
+  input: GenTunnelFanoutInput,
   render: (input: GenWireguardLinkInput) => string,
 ): string[][] {
   const { inbound, remark = '', peerOffset = 0, hostOverride = '', fallbackHostname } = input;
@@ -611,7 +552,7 @@ function wireguardFanout(
   const settings: WireguardInboundSettings = { ...baseSettings, peers };
   const serverPublicKey = wireguardServerPublicKey(settings.secretKey);
   return peers.map((p, i) =>
-    endpoints.map((e) =>
+    peerEndpointsOf(input, p, endpoints).map((e) =>
       render({
         settings,
         address: e.address,
@@ -619,6 +560,7 @@ function wireguardFanout(
         remark: tunnelPeerRemark(remark, e.remark, peerOffset + i, p),
         peerIndex: i,
         finalmask: inbound.streamSettings?.finalmask,
+        hostFinalMask: e.finalMask,
         serverPublicKey,
       }),
     ),
@@ -626,19 +568,19 @@ function wireguardFanout(
 }
 
 // Per-peer lists with one entry per advertised endpoint (Host), peer-major.
-export function genWireguardPeerLinks(input: GenWireguardFanoutInput): string[][] {
+export function genWireguardPeerLinks(input: GenTunnelFanoutInput): string[][] {
   return wireguardFanout(input, genWireguardLink);
 }
 
-export function genWireguardPeerConfigs(input: GenWireguardFanoutInput): string[][] {
+export function genWireguardPeerConfigs(input: GenTunnelFanoutInput): string[][] {
   return wireguardFanout(input, genWireguardConfig);
 }
 
-export function genWireguardLinks(input: GenWireguardFanoutInput): string {
+export function genWireguardLinks(input: GenTunnelFanoutInput): string {
   return genWireguardPeerLinks(input).flat().join('\r\n');
 }
 
-export function genWireguardConfigs(input: GenWireguardFanoutInput): string {
+export function genWireguardConfigs(input: GenTunnelFanoutInput): string {
   return genWireguardPeerConfigs(input).flat().join('\r\n');
 }
 

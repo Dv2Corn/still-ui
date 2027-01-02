@@ -356,7 +356,13 @@
         "nodeOutdated": "Zúčastnený uzol je na presun vstupov príliš starý. Najprv aktualizujte jeho panel.",
         "invalid": "Neplatná požiadavka alebo nepodporovaný vstup.",
         "conflict": "Vstup alebo jeho závislosti sú v konflikte s cieľom.",
-        "changed": "Vstup sa zmenil alebo sa už presúva."
+        "changed": "Vstup sa zmenil alebo sa už presúva.",
+        "abandon": "Vzdať sa tohto presunu",
+        "abandonConfirm": "Vstup zostane na {name} a zostane vypnutý, ak ho presun už zastavil. Urobte to len vtedy, keď druhý server už neexistuje alebo je nedostupný. Ak sa vráti, dostane pokyn odstrániť kópiu, ktorú nemá mať.",
+        "held": "Iný panel presúva {name} od {time}, preto sa tu nedá zmeniť.",
+        "release": "Uvoľniť",
+        "releaseConfirm": "Uvoľnite ho len vtedy, ak druhý panel už neexistuje alebo sa presunu vzdal. Vstup tu zostane tak, ako je teraz.",
+        "hostBound": "Vstup používa niečo zo servera, na ktorom beží, napríklad lokálny súbor, soket alebo adresu, prípadne premennú prostredia. Odstráňte toto nastavenie, presuňte vstup a v cieli ho nastavte znova."
       },
       "totalDownUp": "Celkom odoslané/prijaté",
       "totalUsage": "Celková spotreba",
@@ -676,8 +682,8 @@
         "realClientIpPresetOff": "Vypnuté / priame pripojenie",
         "realClientIpPresetCloudflare": "Cloudflare CDN",
         "realClientIpPresetProxyProtocol": "Sprostredkovateľ L4 / Spectrum (PROXY)",
-        "realClientIpTrustedHeaderTransportWarn": "Dôveryhodná hlavička X-Forwarded-For sa používa iba pri WebSocket, HTTPUpgrade a XHTTP. Pri aktuálnom prenose sa ignoruje.",
-        "realClientIpProxyProtocolTransportWarn": "Tento prenos (mKCP) nepodporuje protokol PROXY. Použite TCP/RAW, WebSocket, HTTPUpgrade, gRPC alebo XHTTP.",
+        "realClientIpTrustedHeaderTransportWarn": "Dôveryhodná hlavička X-Forwarded-For sa používa iba pri WebSocket, HTTPUpgrade, gRPC a XHTTP. Pri aktuálnom prenose sa ignoruje.",
+        "realClientIpProxyProtocolTransportWarn": "Tento prenos (UDP) nepodporuje protokol PROXY. Použite TCP/RAW, WebSocket, HTTPUpgrade, gRPC alebo XHTTP.",
         "addressPortStrategy": "Spôsob výberu adresy a portu",
         "tryDelayMs": "Oneskorenie pokusu (ms)",
         "prioritizeIPv6": "Uprednostniť IPv6",
@@ -852,7 +858,7 @@
         },
         "masque": {
           "addressPool": "Rozsahy adries",
-          "addressPoolDesc": "Adresy tunelov sa prideľujú z týchto prefixov, najviac jednej IPv4 a jednej IPv6."
+          "addressPoolDesc": "Adresy tunelov sa prideľujú z týchto prefixov, najviac jednej IPv4 a jednej IPv6. Zadajte vlastnú adresu servera s dĺžkou prefixu, napríklad 10.14.0.1/24."
         },
         "tunDesc": "Typ adaptéra",
         "tunDescTooltip": "Iba pre Windows: typ tunela nového adaptéra Wintun. Prázdne pole znamená Wintun.",
@@ -888,7 +894,17 @@
           "ruMobileReality": "Nižšie vyberte cieľ: Nájsť ciele overí kandidátske stránky z tohto servera. Namiesto jednej známej zahraničnej stránky uprednostnite stránku populárnu a neblokovanú v krajine vašich klientov. Klientom nastavte flow xtls-rprx-vision.",
           "ruMobileXhttp": "Nižšie vyberte cieľ: Nájsť ciele overí kandidátske stránky z tohto servera. Flow klientov nechajte prázdny: XTLS Vision cez XHTTP nefunguje. Klient potrebuje podporu XHTTP: aplikácie na Xray-core alebo mihomo 1.19.22 a novší. Jedno sťahovanie stále ide ako jedna odpoveď HTTP cez jedno spojenie TCP, takže samotný XHTTP neobíde prerušenie po prvých 12–16 KB.",
           "ruMobileHysteria": "Nižšie nastavte certifikát. UDP 443 často funguje v režime bieleho zoznamu, keď sa TCP preruší po prvých 12–16 KB. Zahmlievanie je vypnuté pre čo najširšiu podporu klientov."
-        }
+        },
+        "visionTestseedHint": "Platí iba pre klientov, ktorí používajú flow xtls-rprx-vision; inak sa ignoruje.",
+        "xhttpDownloadStreamOne": "Samostatné sťahovanie nie je kompatibilné s režimom stream-one.",
+        "xhttpDownloadNetwork": "Pre sťahovanie vyberte prenos XHTTP.",
+        "xhttpDownloadAddress": "Zadajte adresu na sťahovanie.",
+        "xhttpDownloadPort": "Zadajte port od 1 do 65535.",
+        "xhttpDownloadSecurity": "Vyberte none, TLS alebo REALITY.",
+        "realityPublicKeyInvalid": "Zadajte 32-bajtový verejný kľúč REALITY v base64url bez výplne.",
+        "realityShortIdInvalid": "Zadajte najviac 8 hexadecimálnych bajtov.",
+        "mldsa65VerifyInvalid": "Zadajte 1952-bajtový kľúč ML-DSA-65 v base64url bez výplne.",
+        "shadowsocksUdpPortTaken": "mKCP a XHTTP cez HTTP/3 už používajú tento port pre UDP, takže Shadowsocks na ňom nemôže poskytovať aj UDP. Nastavte sieť Shadowsocks na TCP."
       },
       "info": {
         "mode": "Režim",
@@ -912,7 +928,8 @@
         "showCredentials": "Zobraziť prihlasovacie údaje",
         "hideCredentials": "Skryť prihlasovacie údaje",
         "remoteDnsHint": "V kompatibilných klientoch použite socks5h://, aby proxy server prekladal názvy domén a uplatňoval pravidlá smerovania podľa domény.",
-        "peerNumberConfig": "Konfigurácia peeru {n}"
+        "peerNumberConfig": "Konfigurácia peeru {n}",
+        "peerNumberLink": "Odkaz peeru {n}"
       },
       "sniffingDestOverride": "Prepísať cieľ",
       "changeIdLabel": "ID inboundu (tag)",
@@ -960,7 +977,11 @@
       "firstRun": {
         "title": "Začnite s pripraveným inboundom",
         "manual": "Nastaviť ručne"
-      }
+      },
+      "vlessRttLabel": "Režim RTT klienta",
+      "vlessRtt0": "0-RTT (opätovné použitie tiketu)",
+      "vlessRtt1": "1-RTT (plný handshake)",
+      "trafficResetZoneHint": "Riadi sa časovým pásmom {zone} panela, ktorý spravuje tento vstup. Ak tu plán zmeníte, bude sa riadiť časovým pásmom tohto panela, pokiaľ ho druhý panel už nespravuje."
     },
     "clients": {
       "tabBasics": "Základné údaje",
@@ -1313,7 +1334,6 @@
       "resetConfirmTitle": "Vynulovať spotrebu skupiny {name}?",
       "resetConfirmContent": "Vynuluje sa iba počítadlo skupiny. Počítadlá jednotlivých klientov sa nezmenia.",
       "resetSuccess": "Spotreba skupiny {name} bola vynulovaná.",
-      "adjustSuccess": "Upravení klienti v skupine {name}: {count}.",
       "emptyForAction": "Táto skupina zatiaľ nemá žiadnych klientov.",
       "deleteGroupOnly": "Odstrániť skupinu (ponechať klientov)",
       "deleteClients": "Odstrániť klientov v skupine",
@@ -1394,7 +1414,6 @@
         "vlessRoute": "Trasa VLESS",
         "mihomoIpVersion": "Verzia IP",
         "mihomoX25519": "Mihomo X25519",
-        "shuffleHost": "Náhodne meniť hostiteľa",
         "randomCount": "Počet náhodných IP",
         "tags": "Značky",
         "nodeGuids": "Servery",
@@ -1404,7 +1423,7 @@
       "hints": {
         "address": "Prázdne pole preberie adresu samotného vstupu.",
         "port": "Hodnota 0 preberie port vstupu.",
-        "tags": "Koncovým používateľom sa nezobrazujú. Posielajú sa iba v surovom odbere RAW. Povolené sú iba veľké písmená, číslice, _ a :.",
+        "tags": "Pre vašu potrebu: značky nie sú súčasťou žiadneho odberu. Povolené sú iba veľké písmená, číslice, _ a :.",
         "nodeGuids": "Vyberte servery dostupné cez túto adresu. Ide iba o vizuálne priradenie.",
         "serverDescription": "Voliteľná poznámka zobrazená pod názvom.",
         "allowInsecure": "Vynechať overenie certifikátu TLS (allowInsecure / skip-cert-verify).",
@@ -1486,7 +1505,7 @@
       "restartPanel": "Reštartovať panel",
       "restartConfirmTitle": "Reštartovať {name}?",
       "restartXrayContent": "Aktívne spojenia Xray na tomto uzle sa prerušia.",
-      "restartPanelContent": "Panel uzla a služby odberov sa reštartujú a môžu byť dočasne nedostupné. Vyžaduje sa API token node-admin alebo admin na uzle.",
+      "restartPanelContent": "Panel uzla a služby odberov sa reštartujú a môžu byť dočasne nedostupné. Vyžaduje sa API token node-admin alebo admin na uzle. Pri mTLS funguje iba token node-admin.",
       "addNode": "Pridať server",
       "editNode": "Upraviť server",
       "onlineOnNode": "{synced} online na vstupoch importovaných do tohto panela, celkovo {total} online na uzle",
@@ -1506,7 +1525,7 @@
       "allowPrivateAddress": "Povoliť súkromnú adresu",
       "allowPrivateAddressHint": "Zapnite iba pri serveroch v súkromnej sieti alebo VPN.",
       "outboundTag": "Výstup na pripojenie",
-      "outboundTagHint": "Smerovať požiadavky API tohto servera cez vybraný výstup Xray. Do bežiacej konfigurácie sa automaticky pridá miestny vstupný most a zmena sa použije za behu. Prázdne pole znamená priame pripojenie.",
+      "outboundTagHint": "Smerovať požiadavky API tohto servera cez vybraný výstup Xray. Do bežiacej konfigurácie sa automaticky pridá miestny vstupný most a zmena sa použije za behu. Prázdne pole znamená priame pripojenie. Ak je výstup vybraný, server sa nikdy nekontaktuje priamo, takže je nedostupný, kým je Xray na tomto paneli zastavený.",
       "outboundTagPlaceholder": "Priame pripojenie",
       "inboundSyncMode": "Import vstupov",
       "inboundSyncModeHint": "Vyberte vstupy, ktoré sa majú z tohto servera importovať. Pri existujúcich serveroch sú predvolene vybrané všetky.",
@@ -1548,7 +1567,7 @@
       "subNode": "Podriadený server",
       "subNodeTip": "Iba na čítanie: podriadený server dostupný cez {parent}. Spravujte ho z panelu servera {parent}.",
       "deleteConfirmTitle": "Odstrániť server „{name}“?",
-      "deleteConfirmContent": "Prestane sa sledovať tento server. Samotný vzdialený panel sa nezmení.",
+      "deleteConfirmContent": "Tento panel prestane server spravovať a sledovať. Najprv odstráňte alebo presuňte vstupy na ňom. Samotný server beží ďalej, ale bez pravidiel zdieľaného smerovania.",
       "onlineStale": "Posledný známy počet online",
       "onlineUnavailable": "Počet online nie je dostupný",
       "onlineIncomplete": "Počet online za všetky uzly je neúplný",
@@ -1619,7 +1638,7 @@
         "tooMany": "Najviac 200 pravidiel.",
         "saved": "Zdieľané smerovanie uložené",
         "unsupported": "Panel tohto servera je príliš starý. Aktualizujte ho.",
-        "forbidden": "API token servera nesmie spravovať smerovanie. Použite token Správca alebo Správca servera.",
+        "forbidden": "API token servera nesmie spravovať smerovanie. Použite token Správca alebo Správca servera. Pri mTLS funguje iba token Správca servera.",
         "refused": "Smerovanie odmietnuté",
         "state": {
           "synced": "Synchronizované",
@@ -1730,7 +1749,8 @@
           "expired": "Vypršala",
           "revoked": "Zrušená"
         }
-      }
+      },
+      "apiTokenOtherServer": "Uložený token patrí serveru, pre ktorý bol zadaný. Zadajte token tohto servera alebo na ňom vytvorte nový."
     },
     "settings": {
       "defaultTag": "Predvolené",
@@ -1778,7 +1798,7 @@
       "pageSize": "Počet riadkov na stránku",
       "pageSizeDesc": "Počet riadkov tabuľky vstupov na jednej stránke (0 = vypnuté).",
       "panelOutbound": "Výstup pre požiadavky panelu",
-      "panelOutboundDesc": "Smeruje vlastné požiadavky panelu cez tento výstup Xray: kontroly a sťahovanie verzií panelu/Xray, Telegram aj bežné aktualizácie geodát. Umožní obísť blokovanie GitHubu alebo Telegramu na serveri. Do bežiacej konfigurácie sa automaticky pridá miestny vstupný most a zmena sa použije za behu. Natívna automatická aktualizácia geodát Xray sa nemení; má vlastný výstup na sťahovanie. Prázdne pole znamená priame pripojenie.",
+      "panelOutboundDesc": "Smeruje vlastné požiadavky panelu cez tento výstup Xray: kontroly a sťahovanie verzií panelu/Xray, Telegram, požiadavky na účty WARP/NordVPN/PIA aj bežné aktualizácie geodát. Umožní obísť blokovanie GitHubu alebo Telegramu na serveri. Do bežiacej konfigurácie sa automaticky pridá miestny vstupný most a zmena sa použije za behu. Natívna automatická aktualizácia geodát Xray sa nemení; má vlastný výstup na sťahovanie. Prázdne pole znamená priame pripojenie.",
       "panelOutboundPh": "Priame pripojenie",
       "remarkTemplate": "Šablóna názvov",
       "remarkTemplateDesc": "Nahradí model názvu pri všetkých odkazoch na odber. Zadajte vlastný formát s premennými, ktoré vložíte príslušným tlačidlom. Prázdne pole použije model vyššie.",
@@ -2614,7 +2634,11 @@
       "connLogSourceMasked": "Iba sieť (/24 pre IPv4, /48 pre IPv6)",
       "connLogPrivacyHint": "Tento denník obsahuje osobné údaje: uchovávajte len to, čo potrebujete. Je uložený vedľa databázy panela, nie v nej ani v jej zálohách. Zmena platí pre nové pripojenia; už uložené záznamy zostanú bez zmeny, kým nevypršia.",
       "auditLogRetention": "Uchovávať auditné záznamy (dni)",
-      "auditLogRetentionDesc": "Staršie záznamy sa mažú každú hodinu; reťazec zostáva overiteľný."
+      "auditLogRetentionDesc": "Staršie záznamy sa mažú každú hodinu; reťazec zostáva overiteľný.",
+      "subHappProxyPingMode": "Režim pingu cez proxy",
+      "subHappProxyPingModeDesc": "Ako Happ vykonáva ping cez proxy (GET alebo HEAD). Dve požiadavky môžu použiť samostatné spojenia alebo zdieľať jedno (Keep-Alive). Happ na to vyžaduje ID poskytovateľa.",
+      "subHappProxyPingDouble": "Dve požiadavky (bez Keep-Alive)",
+      "subHappProxyPingKeepalive": "Dve požiadavky (Keep-Alive)"
     },
     "xray": {
       "openvpnImport": {
@@ -2893,7 +2917,8 @@
         "tcpKeepAliveIdleS": "Nečinnosť pred udržiavaním TCP spojenia (s)",
         "masqueWarpDesc": "Pripojiť sa ku Cloudflare WARP cez MASQUE s registrovaným kľúčom ECDSA P-256. Hostiteľ a cesta predvolene používajú koncový bod Cloudflare.",
         "masqueWarpPublicKey": "Verejný kľúč koncového bodu",
-        "masqueWarpAddress": "Adresy tunela"
+        "masqueWarpAddress": "Adresy tunela",
+        "fragmentPacketsInvalid": "Použite \"tlshello\" alebo rozsah paketov, napríklad 1-3"
       },
       "outbound": {
         "tag": "Značka",
@@ -2928,7 +2953,10 @@
         "disableFallThrough": "Prenos preskočeného pravidla pokračuje na ďalšie zodpovedajúce pravidlo alebo na predvolené odchádzajúce.",
         "lastEnabled": "Aspoň jedno odchádzajúce pripojenie musí zostať povolené.",
         "unavailable": "Nedostupné",
-        "unavailableVia": "Pripája sa cez {tag}, ktoré je zakázané alebo nedostupné."
+        "unavailableVia": "Pripája sa cez {tag}, ktoré je zakázané alebo nedostupné.",
+        "testAllSkipped": "Netestované, pretože test môže prerušiť používaný tunel WireGuard. Otestujte ich po jednom:",
+        "testWireguardTitle": "Otestovať {tag}?",
+        "testWireguardContent": "Test otvorí druhý tunel WireGuard s rovnakým kľúčom. Prenos v používanom tuneli sa môže asi na 15 sekúnd zastaviť."
       },
       "outboundSub": {
         "manage": "Odbery konfigurácií",
@@ -2946,7 +2974,7 @@
         "intervalHint": "Predvolene 10 minút. Úloha na pozadí kontroluje odbery často, ale každý znova načíta až po uplynutí jeho vlastného intervalu.",
         "enabled": "Zapnutý",
         "allowPrivate": "Povoliť súkromnú adresu",
-        "allowPrivateHint": "Povoliť localhost, LAN a súkromné IP v URL tohto odberu. Z bezpečnostných dôvodov je to predvolene vypnuté. Zapnite iba pre dôveryhodný miestny zdroj.",
+        "allowPrivateHint": "Povoliť localhost, LAN a súkromné IP v URL tohto odberu a v serveroch, ktoré obsahuje. Z bezpečnostných dôvodov je to predvolene vypnuté. Zapnite iba pre dôveryhodný miestny zdroj.",
         "prepend": "Pred ručne pridané výstupy",
         "prependHint": "Umiestniť výstupy tohto odberu pred ručne pridané výstupy, aby sa niektorý mohol stať predvoleným.",
         "preview": "Ukážka",
@@ -2970,11 +2998,9 @@
         "toastLoadFailed": "Nepodarilo sa načítať odbery",
         "toastUrlRequired": "Zadajte URL odberu",
         "toastAdded": "Odber bol pridaný",
-        "toastAddFailed": "Nepodarilo sa pridať odber",
         "toastRefreshed": "Obnovené",
         "toastRefreshFailed": "Obnovenie zlyhalo",
-        "toastDeleted": "Odstránené",
-        "toastDeleteFailed": "Odstránenie zlyhalo"
+        "toastDeleted": "Odstránené"
       },
       "pia": {
         "menu": "PIA",
@@ -3032,9 +3058,8 @@
         "ruleRemoved": "Pravidlo {label} sa odstráni (nezostal žiadny cieľ)",
         "ruleModified": "Pravidlo {label} zostane zachované (použije {keeps})",
         "balancerRemoved": "Vyvažovanie {tag} sa odstráni (nezostali žiadne ciele)",
-        "targetRemoved": "Vyvažovač {owner} stratí cieľ {tag}",
-        "fallbackRemoved": "Vyvažovač {owner} stratí záložný výstup {tag}",
-        "dialerRemoved": "Výstup {owner} sa už nebude pripájať cez {tag}"
+        "fallbackCleared": "Vyvažovanie {tag} zostane zachované (už bez náhradného cieľa)",
+        "chainUnlinked": "Odchádzajúce {tag} zostane zachované (bude sa pripájať priamo)"
       },
       "balancer": {
         "balancerStrategy": "Spôsob výberu",

@@ -356,7 +356,13 @@
         "nodeOutdated": "Katılan bir düğüm, girişleri taşımak için çok eski. Önce panelini güncelleyin.",
         "invalid": "Geçersiz istek veya desteklenmeyen giriş.",
         "conflict": "Giriş veya bağımlılıkları hedefle çakışıyor.",
-        "changed": "Giriş değişti ya da taşınıyor."
+        "changed": "Giriş değişti ya da taşınıyor.",
+        "abandon": "Bu taşımadan vazgeç",
+        "abandonConfirm": "Giriş {name} üzerinde kalır; taşıma onu zaten durdurduysa kapalı kalır. Bunu yalnızca diğer sunucu artık yoksa veya ulaşılamıyorsa yapın. Geri gelirse, bulunmaması gereken kopyayı silmesi istenir.",
+        "held": "Başka bir panel {time} tarihinden beri {name} girişini taşıyor, bu yüzden burada değiştirilemez.",
+        "release": "Serbest bırak",
+        "releaseConfirm": "Yalnızca diğer panel artık yoksa veya taşımadan vazgeçtiyse serbest bırakın. Giriş burada şu anki haliyle kalır.",
+        "hostBound": "Giriş, çalıştığı sunucuya ait bir şey kullanıyor; örneğin yerel bir dosya, soket veya adres ya da bir ortam değişkeni. Bu ayarı kaldırın, girişi taşıyın ve hedefte yeniden ayarlayın."
       },
       "totalDownUp": "Toplam Gönderilen/Alınan",
       "totalUsage": "Toplam Kullanım",
@@ -674,8 +680,8 @@
         "realClientIpPresetOff": "Kapalı / doğrudan",
         "realClientIpPresetCloudflare": "Cloudflare CDN",
         "realClientIpPresetProxyProtocol": "L4 röle / Spectrum (PROXY)",
-        "realClientIpTrustedHeaderTransportWarn": "Trusted X-Forwarded-For yalnızca WebSocket, HTTPUpgrade ve XHTTP üzerinde geçerlidir. Mevcut taşımada bu başlık yok sayılır.",
-        "realClientIpProxyProtocolTransportWarn": "PROXY protocol bu taşımada (mKCP) desteklenmez. TCP/RAW, WebSocket, HTTPUpgrade, gRPC veya XHTTP kullanın.",
+        "realClientIpTrustedHeaderTransportWarn": "Trusted X-Forwarded-For yalnızca WebSocket, HTTPUpgrade, gRPC ve XHTTP üzerinde geçerlidir. Mevcut taşımada bu başlık yok sayılır.",
+        "realClientIpProxyProtocolTransportWarn": "PROXY protocol bu taşımada (UDP) desteklenmez. TCP/RAW, WebSocket, HTTPUpgrade, gRPC veya XHTTP kullanın.",
         "addressPortStrategy": "Adres+Port Stratejisi",
         "tryDelayMs": "Deneme Gecikmesi (ms)",
         "prioritizeIPv6": "IPv6 Önceliği",
@@ -851,7 +857,7 @@
         },
         "masque": {
           "addressPool": "Adres havuzu",
-          "addressPoolDesc": "Tünel adresleri bu öneklerden atanır — en fazla bir IPv4 ve bir IPv6."
+          "addressPoolDesc": "Tünel adresleri bu öneklerden atanır — en fazla bir IPv4 ve bir IPv6. Sunucunun kendi adresini önek uzunluğuyla girin, örneğin 10.14.0.1/24."
         },
         "tunDesc": "Bağdaştırıcı türü",
         "tunDescTooltip": "Yalnızca Windows: yeni bir Wintun bağdaştırıcısının oluşturulduğu tünel türü. Boş bırakılırsa Wintun.",
@@ -887,7 +893,17 @@
           "ruMobileReality": "Aşağıdan bir hedef seçin: Hedef bul, aday siteleri bu sunucudan denetler. Tek bir bilinen yabancı site yerine istemcilerinizin ülkesinde popüler ve engellenmemiş bir site tercih edin. İstemcilere xtls-rprx-vision flow'unu verin.",
           "ruMobileXhttp": "Aşağıdan bir hedef seçin: Hedef bul, aday siteleri bu sunucudan denetler. İstemcilerin flow alanını boş bırakın: XTLS Vision XHTTP üzerinde çalışmaz. İstemcinin XHTTP desteği olmalı: Xray-core tabanlı uygulamalar veya mihomo 1.19.22 ve sonrası. Tek bir indirme yine tek bir TCP bağlantısı üzerinden tek bir HTTP yanıtı olarak gider; bu yüzden XHTTP tek başına ilk 12–16 KB'tan sonraki kesintiyi aşmaz.",
           "ruMobileHysteria": "Sertifikayı aşağıda ayarlayın. UDP 443, TCP ilk 12–16 KB'tan sonra kesildiğinde beyaz liste modunda çoğu zaman çalışır. En geniş istemci desteği için gizleme kapalıdır."
-        }
+        },
+        "visionTestseedHint": "Yalnızca xtls-rprx-vision akışını kullanan istemciler için geçerlidir; aksi halde yok sayılır.",
+        "xhttpDownloadStreamOne": "Ayrı indirme kanalı stream-one ile uyumlu değildir.",
+        "xhttpDownloadNetwork": "İndirme taşıması olarak XHTTP seçin.",
+        "xhttpDownloadAddress": "Bir indirme adresi girin.",
+        "xhttpDownloadPort": "1 ile 65535 arasında bir port girin.",
+        "xhttpDownloadSecurity": "none, TLS veya REALITY seçin.",
+        "realityPublicKeyInvalid": "Dolgusuz base64url biçiminde 32 baytlık bir REALITY genel anahtarı girin.",
+        "realityShortIdInvalid": "En fazla 8 onaltılık bayt girin.",
+        "mldsa65VerifyInvalid": "Dolgusuz base64url biçiminde 1952 baytlık bir ML-DSA-65 anahtarı girin.",
+        "shadowsocksUdpPortTaken": "mKCP ve HTTP/3 üzerinden XHTTP bu portu zaten UDP için kullanıyor, bu yüzden Shadowsocks aynı portta UDP sunamaz. Shadowsocks ağını TCP olarak ayarlayın."
       },
       "info": {
         "mode": "Mod",
@@ -911,7 +927,8 @@
         "showCredentials": "Kimlik bilgilerini göster",
         "hideCredentials": "Kimlik bilgilerini gizle",
         "remoteDnsHint": "Uyumlu istemcilerde alan adına göre yönlendirme için socks5h:// kullanarak alan adlarını proxy sunucusunun çözmesini sağlayın.",
-        "peerNumberConfig": "Peer {n} Yapılandırması"
+        "peerNumberConfig": "Peer {n} Yapılandırması",
+        "peerNumberLink": "Peer {n} Bağlantısı"
       },
       "sniffingDestOverride": "Hedef geçersiz kılma",
       "changeIdLabel": "Gelen Kimliği (tag)",
@@ -960,7 +977,11 @@
       "firstRun": {
         "title": "Hazır bir gelen bağlantıyla başlayın",
         "manual": "Elle ayarla"
-      }
+      },
+      "vlessRttLabel": "İstemci RTT modu",
+      "vlessRtt0": "0-RTT (bilet yeniden kullanımı)",
+      "vlessRtt1": "1-RTT (tam el sıkışma)",
+      "trafficResetZoneHint": "Bu gelen bağlantıyı yöneten panelin {zone} saat dilimine göre çalışır. Zamanlamayı burada değiştirirseniz, o panel bağlantıyı yönetmeye devam etmiyorsa bu panelin saat dilimine göre çalışır."
     },
     "clients": {
       "tabBasics": "Temel",
@@ -1313,7 +1334,6 @@
       "resetConfirmTitle": "{name} Grubunun Trafiğini Sıfırla?",
       "resetConfirmContent": "Bu yalnızca grubun trafik sayacını sıfırlar. Tek tek kullanıcı sayaçları etkilenmez.",
       "resetSuccess": "{name} grubunun trafiği sıfırlandı.",
-      "adjustSuccess": "{name} içinde {count} kullanıcı ayarlandı.",
       "emptyForAction": "Bu grupta henüz kullanıcı yok.",
       "deleteGroupOnly": "Grubu Sil (Kullanıcıları Tut)",
       "deleteClients": "Gruptaki Kullanıcıları Sil",
@@ -1356,7 +1376,7 @@
       "restartPanel": "Paneli yeniden başlat",
       "restartConfirmTitle": "{name} yeniden başlatılsın mı?",
       "restartXrayContent": "Bu düğümdeki etkin Xray bağlantıları kesilecektir.",
-      "restartPanelContent": "Düğüm paneli ve abonelik hizmetleri yeniden başlatılacak ve geçici olarak kullanılamayabilir. Düğümde node-admin veya admin API belirteci gerekir.",
+      "restartPanelContent": "Düğüm paneli ve abonelik hizmetleri yeniden başlatılacak ve geçici olarak kullanılamayabilir. Düğümde node-admin veya admin API belirteci gerekir. mTLS ile yalnızca node-admin belirteci çalışır.",
       "addNode": "Düğüm Ekle",
       "editNode": "Düğümü Düzenle",
       "onlineOnNode": "Bu panele içe aktarılan inbound'larda {synced} çevrimiçi, düğümde toplam {total} çevrimiçi",
@@ -1376,7 +1396,7 @@
       "allowPrivateAddress": "Özel Adrese İzin Ver",
       "allowPrivateAddressHint": "Yalnızca özel ağ veya VPN üzerindeki düğümler için etkinleştirin.",
       "outboundTag": "Bağlantı gideni",
-      "outboundTagHint": "Bu düğümün panel API trafiğini seçilen Xray gideni üzerinden yönlendirin. Geri döngü köprüsü inbound'ı çalışan yapılandırmaya otomatik olarak eklenir ve canlı uygulanır. Doğrudan bağlantı için boş bırakın.",
+      "outboundTagHint": "Bu düğümün panel API trafiğini seçilen Xray gideni üzerinden yönlendirin. Geri döngü köprüsü inbound'ı çalışan yapılandırmaya otomatik olarak eklenir ve canlı uygulanır. Doğrudan bağlantı için boş bırakın. Bir giden seçiliyken düğüme hiçbir zaman doğrudan bağlanılmaz; bu nedenle bu panelde Xray durmuşken düğüme ulaşılamaz.",
       "outboundTagPlaceholder": "Doğrudan bağlantı",
       "inboundSyncMode": "Inbound içe aktarma",
       "inboundSyncModeHint": "Bu düğümden içe aktarılacak inbound'ları seçin. Mevcut düğümler varsayılan olarak tümünü içe aktarır.",
@@ -1418,7 +1438,7 @@
       "subNode": "Alt Düğüm",
       "subNodeTip": "Salt okunur: {parent} üzerinden erişilen bir alt düğüm. Bunu {parent} panelinden yönetin.",
       "deleteConfirmTitle": "\"{name}\" düğümü silinsin mi?",
-      "deleteConfirmContent": "Bu işlem düğüm izlemeyi durdurur. Uzak panelin kendisi etkilenmez.",
+      "deleteConfirmContent": "Bu panel artık düğümü yönetmez ve izlemez. Önce üzerindeki gelen bağlantıları silin veya taşıyın. Sunucu çalışmaya devam eder, ancak paylaşılan yönlendirme kuralları olmadan.",
       "onlineStale": "Son bilinen çevrimiçi sayısı",
       "onlineUnavailable": "Çevrimiçi sayısı kullanılamıyor",
       "onlineIncomplete": "Tüm düğümlerin çevrimiçi sayısı eksik",
@@ -1489,7 +1509,7 @@
         "tooMany": "En fazla 200 kural.",
         "saved": "Paylaşılan yönlendirme kaydedildi",
         "unsupported": "Bu düğümün paneli çok eski. Güncelleyin.",
-        "forbidden": "Düğümün API belirteci yönlendirmeyi yönetemez. Yönetici veya Düğüm yöneticisi belirteci kullanın.",
+        "forbidden": "Düğümün API belirteci yönlendirmeyi yönetemez. Yönetici veya Düğüm yöneticisi belirteci kullanın. mTLS ile yalnızca Düğüm yöneticisi belirteci çalışır.",
         "refused": "Yönlendirme reddedildi",
         "state": {
           "synced": "Eşitlendi",
@@ -1600,7 +1620,8 @@
           "expired": "Süresi doldu",
           "revoked": "İptal edildi"
         }
-      }
+      },
+      "apiTokenOtherServer": "Kayıtlı token, girildiği sunucuya aittir. Bu sunucunun tokenini girin veya orada yeni bir tane oluşturun."
     },
     "settings": {
       "defaultTag": "Varsayılan",
@@ -1648,7 +1669,7 @@
       "pageSize": "Sayfa Boyutu",
       "pageSizeDesc": "Gelen Bağlantılar tablosu için sayfa boyutunu belirler. (0 = devre dışı)",
       "panelOutbound": "Panel Trafiği Gideni",
-      "panelOutboundDesc": "Panelin kendi isteklerini — panel/Xray sürüm kontrolleri ve indirmeleri, Telegram ve normal geo dosyası güncellemesi — bu Xray gideni üzerinden yönlendirir; sunucu tarafındaki GitHub/Telegram filtrelemesini aşmak için. Yerel bir köprü gelen bağlantısı çalışan yapılandırmaya otomatik eklenir ve canlı uygulanır. Xray'in yerel Geodata Otomatik Güncellemesi etkilenmez; kendi indirme gidenine sahiptir. Doğrudan bağlantı için boş bırakın.",
+      "panelOutboundDesc": "Panelin kendi isteklerini — panel/Xray sürüm kontrolleri ve indirmeleri, Telegram, WARP/NordVPN/PIA hesap istekleri ve normal geo dosyası güncellemesi — bu Xray gideni üzerinden yönlendirir; sunucu tarafındaki GitHub/Telegram filtrelemesini aşmak için. Yerel bir köprü gelen bağlantısı çalışan yapılandırmaya otomatik eklenir ve canlı uygulanır. Xray'in yerel Geodata Otomatik Güncellemesi etkilenmez; kendi indirme gidenine sahiptir. Doğrudan bağlantı için boş bırakın.",
       "panelOutboundPh": "Doğrudan bağlantı",
       "datepicker": "Takvim Türü",
       "datepickerPlaceholder": "Tarih Seçin",
@@ -2484,7 +2505,11 @@
       "connLogSourceMasked": "Yalnızca ağ (IPv4 için /24, IPv6 için /48)",
       "connLogPrivacyHint": "Bu günlük kişisel veri içerir: yalnızca gerekeni saklayın. Panel veritabanının yanında durur; veritabanının ve yedeklerinin içinde değildir. Değişiklik yeni bağlantılara uygulanır; kaydedilmiş olanlar süresi dolana kadar olduğu gibi kalır.",
       "auditLogRetention": "Denetim kayıtlarını sakla (gün)",
-      "auditLogRetentionDesc": "Daha eski kayıtlar her saat silinir; zincir doğrulanabilir kalır."
+      "auditLogRetentionDesc": "Daha eski kayıtlar her saat silinir; zincir doğrulanabilir kalır.",
+      "subHappProxyPingMode": "Proxy Ping Modu",
+      "subHappProxyPingModeDesc": "Happ'in proxy üzerinden (GET veya HEAD) nasıl ping attığı. İki istek ayrı bağlantılar kullanabilir veya tek bir bağlantıyı paylaşabilir (Keep-Alive). Happ bunun için Sağlayıcı Kimliği (Provider ID) gerektirir.",
+      "subHappProxyPingDouble": "İki istek (Keep-Alive yok)",
+      "subHappProxyPingKeepalive": "İki istek (Keep-Alive)"
     },
     "xray": {
       "openvpnImport": {
@@ -2763,7 +2788,8 @@
         "tcpKeepAliveIdleS": "TCP keep-alive bekleme süresi (saniye)",
         "masqueWarpDesc": "Kayıtlı bir ECDSA P-256 anahtarıyla MASQUE üzerinden Cloudflare WARP'a bağlanır; host ve path varsayılan olarak Cloudflare uç noktasıdır.",
         "masqueWarpPublicKey": "Uç nokta açık anahtarı",
-        "masqueWarpAddress": "Tünel adresleri"
+        "masqueWarpAddress": "Tünel adresleri",
+        "fragmentPacketsInvalid": "\"tlshello\" veya 1-3 gibi bir paket aralığı kullanın"
       },
       "outbound": {
         "tag": "Etiket",
@@ -2798,7 +2824,10 @@
         "disableFallThrough": "Atlanan kuralın trafiği eşleşen bir sonraki kurala veya varsayılan gidene geçer.",
         "lastEnabled": "En az bir giden etkin kalmalıdır.",
         "unavailable": "Kullanılamıyor",
-        "unavailableVia": "Devre dışı veya kullanılamayan {tag} üzerinden bağlanıyor."
+        "unavailableVia": "Devre dışı veya kullanılamayan {tag} üzerinden bağlanıyor.",
+        "testAllSkipped": "Test, kullanılan bir WireGuard tünelini kesebileceği için bunlar atlandı. Tek tek test edin:",
+        "testWireguardTitle": "{tag} test edilsin mi?",
+        "testWireguardContent": "Test, aynı anahtarla ikinci bir WireGuard tüneli açar. Kullanılan tüneldeki trafik yaklaşık 15 saniye durabilir."
       },
       "outboundSub": {
         "manage": "Abonelikler",
@@ -2816,7 +2845,7 @@
         "intervalHint": "Varsayılan 10 dakika. Arka plan görevi sık sık kontrol eder; her abonelik yalnızca kendi güncelleme süresi dolduğunda yeniden getirilir.",
         "enabled": "Etkin",
         "allowPrivate": "Özel ağ adreslerine izin ver",
-        "allowPrivateHint": "Bu aboneliğin URL'si için localhost / LAN / özel IP adreslerine izin verir. Güvenlik nedeniyle varsayılan olarak kapalıdır — yalnızca güvenilen bir yerel kaynak için etkinleştirin.",
+        "allowPrivateHint": "Bu aboneliğin URL'si ve içindeki sunucular için localhost / LAN / özel IP adreslerine izin verir. Güvenlik nedeniyle varsayılan olarak kapalıdır — yalnızca güvenilen bir yerel kaynak için etkinleştirin.",
         "prepend": "Manuel giden bağlantılarndan önce",
         "prependHint": "Bu aboneliğin giden bağlantılarnı manuel olanlarınızın öncesine ekler, böylece birisi varsayılan giden bağlantı olabilir.",
         "preview": "Önizleme",
@@ -2840,11 +2869,9 @@
         "toastLoadFailed": "Abonelikler yüklenemedi",
         "toastUrlRequired": "Abonelik URL'si gereklidir",
         "toastAdded": "Abonelik eklendi",
-        "toastAddFailed": "Abonelik eklenemedi",
         "toastRefreshed": "Yenilendi",
         "toastRefreshFailed": "Yenileme başarısız",
-        "toastDeleted": "Silindi",
-        "toastDeleteFailed": "Silme işlemi başarısız"
+        "toastDeleted": "Silindi"
       },
       "pia": {
         "menu": "PIA",
@@ -2902,9 +2929,8 @@
         "ruleRemoved": "Kural {label} — kaldırıldı (hedef kalmadı)",
         "ruleModified": "Kural {label} — korundu (artık {keeps} kullanıyor)",
         "balancerRemoved": "Dengeleyici {tag} — kaldırıldı (hedef kalmadı)",
-        "targetRemoved": "{owner} dengeleyicisi {tag} hedefini kaybedecek",
-        "fallbackRemoved": "{owner} dengeleyicisi {tag} yedek çıkışını kaybedecek",
-        "dialerRemoved": "{owner} çıkışı artık {tag} üzerinden bağlanmayacak"
+        "fallbackCleared": "Dengeleyici {tag} — korundu (artık yedeği yok)",
+        "chainUnlinked": "Giden {tag} — korundu (artık doğrudan bağlanıyor)"
       },
       "balancer": {
         "balancerStrategy": "Strateji",
@@ -3239,7 +3265,6 @@
         "vlessRoute": "VLESS yönlendirme",
         "mihomoIpVersion": "IP sürümü",
         "mihomoX25519": "Mihomo X25519",
-        "shuffleHost": "Host'u karıştır",
         "randomCount": "Rastgele IP sayısı",
         "tags": "Etiketler",
         "nodeGuids": "Düğümler",
@@ -3250,7 +3275,7 @@
       "hints": {
         "address": "Gelen bağlantının kendi adresini devralmak için boş bırakın.",
         "port": "0 değeri gelen bağlantının portunu devralır.",
-        "tags": "Son kullanıcılara görünmez; yalnızca RAW abonelikle gönderilir. Yalnızca büyük harf, rakam, _ ve : kullanılabilir.",
+        "tags": "Kendi kullanımınız içindir: etiketler hiçbir abonelikte yer almaz. Yalnızca büyük harf, rakam, _ ve : kullanılabilir.",
         "nodeGuids": "Bu host'tan çözümlenen düğümleri seçin. Yalnızca görsel atama.",
         "serverDescription": "Açıklamanın altında gösterilen isteğe bağlı not.",
         "allowInsecure": "TLS sertifika doğrulamasını atla (allowInsecure / skip-cert-verify).",

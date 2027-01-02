@@ -15,6 +15,7 @@ import {
   message,
 } from 'antd';
 
+import { subscriptionUrl } from '@/lib/clients/subscription-url';
 import { setMessageInstance } from '@/utils/messageBus';
 import {
   ArrowUpOutlined,
@@ -33,6 +34,7 @@ import {
   genWireguardConfigs,
   genWireguardLinks,
   preferPublicHost,
+  type GenTunnelFanoutInput,
 } from '@/lib/xray/inbound-link';
 import { inboundFromDb } from '@/lib/xray/inbound-from-db';
 import { Protocols } from '@/schemas/primitives';
@@ -53,7 +55,10 @@ const PromptModal = lazy(() => import('@/components/feedback/PromptModal'));
 
 import { useInbounds } from './useInbounds';
 import { summaryTableState } from './summaryQuery';
+import { fetchInboundPeerEndpoints } from './info/peerPages';
 import { InboundList } from './list';
+import type { GeneralAction, RowAction } from './list/types';
+import HeldInboundsNotice from './HeldInboundsNotice';
 import { LazyMount } from '@/components/utility';
 const InboundFormModal = lazy(() => import('./form/InboundFormModal'));
 const CloneInboundModal = lazy(() => import('./CloneInboundModal'));
@@ -63,24 +68,6 @@ const AttachClientsModal = lazy(() => import('./clients/AttachClientsModal'));
 const AttachExistingClientsModal = lazy(() => import('./clients/AttachExistingClientsModal'));
 const DetachClientsModal = lazy(() => import('./clients/DetachClientsModal'));
 const AddClientsToGroupModal = lazy(() => import('./clients/AddClientsToGroupModal'));
-
-type RowAction =
-  | 'move'
-  | 'edit'
-  | 'showInfo'
-  | 'export'
-  | 'subs'
-  | 'clipboard'
-  | 'delete'
-  | 'resetTraffic'
-  | 'delAllClients'
-  | 'attachClients'
-  | 'attachExisting'
-  | 'detachClients'
-  | 'addToGroup'
-  | 'clone';
-
-type GeneralAction = 'import' | 'export' | 'subs' | 'resetInbounds';
 
 const subscriptionExportBatchSize = 4;
 
@@ -135,7 +122,6 @@ function InboundsPageView({
     onlineAttributionError,
     retryingOnlineAttribution,
     retryOnlineAttribution,
-    onlineClients,
     lastOnlineMap,
     inboundSpeed,
     totals,
@@ -168,10 +154,12 @@ function InboundsPageView({
     hosts,
     fetched: hostsFetched,
     loading: hostsLoading,
-    fetchError: hostsError,
+    fetchError: hostsFetchError,
+    refreshError: hostsRefreshError,
     refetch: refetchHosts,
   } = useHostsQuery();
   const { data: inboundOptions } = useInboundOptions();
+  const hostsError = hostsFetchError || hostsRefreshError;
   const hostsReady = hostsFetched && !hostsLoading && !hostsError;
   const nodesReady = nodesFetched && !nodesLoading && !nodesError;
   const tableState = summaryTableState(fetched && !fetchError, !fetched, !!fetchError);
@@ -362,7 +350,7 @@ function InboundsPageView({
   );
 
   const exportInboundLinks = useCallback(
-    async (dbInbound: DBInbound) => {
+    async (dbInbound: DBInbound, superseded: () => boolean) => {
       const title = t('pages.inbounds.exportLinksTitle');
       const fileName = dbInbound.remark || 'inbound';
       const isAmneziaWG = dbInbound.protocol === Protocols.AMNEZIAWG;
@@ -375,7 +363,7 @@ function InboundsPageView({
           HttpUtil._handleMsg(new Msg(false, reason || t('somethingWentWrong')));
           return;
         }
-        openText({ title, content: links.join('\r\n'), fileName });
+        if (!superseded()) openText({ title, content: links.join('\r\n'), fileName });
         return;
       }
       const hostOverride = hostOverrideFor(dbInbound);
@@ -384,6 +372,17 @@ function InboundsPageView({
       if (hostLinksClosed(baseInbound, dbInbound.id, hosts)) {
         openText({ title, content: '', fileName });
         return;
+      }
+      let peerEndpoints: GenTunnelFanoutInput['peerEndpoints'];
+      const { clients } = coerceInboundJsonField(dbInbound.settings);
+      if (Array.isArray(clients) && clients.length > 0) {
+        try {
+          peerEndpoints = await fetchInboundPeerEndpoints(dbInbound.id);
+        } catch {
+          HttpUtil._handleMsg(new Msg(false, t('somethingWentWrong')));
+          return;
+        }
+        if (superseded()) return;
       }
       const genInput = {
         inbound: withHostEndpoints(
@@ -397,6 +396,7 @@ function InboundsPageView({
         hostOverride,
         fallbackHostname,
         amneziaWGAllowedIPs: inboundOptions?.find((o) => o.id === dbInbound.id)?.awgAllowedIPs,
+        peerEndpoints,
       };
       const content = isAmneziaWG ? genAmneziaWGConfigs(genInput) : genWireguardConfigs(genInput);
       const tabs: TextModalTab[] = [
@@ -432,7 +432,7 @@ function InboundsPageView({
       const subLinks: string[] = [];
       for (const c of clients) {
         if (c.subId && subSettings.subURI) {
-          subLinks.push(subSettings.subURI + c.subId);
+          subLinks.push(subscriptionUrl(subSettings.subURI, c.subId));
         }
       }
       openText({
@@ -482,7 +482,7 @@ function InboundsPageView({
           if (!Array.isArray(clients)) continue;
           for (const client of clients) {
             if (typeof client?.subId === 'string' && client.subId && subSettings.subURI)
-              links.add(subSettings.subURI + client.subId);
+              links.add(subscriptionUrl(subSettings.subURI, client.subId));
           }
         }
       }
@@ -514,10 +514,10 @@ function InboundsPageView({
     });
   }, [openPrompt, refresh, t]);
 
-  // An inbound still loading for Edit must not replace a form opened after that click.
-  const formRequest = useRef(0);
+  // An inbound still loading for one action must not open its dialog over that of a later click.
+  const rowRequest = useRef(0);
   const onAddInbound = useCallback((preset?: InboundPreset) => {
-    formRequest.current += 1;
+    rowRequest.current += 1;
     setFormMode('add');
     setFormDbInbound(null);
     setFormPreset(preset ?? null);
@@ -688,8 +688,6 @@ function InboundsPageView({
             },
           });
           break;
-        default:
-          messageApi.info(`General action "${key}" — coming in a later 5f subphase`);
       }
     },
     [
@@ -736,10 +734,11 @@ function InboundsPageView({
         'detachClients',
       ];
       let target = dbInbound;
-      const request = key === 'edit' ? ++formRequest.current : 0;
+      const request = ++rowRequest.current;
+      const superseded = () => request !== rowRequest.current || !isCurrentView();
       if (hydratingKeys.includes(key) && !backendExport) {
         const hydrated = await hydrateInbound(dbInbound.id);
-        if (!hydrated || (key === 'edit' && request !== formRequest.current)) return;
+        if (!hydrated) return;
         target = hydrated;
       }
       let master: DBInbound | null = null;
@@ -751,7 +750,7 @@ function InboundsPageView({
           return;
         }
       }
-      if (!isCurrentView()) return;
+      if (superseded()) return;
       switch (key) {
         case 'edit':
           openEdit(target);
@@ -767,7 +766,7 @@ function InboundsPageView({
           });
           break;
         case 'export':
-          await exportInboundLinks(target);
+          await exportInboundLinks(target, superseded);
           break;
         case 'subs':
           exportInboundSubs(target);
@@ -806,8 +805,6 @@ function InboundsPageView({
         case 'move':
           setMoveTarget(target);
           break;
-        default:
-          messageApi.info(`Action "${key}" — coming in a later 5f subphase`);
       }
     },
     [
@@ -958,13 +955,13 @@ function InboundsPageView({
                     </Col>
                   )}
 
+                  <HeldInboundsNotice />
+
                   <Col span={24} aria-busy={clientCountsPending}>
                     <InboundList
                       dbInbounds={dbInbounds}
                       clientCount={clientCount}
                       clientCountsPending={clientCountsPending}
-                      onlineClients={onlineClients}
-                      lastOnlineMap={lastOnlineMap}
                       inboundSpeed={inboundSpeed}
                       expireDiff={expireDiff}
                       trafficDiff={trafficDiff}

@@ -67,6 +67,8 @@ type NodeView struct {
 	TrafficUsed        int64   `json:"trafficUsed" example:"53687091200"`
 	TrafficNextReset   int64   `json:"trafficNextReset" example:"1700000000000"`
 	TrafficLimited     bool    `json:"trafficLimited" example:"false"`
+	Key                string  `json:"key,omitempty" example:"node-guid"`
+	ParentKey          string  `json:"parentKey,omitempty" example:""`
 	CreatedAt          int64   `json:"createdAt" example:"1700000000"`
 	UpdatedAt          int64   `json:"updatedAt" example:"1700003600"`
 
@@ -135,6 +137,8 @@ func toNodeViewIn(n *model.Node, loc *time.Location) *NodeView {
 		TrafficUsed:         n.TrafficUsed,
 		TrafficNextReset:    nodeTrafficNextReset(n, loc),
 		TrafficLimited:      n.TrafficLimited,
+		Key:                 n.Key,
+		ParentKey:           n.ParentKey,
 		CreatedAt:           n.CreatedAt,
 		UpdatedAt:           n.UpdatedAt,
 
@@ -174,7 +178,10 @@ type NodeMutationRequest struct {
 	PinnedCertSha256    string   `json:"pinnedCertSha256" form:"pinnedCertSha256"`
 	InboundSyncMode     string   `json:"inboundSyncMode" form:"inboundSyncMode" validate:"omitempty,oneof=all selected"`
 	InboundTags         []string `json:"inboundTags" form:"inboundTags"`
-	OutboundTag         string   `json:"outboundTag" form:"outboundTag"`
+	// KnownInboundTags is the inboundTags an edit started from. What the panel itself selected or dropped since then
+	// stays that way; without it, inboundTags replaces the whole selection.
+	KnownInboundTags []string `json:"knownInboundTags,omitempty" form:"knownInboundTags"`
+	OutboundTag      string   `json:"outboundTag" form:"outboundTag"`
 }
 
 func (r *NodeMutationRequest) validateCredentials(create bool) error {

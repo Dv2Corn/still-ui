@@ -97,7 +97,7 @@ func peerSelector(public string) [32]byte {
 
 func handlerAuthorization(inbound *InboundConfig) inboundAuthorization {
 	users := make(inboundAuthorization)
-	if inbound.Tag == "" {
+	if inbound.Tag == "" || inbound.PanelBridge {
 		return users
 	}
 	var settings struct {

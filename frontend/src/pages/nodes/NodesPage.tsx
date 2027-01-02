@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useQuery } from '@tanstack/react-query';
 import {
   Alert,
   Button,
@@ -15,6 +14,7 @@ import {
 } from 'antd';
 import { useTheme } from '@/hooks/useTheme';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useLatestPanelVersion } from '@/api/queries/useLatestPanelVersion';
 import { useNodeOverviewQuery } from '@/api/queries/useNodesQuery';
 import type { NodeRecord } from '@/api/queries/useNodesQuery';
 import { useNodeMutations } from '@/api/queries/useNodeMutations';
@@ -27,9 +27,7 @@ import NodeInviteModal from './NodeInviteModal';
 import NodeMtlsModal from './NodeMtlsModal';
 import SharedRoutingModal from './SharedRoutingModal';
 import { setMessageInstance } from '@/utils/messageBus';
-import { HttpUtil } from '@/utils';
 import { detectPanelChannel, supportsExplicitUpdateChannel } from '@/lib/panel-version';
-import type { PanelUpdateInfo } from '../index/PanelUpdateModal';
 
 export default function NodesPage() {
   const { t } = useTranslation();
@@ -73,18 +71,8 @@ export default function NodesPage() {
     return false;
   }, [nodes]);
 
-  const { data: latestStableVersion = '' } = useQuery({
-    queryKey: ['nodes', 'panelUpdateInfo', 'stable'],
-    enabled: needStable,
-    queryFn: async () => {
-      const msg = await HttpUtil.get<PanelUpdateInfo>(
-        '/panel/api/server/getPanelUpdateInfo?channel=stable',
-      );
-      if (!msg?.success || msg.obj?.channel !== 'stable') return '';
-      return msg.obj.latestVersion || '';
-    },
-    staleTime: 5 * 60 * 1000,
-  });
+  // Nodes update to the latest still-ui release; there is no dev channel.
+  const latestStableVersion = useLatestPanelVersion('stable', needStable);
 
   const latestVersions = useMemo(() => ({ stable: latestStableVersion }), [latestStableVersion]);
 

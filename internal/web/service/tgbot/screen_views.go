@@ -112,11 +112,15 @@ func (t *Tgbot) screenServer(chatID int64, delivery ...screenDelivery) {
 // (the inline browser takes over the per-client pick next).
 func (t *Tgbot) screenOnlines(chatID int64) {
 	onlines := t.inboundService.GetOnlineClients()
+	remarks, err := t.inboundService.InboundRemarksByEmail(onlines)
+	if err != nil {
+		logger.Warning("Unable to load the inbounds of the online clients:", err)
+	}
 	body := t.I18nBot("tgbot.messages.onlinesCount", "Count=="+strconv.Itoa(len(onlines)))
 	for _, online := range onlines {
 		label := online
-		if _, inbound, err := t.inboundService.GetClientInboundByEmail(online); err == nil && inbound != nil && inbound.Remark != "" {
-			label = online + " · " + inbound.Remark
+		if remark := remarks[online]; remark != "" {
+			label += " · " + remark
 		}
 		body += "• " + html.EscapeString(label) + "\n"
 	}

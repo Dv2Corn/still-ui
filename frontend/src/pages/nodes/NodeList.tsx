@@ -727,7 +727,7 @@ export default function NodeList({
 
   const rows = useMemo<NodeRow[]>(() => {
     const all = nodes.map((node): NodeRow => ({
-      key: node.transitive ? 't-' + node.guid : node.id,
+      key: node.transitive ? 't-' + node.key : node.id,
       node,
       telemetry: liveTelemetry(node, now, nodesUpdatedAt),
     }));
@@ -745,18 +745,17 @@ export default function NodeList({
     );
     const children = new Map<string, typeof visible>();
     for (const row of visible) {
-      if (!row.node.transitive || !row.node.parentGuid) continue;
-      const group = children.get(row.node.parentGuid) ?? [];
+      if (!row.node.transitive || !row.node.parentKey) continue;
+      const group = children.get(row.node.parentKey) ?? [];
       group.push(row);
-      children.set(row.node.parentGuid, group);
+      children.set(row.node.parentKey, group);
     }
     const inserted = new Set<string | number>();
     for (const row of visible) {
       if (row.node.transitive) continue;
       results.push(row);
-      if (!row.node.guid) continue;
-      for (const child of children.get(row.node.guid) ?? []) {
-        if (inserted.has(child.key)) continue;
+      if (!row.node.key) continue;
+      for (const child of children.get(row.node.key) ?? []) {
         results.push(child);
         inserted.add(child.key);
       }
@@ -765,9 +764,8 @@ export default function NodeList({
     return results;
   }, [nodes, nodesUpdatedAt, now, search, filter, showAddress]);
 
-  const nameByGuid = useMemo(
-    () =>
-      new Map(nodes.filter((n) => n.guid && !n.transitive).map((n) => [n.guid, n.name || n.guid])),
+  const nameByKey = useMemo(
+    () => new Map(nodes.filter((n) => !n.transitive).map((n) => [n.key, n.name || n.guid])),
     [nodes],
   );
 
@@ -890,7 +888,7 @@ export default function NodeList({
             <Tooltip
               trigger={['hover', 'focus', 'click']}
               title={t('pages.nodes.subNodeTip', {
-                parent: nameByGuid.get(row.node.parentGuid) || '-',
+                parent: nameByKey.get(row.node.parentKey) || '-',
               })}
             >
               <button type="button" className="node-readonly-action">
@@ -1106,7 +1104,7 @@ export default function NodeList({
     formatUptime,
     i18n.language,
     latestVersions,
-    nameByGuid,
+    nameByKey,
     onDelete,
     onEdit,
     onProbe,

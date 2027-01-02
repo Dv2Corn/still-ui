@@ -7,6 +7,7 @@ import {
   Input,
   InputNumber,
   Modal,
+  Row,
   Select,
   Space,
   Switch,
@@ -20,7 +21,7 @@ import { FormProvider, useForm, useWatch } from 'react-hook-form';
 
 import { RandomUtil, SizeFormatter } from '@/utils';
 import { delayedDaysFromExpiry, delayedExpiry } from '@/lib/clients/delayed-start';
-import { formatInboundLabel } from '@/lib/inbounds/label';
+import { attachableInboundOptions } from '@/lib/inbounds/client-options';
 import { TLS_FLOW_CONTROL, TRAFFIC_RESETS } from '@/schemas/primitives';
 import { DateTimePicker, SelectAllClearButtons, selectTagRender } from '@/components/form';
 import { FormField } from '@/components/form/rhf';
@@ -30,18 +31,6 @@ import ClientRenewalFields from './ClientRenewalFields';
 import { ClientBulkAddFormSchema, type ClientBulkAddFormValues } from '@/schemas/client';
 
 const FLOW_OPTIONS = Object.values(TLS_FLOW_CONTROL);
-
-const MULTI_CLIENT_PROTOCOLS = new Set([
-  'shadowsocks',
-  'vless',
-  'vmess',
-  'trojan',
-  'hysteria',
-  'wireguard',
-  'amneziawg',
-  'tuic',
-  'masque',
-]);
 
 const EMPTY: ClientBulkAddFormValues = {
   emailMethod: 0,
@@ -139,16 +128,7 @@ export default function ClientBulkAddModal({
     }
   }, [showFlow, flow, methods]);
 
-  const inboundOptions = useMemo(
-    () =>
-      (inbounds || [])
-        .filter((ib) => MULTI_CLIENT_PROTOCOLS.has(ib.protocol || ''))
-        .map((ib) => ({
-          label: formatInboundLabel(ib.tag, ib.remark),
-          value: ib.id,
-        })),
-    [inbounds],
-  );
+  const inboundOptions = useMemo(() => attachableInboundOptions(inbounds || []), [inbounds]);
 
   const expiryDate = useMemo<Dayjs | null>(
     () => (expiryTime > 0 ? dayjs(expiryTime) : null),
@@ -222,10 +202,7 @@ export default function ClientBulkAddModal({
         inboundIds: current.inboundIds,
       }));
       const msg = await bulkCreate(payloads);
-      if (!msg?.success) {
-        messageApi.error(msg?.msg || t('somethingWentWrong'));
-        return;
-      }
+      if (!msg?.success) return;
       const ok = msg?.obj?.created ?? 0;
       const skipped = msg?.obj?.skipped ?? [];
       const failed = skipped.length;
@@ -261,7 +238,12 @@ export default function ClientBulkAddModal({
         onCancel={() => onOpenChange(false)}
       >
         <FormProvider {...methods}>
-          <Form colon={false} labelCol={{ sm: { span: 8 } }} wrapperCol={{ sm: { span: 14 } }}>
+          <Form
+            className="compact-form"
+            colon={false}
+            labelCol={{ sm: { span: 8 } }}
+            wrapperCol={{ sm: { span: 14 } }}
+          >
             <Form.Item
               label={t('pages.clients.attachedInbounds')}
               required
@@ -305,6 +287,11 @@ export default function ClientBulkAddModal({
                   name="firstNum"
                   label={t('pages.clients.first')}
                   transform={{ output: (v) => Number(v) || 1 }}
+                  onAfterChange={(first) => {
+                    if (Number(first) > methods.getValues('lastNum')) {
+                      methods.setValue('lastNum', Number(first));
+                    }
+                  }}
                 >
                   <InputNumber min={1} />
                 </FormField>
@@ -445,13 +432,15 @@ export default function ClientBulkAddModal({
               </Form.Item>
             )}
 
-            <ClientRenewalFields
-              active={open}
-              delayedStart={delayedStart}
-              expiryTime={expiryTime}
-              bulk
-              setExpiry={(expiry) => methods.setValue('expiryTime', expiry)}
-            />
+            <Row gutter={16}>
+              <ClientRenewalFields
+                active={open}
+                delayedStart={delayedStart}
+                expiryTime={expiryTime}
+                bulk
+                setExpiry={(expiry) => methods.setValue('expiryTime', expiry)}
+              />
+            </Row>
 
             <FormField name="trafficReset" label={t('pages.inbounds.periodicTrafficResetTitle')}>
               <Select

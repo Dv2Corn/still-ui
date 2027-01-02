@@ -356,7 +356,13 @@
         "nodeOutdated": "A participating node is too old to move inbounds. Update its panel first.",
         "invalid": "Invalid move request or unsupported inbound.",
         "conflict": "The inbound or its dependencies conflict with the destination.",
-        "changed": "The inbound changed or already has a move in progress."
+        "changed": "The inbound changed or already has a move in progress.",
+        "abandon": "Give up on this move",
+        "abandonConfirm": "The inbound stays on {name}, and it stays off if the move had already stopped it. Do this only when the other server is gone or out of reach. If it comes back, it is told to drop the copy it should not have.",
+        "held": "Another panel has been moving {name} since {time}, so it cannot be changed here.",
+        "release": "Release",
+        "releaseConfirm": "Release it only if the other panel is gone or gave up on the move. The inbound stays here as it is now.",
+        "hostBound": "The inbound uses something of the server it runs on, such as a local file, socket or address, or an environment variable. Remove that setting, move the inbound, and set it again at the destination."
       },
       "totalDownUp": "Total Sent/Received",
       "totalUsage": "Total Usage",
@@ -676,8 +682,8 @@
         "realClientIpPresetOff": "Off / direct",
         "realClientIpPresetCloudflare": "Cloudflare CDN",
         "realClientIpPresetProxyProtocol": "L4 relay / Spectrum (PROXY)",
-        "realClientIpTrustedHeaderTransportWarn": "Trusted X-Forwarded-For is only honored on WebSocket, HTTPUpgrade and XHTTP. On the current transport this header is ignored.",
-        "realClientIpProxyProtocolTransportWarn": "PROXY protocol is not supported on this transport (mKCP). Use TCP/RAW, WebSocket, HTTPUpgrade, gRPC or XHTTP.",
+        "realClientIpTrustedHeaderTransportWarn": "Trusted X-Forwarded-For is only honored on WebSocket, HTTPUpgrade, gRPC and XHTTP. On the current transport this header is ignored.",
+        "realClientIpProxyProtocolTransportWarn": "PROXY protocol is not supported on this transport (UDP). Use TCP/RAW, WebSocket, HTTPUpgrade, gRPC or XHTTP.",
         "addressPortStrategy": "Address+port strategy",
         "tryDelayMs": "Try delay (ms)",
         "prioritizeIPv6": "Prioritize IPv6",
@@ -852,7 +858,7 @@
         },
         "masque": {
           "addressPool": "Address pool",
-          "addressPoolDesc": "Tunnel addresses are leased from these prefixes — at most one IPv4 and one IPv6."
+          "addressPoolDesc": "Tunnel addresses are leased from these prefixes — at most one IPv4 and one IPv6. Enter the server's own address with the prefix length, such as 10.14.0.1/24."
         },
         "tunDesc": "Adapter type",
         "tunDescTooltip": "Windows only: the tunnel type a new Wintun adapter is created with. Empty means Wintun.",
@@ -888,7 +894,17 @@
           "ruMobileReality": "Pick a target below: Find Targets checks candidate sites from this server. Prefer a site that is popular and not blocked in your clients' country instead of one well-known foreign site. Give clients the xtls-rprx-vision flow.",
           "ruMobileXhttp": "Pick a target below: Find Targets checks candidate sites from this server. Leave the clients' flow empty: XTLS Vision does not work over XHTTP. Clients need XHTTP support: apps built on Xray-core, or mihomo 1.19.22 and newer. One download still travels as one HTTP response over one TCP connection, so XHTTP alone does not get past a cut after the first 12–16 KB.",
           "ruMobileHysteria": "Set the certificate below. UDP 443 often keeps working in whitelist mode, when TCP is cut after the first 12–16 KB. Obfuscation is off for the widest client support."
-        }
+        },
+        "visionTestseedHint": "Applies only to clients using the xtls-rprx-vision flow; ignored otherwise.",
+        "xhttpDownloadStreamOne": "Separate download is incompatible with stream-one.",
+        "xhttpDownloadNetwork": "Select XHTTP for the download transport.",
+        "xhttpDownloadAddress": "Enter a download address.",
+        "xhttpDownloadPort": "Enter a port from 1 to 65535.",
+        "xhttpDownloadSecurity": "Select none, TLS or REALITY.",
+        "realityPublicKeyInvalid": "Enter a 32-byte unpadded base64url REALITY public key.",
+        "realityShortIdInvalid": "Enter up to 8 hexadecimal bytes.",
+        "mldsa65VerifyInvalid": "Enter a 1952-byte unpadded base64url ML-DSA-65 key.",
+        "shadowsocksUdpPortTaken": "mKCP and XHTTP over HTTP/3 already use this port for UDP, so Shadowsocks can't serve UDP on it too. Set the Shadowsocks network to TCP."
       },
       "info": {
         "mode": "Mode",
@@ -912,7 +928,8 @@
         "showCredentials": "Show credentials",
         "hideCredentials": "Hide credentials",
         "remoteDnsHint": "In compatible clients, use socks5h:// to let the proxy resolve domain names for domain-based routing.",
-        "peerNumberConfig": "Peer {n} config"
+        "peerNumberConfig": "Peer {n} config",
+        "peerNumberLink": "Peer {n} link"
       },
       "sniffingDestOverride": "Destination override",
       "changeIdLabel": "Inbound ID (tag)",
@@ -960,7 +977,11 @@
       "firstRun": {
         "title": "Start with a ready-made inbound",
         "manual": "Set up manually"
-      }
+      },
+      "vlessRttLabel": "Client RTT mode",
+      "vlessRtt0": "0-RTT (ticket reuse)",
+      "vlessRtt1": "1-RTT (full handshake)",
+      "trafficResetZoneHint": "Runs by the time zone {zone} of the panel that manages this inbound. If you change the schedule here, it runs by this panel’s time zone, unless that panel still manages the inbound."
     },
     "clients": {
       "tabBasics": "Basics",
@@ -1313,7 +1334,6 @@
       "resetConfirmTitle": "Reset traffic for group {name}?",
       "resetConfirmContent": "This resets only the group's traffic counter. Individual client counters are not affected.",
       "resetSuccess": "Group {name} traffic reset.",
-      "adjustSuccess": "Adjusted {count} client(s) in {name}.",
       "emptyForAction": "This group has no clients yet.",
       "deleteGroupOnly": "Delete group (keep clients)",
       "deleteClients": "Delete clients in group",
@@ -1394,7 +1414,6 @@
         "vlessRoute": "VLESS route",
         "mihomoIpVersion": "IP version",
         "mihomoX25519": "Mihomo X25519",
-        "shuffleHost": "Shuffle host",
         "randomCount": "Random IP count",
         "tags": "Tags",
         "nodeGuids": "Nodes",
@@ -1404,7 +1423,7 @@
       "hints": {
         "address": "Leave blank to inherit the inbound's own address.",
         "port": "0 inherits the inbound's port.",
-        "tags": "Not visible to end users; sent with RAW subscription only. Uppercase letters, digits, _ and : only.",
+        "tags": "For your own use: tags are not part of any subscription. Uppercase letters, digits, _ and : only.",
         "nodeGuids": "Pick nodes which resolved from this host. Only visual assignment.",
         "serverDescription": "Optional note shown under the remark.",
         "allowInsecure": "Skip TLS certificate verification (allowInsecure / skip-cert-verify).",
@@ -1486,7 +1505,7 @@
       "restartPanel": "Restart Panel",
       "restartConfirmTitle": "Restart {name}?",
       "restartXrayContent": "Active Xray connections on this node will be interrupted.",
-      "restartPanelContent": "The node panel and subscription services will restart and may be temporarily unavailable. Requires a node-admin or admin API token on the node.",
+      "restartPanelContent": "The node panel and subscription services will restart and may be temporarily unavailable. Requires a node-admin or admin API token on the node. Over mTLS only a node-admin token works.",
       "addNode": "Add Node",
       "editNode": "Edit Node",
       "onlineOnNode": "{synced} online on inbounds imported into this panel, {total} online on the node in total",
@@ -1506,7 +1525,7 @@
       "allowPrivateAddress": "Allow private address",
       "allowPrivateAddressHint": "Enable only for nodes on a private network or VPN.",
       "outboundTag": "Connection outbound",
-      "outboundTagHint": "Route this node's panel API traffic through the selected Xray outbound. A loopback bridge inbound is added to the running config automatically and applied live. Leave empty for a direct connection.",
+      "outboundTagHint": "Route this node's panel API traffic through the selected Xray outbound. A loopback bridge inbound is added to the running config automatically and applied live. Leave empty for a direct connection. With an outbound selected the node is never contacted directly, so it cannot be reached while Xray is stopped on this panel.",
       "outboundTagPlaceholder": "Direct connection",
       "inboundSyncMode": "Inbound import",
       "inboundSyncModeHint": "Choose which inbounds are imported from this node. Existing nodes default to all inbounds.",
@@ -1548,7 +1567,7 @@
       "subNode": "Sub-node",
       "subNodeTip": "Read-only: a downstream node reached through {parent}. Manage it from {parent}'s own panel.",
       "deleteConfirmTitle": "Delete node \"{name}\"?",
-      "deleteConfirmContent": "This stops monitoring the node. The remote panel itself is unaffected.",
+      "deleteConfirmContent": "This panel stops managing and monitoring the node. Delete or move the inbounds on it first. The server itself keeps running, but without the shared routing rules.",
       "onlineStale": "Last known online count",
       "onlineUnavailable": "Online count unavailable",
       "onlineIncomplete": "Fleet online count is incomplete",
@@ -1619,7 +1638,7 @@
         "tooMany": "At most 200 rules.",
         "saved": "Shared routing saved",
         "unsupported": "This node's panel is too old. Update it.",
-        "forbidden": "The node's API token may not manage routing. Use an Administrator or Node administrator token.",
+        "forbidden": "The node's API token may not manage routing. Use an Administrator or Node administrator token. Over mTLS only a Node administrator token works.",
         "refused": "Routing refused",
         "state": {
           "synced": "In sync",
@@ -1730,7 +1749,8 @@
           "expired": "Expired",
           "revoked": "Revoked"
         }
-      }
+      },
+      "apiTokenOtherServer": "The stored token belongs to the server it was entered for. Enter the token of this one, or create a new one there."
     },
     "settings": {
       "defaultTag": "Default",
@@ -1778,7 +1798,7 @@
       "pageSize": "Pagination Size",
       "pageSizeDesc": "Define page size for inbounds table. (0 = disable)",
       "panelOutbound": "Panel Traffic Outbound",
-      "panelOutboundDesc": "Routes the panel's own requests — panel/Xray version checks and downloads, Telegram, and the normal geo-file update — through this Xray outbound to bypass server-side filtering of GitHub/Telegram. A loopback bridge inbound is added to the running config automatically and applied live. The Xray-native Geodata Auto-Update is not affected; it has its own download outbound. Leave empty for a direct connection.",
+      "panelOutboundDesc": "Routes the panel's own requests — panel/Xray version checks and downloads, Telegram, WARP/NordVPN/PIA account requests, and the normal geo-file update — through this Xray outbound to bypass server-side filtering of GitHub/Telegram. A loopback bridge inbound is added to the running config automatically and applied live. The Xray-native Geodata Auto-Update is not affected; it has its own download outbound. Leave empty for a direct connection.",
       "panelOutboundPh": "Direct connection",
       "remarkTemplate": "Remark Template",
       "remarkTemplateDesc": "When set, this replaces the remark model for every subscription link — write your own format with the variable tokens (use the button to insert them). Leave empty to use the model above.",
@@ -2614,7 +2634,11 @@
       "connLogSourceMasked": "Network only (/24 for IPv4, /48 for IPv6)",
       "connLogPrivacyHint": "This log holds personal data: keep only what you need. It is stored beside the panel database, not in it and not in its backups. A change applies to new connections; what is already stored stays as it is until it expires.",
       "auditLogRetention": "Keep audit entries (days)",
-      "auditLogRetentionDesc": "Older entries are deleted every hour; the chain stays verifiable."
+      "auditLogRetentionDesc": "Older entries are deleted every hour; the chain stays verifiable.",
+      "subHappProxyPingMode": "Proxy Ping Mode",
+      "subHappProxyPingModeDesc": "How Happ pings via proxy (GET or HEAD). Two requests can use separate connections or share one (Keep-Alive). Happ requires a Provider ID for this.",
+      "subHappProxyPingDouble": "Two requests (no Keep-Alive)",
+      "subHappProxyPingKeepalive": "Two requests (Keep-Alive)"
     },
     "xray": {
       "openvpnImport": {
@@ -2893,7 +2917,8 @@
         "tcpKeepAliveIdleS": "TCP keep-alive idle (s)",
         "masqueWarpDesc": "Connect to Cloudflare WARP over MASQUE with an enrolled ECDSA P-256 key; host and path default to Cloudflare's endpoint.",
         "masqueWarpPublicKey": "Endpoint public key",
-        "masqueWarpAddress": "Tunnel addresses"
+        "masqueWarpAddress": "Tunnel addresses",
+        "fragmentPacketsInvalid": "Use \"tlshello\" or a packet range like 1-3"
       },
       "outbound": {
         "tag": "Tag",
@@ -2928,7 +2953,10 @@
         "disableFallThrough": "Traffic of a skipped rule continues to the next matching rule, or to the default outbound.",
         "lastEnabled": "At least one outbound must stay enabled.",
         "unavailable": "Unavailable",
-        "unavailableVia": "It connects through {tag}, which is disabled or unavailable."
+        "unavailableVia": "It connects through {tag}, which is disabled or unavailable.",
+        "testAllSkipped": "Left out, because a test can interrupt a running WireGuard tunnel. Test these one at a time:",
+        "testWireguardTitle": "Test {tag}?",
+        "testWireguardContent": "The test opens a second WireGuard tunnel with the same key. Traffic in the running tunnel can stop for about 15 seconds."
       },
       "outboundSub": {
         "manage": "Subscriptions",
@@ -2946,7 +2974,7 @@
         "intervalHint": "Default 10 minutes. The background job checks frequently; each subscription only re-fetches when its own interval has passed.",
         "enabled": "Enabled",
         "allowPrivate": "Allow private address",
-        "allowPrivateHint": "Permit localhost / LAN / private IPs for this subscription's URL. Off by default for security — enable only for a trusted local source.",
+        "allowPrivateHint": "Permit localhost / LAN / private IPs for this subscription's URL and for the servers it lists. Off by default for security — enable only for a trusted local source.",
         "prepend": "Before manual outbounds",
         "prependHint": "Place this subscription's outbounds before your manual ones, so one can become the default.",
         "preview": "Preview",
@@ -2970,11 +2998,9 @@
         "toastLoadFailed": "Failed to load subscriptions",
         "toastUrlRequired": "Subscription URL is required",
         "toastAdded": "Subscription added",
-        "toastAddFailed": "Failed to add subscription",
         "toastRefreshed": "Refreshed",
         "toastRefreshFailed": "Refresh failed",
-        "toastDeleted": "Deleted",
-        "toastDeleteFailed": "Delete failed"
+        "toastDeleted": "Deleted"
       },
       "pia": {
         "menu": "PIA",
@@ -3032,9 +3058,8 @@
         "ruleRemoved": "Rule {label} — removed (no destination left)",
         "ruleModified": "Rule {label} — kept (now uses {keeps})",
         "balancerRemoved": "Balancer {tag} — removed (no targets left)",
-        "targetRemoved": "Balancer {owner} loses target {tag}",
-        "fallbackRemoved": "Balancer {owner} loses fallback {tag}",
-        "dialerRemoved": "Outbound {owner} will no longer connect through {tag}"
+        "fallbackCleared": "Balancer {tag} — kept (no fallback any more)",
+        "chainUnlinked": "Outbound {tag} — kept (now connects directly)"
       },
       "balancer": {
         "balancerStrategy": "Strategy",

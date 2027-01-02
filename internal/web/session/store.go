@@ -3,6 +3,7 @@ package session
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"sync"
 	"time"
 
@@ -82,15 +83,25 @@ func revokeSession(id string, loginAt any) error {
 
 // sessionRevoked fails closed: a lookup error refuses the session.
 func sessionRevoked(id string) bool {
+	revoked, err := sessionRevokedErr(id)
+	return err != nil || revoked
+}
+
+func sessionRevokedErr(id string) (bool, error) {
 	db := database.GetDB()
 	if db == nil {
-		return true
+		return false, errors.New("database is not initialized")
 	}
 	var count int64
 	if err := db.Model(&model.RevokedSession{}).Where("id = ?", id).Count(&count).Error; err != nil {
-		return true
+		return false, err
 	}
-	return count > 0
+	return count > 0, nil
+}
+
+// RevokeID records a logged-out session until its lifetime would have ended.
+func RevokeID(id string) error {
+	return revokeSession(id, nil)
 }
 
 func newSessionID() (string, error) {

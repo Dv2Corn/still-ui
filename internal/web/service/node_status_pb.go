@@ -1,7 +1,6 @@
 package service
 
 import (
-	"math"
 	"slices"
 	"time"
 
@@ -154,14 +153,14 @@ func ServerStatusFromProto(pb *nodepb.ServerStatus) *Status {
 func serverStatusTelemetryFromProto(pb *nodepb.ServerStatus, received time.Time) *model.NodeTelemetry {
 	unavailable := pb.UnavailableMetrics
 	metricFloat := func(v float64, key string) *float64 {
-		if slices.Contains(unavailable, key) || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+		if slices.Contains(unavailable, key) {
 			return nil
 		}
 		out := v
 		return &out
 	}
 	metricInt := func(v int32, key string) *int {
-		if slices.Contains(unavailable, key) || v < 0 {
+		if slices.Contains(unavailable, key) {
 			return nil
 		}
 		out := int(v)
@@ -208,20 +207,5 @@ func serverStatusTelemetryFromProto(pb *nodepb.ServerStatus, received time.Time)
 		NetUp:             metricUint64(pb.NetIoUp, "netUp"),
 		NetDown:           metricUint64(pb.NetIoDown, "netDown"),
 	}
-	if sample.CpuPct != nil && *sample.CpuPct > 100 {
-		sample.CpuPct = nil
-	}
-	if sample.ResourceScope != "" || (sample.PhysicalCores != nil && *sample.PhysicalCores == 0) {
-		sample.PhysicalCores = nil
-	}
-	if sample.LogicalCores != nil && *sample.LogicalCores == 0 {
-		sample.LogicalCores = nil
-	}
-	if sample.MemTotalBytes == nil || *sample.MemTotalBytes == 0 ||
-		sample.MemUsedBytes == nil || *sample.MemUsedBytes > *sample.MemTotalBytes {
-		sample.MemUsedBytes, sample.MemTotalBytes, sample.MemAvailableBytes = nil, nil, nil
-	} else if sample.MemAvailableBytes != nil && *sample.MemAvailableBytes > *sample.MemTotalBytes {
-		sample.MemAvailableBytes = nil
-	}
-	return sample
+	return soundTelemetry(sample)
 }

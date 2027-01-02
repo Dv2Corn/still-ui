@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -247,6 +248,26 @@ func TestFilterNodeSnapshotMatchesPrefixedSelectedTag(t *testing.T) {
 	}
 }
 
+func TestSelectedPanelTagStillManagesTheNodeInbound(t *testing.T) {
+	node := &model.Node{Id: 1, Guid: "node-guid", InboundSyncMode: "selected", InboundTags: []string{"in-20006-tcp", "n1-in-20007-tcp"}}
+	selection := nodeSelectionOf(node)
+	if !selection.manages(node, "n1-in-20007-tcp", node.Guid) {
+		t.Fatal("a selection saved as the panel tag stopped managing the node's own inbound")
+	}
+	if !selection.manages(node, "in-20006-tcp", node.Guid) {
+		t.Fatal("a selection saved as the node tag stopped managing the adopted inbound")
+	}
+	if selection.manages(node, "in-20009-tcp", node.Guid) {
+		t.Fatal("an unselected node inbound was treated as managed")
+	}
+
+	node.InboundTags = []string{"in-20007-tcp"}
+	selection = nodeSelectionOf(node)
+	if !selection.manages(node, "n1-in-20007-tcp", node.Guid) {
+		t.Fatal("the node tag no longer manages the panel's prefixed inbound")
+	}
+}
+
 func TestFilterNodeSnapshotKeepsAdoptedAlias(t *testing.T) {
 	snap := &runtime.TrafficSnapshot{
 		Inbounds:       []*model.Inbound{{Tag: "deployed-alias"}, {Tag: "unmanaged"}},
@@ -300,5 +321,19 @@ func TestFetchCertFingerprintLeavesNoIdleConnection(t *testing.T) {
 	}
 	if n := open.Load(); n != 0 {
 		t.Fatalf("%d connection(s) to the node still open after the probe", n)
+	}
+}
+
+// The base path is all that hides a panel, and this error is both logged and shown.
+func TestFetchCertFingerprintErrorKeepsTheBasePathSecret(t *testing.T) {
+	server := httptest.NewUnstartedServer(nil)
+	address := server.Listener.Addr().String()
+	server.Listener.Close()
+	node := certificateNode(t, "https://"+address)
+	node.BasePath = "/hidden-panel/"
+
+	_, err := (&NodeService{}).FetchCertFingerprint(t.Context(), node)
+	if err == nil || !strings.Contains(err.Error(), address) || strings.Contains(err.Error(), "hidden-panel") {
+		t.Fatalf("error = %v, want one that names %s and not the base path", err, address)
 	}
 }

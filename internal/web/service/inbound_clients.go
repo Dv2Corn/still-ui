@@ -1,14 +1,9 @@
 package service
 
 import (
-	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
-	"time"
 	"unicode"
-
-	"github.com/google/uuid"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
@@ -18,12 +13,6 @@ import (
 
 	"gorm.io/gorm"
 )
-
-type CopyClientsResult struct {
-	Added   []string `json:"added"`
-	Skipped []string `json:"skipped"`
-	Errors  []string `json:"errors"`
-}
 
 // enrichClientStats refreshes identities from clients while preserving sibling-owned traffic.
 // The clients table, not the embedded settings JSON, matches the running Xray config (#6436).
@@ -208,197 +197,6 @@ func (s *InboundService) emailsUsedByOtherInbounds(db *gorm.DB, emails []string,
 	return shared, nil
 }
 
-func (s *InboundService) writeBackClientSubID(sourceInboundID int, client model.Client, subID string) (bool, error) {
-	client.SubID = subID
-	client.UpdatedAt = time.Now().UnixMilli()
-	if client.Email == "" {
-		return false, common.NewError("empty client email")
-	}
-
-	settingsBytes, err := json.Marshal(map[string][]model.Client{
-		"clients": {client},
-	})
-	if err != nil {
-		return false, err
-	}
-
-	updatePayload := &model.Inbound{
-		Id:       sourceInboundID,
-		Settings: string(settingsBytes),
-	}
-	return s.clientService.UpdateInboundClient(s, updatePayload, client.Email)
-}
-
-func (s *InboundService) generateRandomCredential(targetProtocol model.Protocol) string {
-	switch targetProtocol {
-	case model.VMESS, model.VLESS:
-		return uuid.NewString()
-	default:
-		return strings.ReplaceAll(uuid.NewString(), "-", "")
-	}
-}
-
-func (s *InboundService) buildTargetClientFromSource(source model.Client, targetInbound *model.Inbound, email string, flow string) (model.Client, error) {
-	nowTs := time.Now().UnixMilli()
-	target := source
-	target.Email = email
-	target.CreatedAt = nowTs
-	target.UpdatedAt = nowTs
-
-	target.ID = ""
-	target.Password = ""
-	target.Auth = ""
-	target.Flow = ""
-	target.Secret = ""
-
-	targetProtocol := targetInbound.Protocol
-	switch targetProtocol {
-	case model.VMESS:
-		target.ID = s.generateRandomCredential(targetProtocol)
-	case model.VLESS:
-		target.ID = s.generateRandomCredential(targetProtocol)
-		if (flow == "xtls-rprx-vision" || flow == "xtls-rprx-vision-udp443") &&
-			!targetInbound.DisableFlow &&
-			inboundCanEnableTlsFlow(string(targetProtocol), targetInbound.StreamSettings, targetInbound.Settings) {
-			target.Flow = flow
-		}
-	case model.Trojan, model.Shadowsocks, model.MASQUE:
-		target.Password = s.generateRandomCredential(targetProtocol)
-	case model.Hysteria:
-		target.Auth = s.generateRandomCredential(targetProtocol)
-	case model.MTProto:
-		target.Secret = model.GenerateFakeTLSSecret(mtprotoDomainFromSettings(targetInbound.Settings))
-	case model.TUIC:
-		target.ID = uuid.NewString()
-		target.Password = s.generateRandomCredential(targetProtocol)
-	default:
-		target.ID = s.generateRandomCredential(targetProtocol)
-	}
-
-	return target, nil
-}
-
-func (s *InboundService) nextAvailableCopiedEmail(originalEmail string, targetID int, occupied map[string]struct{}) string {
-	base := fmt.Sprintf("%s_%d", originalEmail, targetID)
-	candidate := base
-	suffix := 0
-	for {
-		if _, exists := occupied[strings.ToLower(candidate)]; !exists {
-			occupied[strings.ToLower(candidate)] = struct{}{}
-			return candidate
-		}
-		suffix++
-		candidate = fmt.Sprintf("%s_%d", base, suffix)
-	}
-}
-
-func (s *InboundService) CopyInboundClients(targetInboundID int, sourceInboundID int, clientEmails []string, flow string) (*CopyClientsResult, bool, error) {
-	result := &CopyClientsResult{
-		Added:   []string{},
-		Skipped: []string{},
-		Errors:  []string{},
-	}
-	if targetInboundID == sourceInboundID {
-		return result, false, common.NewError("source and target inbounds must be different")
-	}
-
-	targetInbound, err := s.GetInbound(targetInboundID)
-	if err != nil {
-		return result, false, err
-	}
-	sourceInbound, err := s.GetInbound(sourceInboundID)
-	if err != nil {
-		return result, false, err
-	}
-
-	sourceClients, err := s.GetClients(sourceInbound)
-	if err != nil {
-		return result, false, err
-	}
-	if len(sourceClients) == 0 {
-		return result, false, nil
-	}
-
-	allowedEmails := map[string]struct{}{}
-	if len(clientEmails) > 0 {
-		for _, email := range clientEmails {
-			allowedEmails[strings.ToLower(strings.TrimSpace(email))] = struct{}{}
-		}
-	}
-
-	occupiedEmails := map[string]struct{}{}
-	allEmails, err := s.GetAllEmails()
-	if err != nil {
-		return result, false, err
-	}
-	for _, email := range allEmails {
-		clean := strings.Trim(email, "\"")
-		if clean != "" {
-			occupiedEmails[strings.ToLower(clean)] = struct{}{}
-		}
-	}
-
-	newClients := make([]model.Client, 0)
-	needRestart := false
-	for _, sourceClient := range sourceClients {
-		originalEmail := strings.TrimSpace(sourceClient.Email)
-		if originalEmail == "" {
-			continue
-		}
-		if len(allowedEmails) > 0 {
-			if _, ok := allowedEmails[strings.ToLower(originalEmail)]; !ok {
-				continue
-			}
-		}
-
-		if sourceClient.SubID == "" {
-			newSubID := uuid.NewString()
-			subNeedRestart, subErr := s.writeBackClientSubID(sourceInbound.Id, sourceClient, newSubID)
-			if subErr != nil {
-				result.Errors = append(result.Errors, fmt.Sprintf("%s: failed to write source subId: %v", originalEmail, subErr))
-				continue
-			}
-			if subNeedRestart {
-				needRestart = true
-			}
-			sourceClient.SubID = newSubID
-		}
-
-		targetEmail := s.nextAvailableCopiedEmail(originalEmail, targetInboundID, occupiedEmails)
-		targetClient, buildErr := s.buildTargetClientFromSource(sourceClient, targetInbound, targetEmail, flow)
-		if buildErr != nil {
-			result.Errors = append(result.Errors, fmt.Sprintf("%s: %v", originalEmail, buildErr))
-			continue
-		}
-		newClients = append(newClients, targetClient)
-		result.Added = append(result.Added, targetEmail)
-	}
-
-	if len(newClients) == 0 {
-		return result, needRestart, nil
-	}
-
-	settingsPayload, err := json.Marshal(map[string][]model.Client{
-		"clients": newClients,
-	})
-	if err != nil {
-		return result, needRestart, err
-	}
-
-	addNeedRestart, err := s.clientService.AddInboundClient(s, &model.Inbound{
-		Id:       targetInboundID,
-		Settings: string(settingsPayload),
-	})
-	if err != nil {
-		return result, needRestart, err
-	}
-	if addNeedRestart {
-		needRestart = true
-	}
-
-	return result, needRestart, nil
-}
-
 // getClientInboundIDByTrafficID resolves the inbound id for a traffic row without loading
 // its settings; a stale inbound_id falls back to the first client_inbounds link.
 func (s *InboundService) getClientInboundIDByTrafficID(trafficId int) (traffic *xray.ClientTraffic, inboundID int, err error) {
@@ -453,10 +251,8 @@ func (s *InboundService) GetClientInboundByEmail(email string) (traffic *xray.Cl
 
 	inbound, err = s.GetInbound(traffic.InboundId)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		// client_traffics.inbound_id is a legacy single-inbound pointer that goes
-		// stale when an inbound is deleted and recreated: the email-keyed traffic
-		// row survives but still references the missing inbound. Fall back to the
-		// authoritative client_inbounds link so email lookups (reset, info, …) work.
+		// client_traffics.inbound_id goes stale when an inbound is deleted and recreated, so fall back to the
+		// client_inbounds link.
 		ids, idErr := s.clientService.GetInboundIdsForEmail(db, email)
 		if idErr != nil {
 			return traffic, nil, idErr
@@ -466,9 +262,7 @@ func (s *InboundService) GetClientInboundByEmail(email string) (traffic *xray.Cl
 		}
 	}
 	if err == nil && inbound != nil && !s.inboundHasClientEmail(inbound, email) {
-		// The pointed-at inbound still exists but no longer carries the client —
-		// the client was moved to another inbound (#6059). Resolve through the
-		// client_inbounds link to the inbound that actually hosts it now.
+		// The inbound exists but the client was moved to another one (#6059); the client_inbounds link names it.
 		ids, idErr := s.clientService.GetInboundIdsForEmail(db, email)
 		if idErr == nil {
 			for _, id := range ids {
@@ -483,6 +277,31 @@ func (s *InboundService) GetClientInboundByEmail(email string) (traffic *xray.Cl
 		}
 	}
 	return traffic, inbound, err
+}
+
+// InboundRemarksByEmail names an inbound of each client: the one its usage is counted on if it is still
+// attached there, else the first it is attached to.
+func (s *InboundService) InboundRemarksByEmail(emails []string) (map[string]string, error) {
+	remarks := make(map[string]string, len(emails))
+	for _, batch := range chunkStrings(emails, sqlInChunk) {
+		var rows []struct{ Email, Remark string }
+		if err := database.GetDB().Table("clients").
+			Select("clients.email, inbounds.remark").
+			Joins("JOIN client_inbounds ON client_inbounds.client_id = clients.id").
+			Joins("JOIN inbounds ON inbounds.id = client_inbounds.inbound_id").
+			Joins("LEFT JOIN client_traffics ON client_traffics.email = clients.email AND client_traffics.inbound_id = inbounds.id").
+			Where("clients.email IN ?", batch).
+			Order("CASE WHEN client_traffics.id IS NULL THEN 1 ELSE 0 END, inbounds.id").
+			Scan(&rows).Error; err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			if _, named := remarks[row.Email]; !named {
+				remarks[row.Email] = row.Remark
+			}
+		}
+	}
+	return remarks, nil
 }
 
 func (s *InboundService) inboundHasClientEmail(inbound *model.Inbound, email string) bool {
@@ -521,9 +340,8 @@ func (s *InboundService) GetClientByEmail(clientEmail string) (*xray.ClientTraff
 	return nil, nil, common.NewError("Client Not Found In Inbound For Email:", clientEmail)
 }
 
-// EmailsByInbound returns the list of client emails currently configured on
-// an inbound's settings.clients[]. Used by the "delete all clients" flow on
-// the inbounds page, which then feeds the list into ClientService.BulkDelete.
+// EmailsByInbound returns the client emails in an inbound's settings, for "delete all clients" on the
+// inbounds page.
 func (s *InboundService) EmailsByInbound(inboundId int) ([]string, error) {
 	inbound, err := s.GetInbound(inboundId)
 	if err != nil {

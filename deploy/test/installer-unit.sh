@@ -5,9 +5,10 @@
 # with every absolute system path (/etc/..., /proc/meminfo, /swapfile,
 # /run/systemd/system, /usr/bin/still-ui, /var/log/still-*) rewritten into a
 # private scratch root, and system commands (systemctl, useradd, mkswap, ...)
-# replaced by stubs that only record their arguments. A function that still
-# names a system path after the rewrite is refused, so a test can never touch
-# the machine it runs on.
+# replaced by stubs that only record their arguments. /root/cert/ip is rewritten
+# the same way: install and update refresh the IP certificate renewal job there.
+# A function that still names a system path after the rewrite is refused, so a
+# test can never touch the machine it runs on.
 #
 #   bash deploy/test/installer-unit.sh
 #
@@ -76,7 +77,7 @@ load() {
     ' "$file")
     [[ -n "$def" ]] || { echo "missing function $name in $file"; return 1; }
     def=$(printf '%s\n' "$def" | sed -E \
-        "s#(^|[^A-Za-z0-9_.}/])(/proc/meminfo|/swapfile|/etc/[A-Za-z0-9._-]+|/run/systemd/system|/usr/bin|/var/log/still-[a-z]+|/root/still-ui-migrate|/root/still-ui-3x-ui-retired)#\1${R}\2#g")
+        "s#(^|[^A-Za-z0-9_.}/])(/proc/meminfo|/swapfile|/etc/[A-Za-z0-9._-]+|/run/systemd/system|/usr/bin|/var/log/still-[a-z]+|/root/still-ui-migrate|/root/still-ui-3x-ui-retired|/root/cert/ip)#\1${R}\2#g")
     # Anything else absolute that is not a stubbed program path is a test bug.
     left=$(printf '%s\n' "${def//"$R"/@ROOT@}" | grep -v '^[[:space:]]*#' |
         grep -oE '(^|[^A-Za-z0-9_.}/$@])/(etc|proc|run|var|usr|root|swapfile|sys|boot|opt|home|srv)(/[A-Za-z0-9._-]*)*' |
@@ -750,6 +751,7 @@ install_setup() {
     config_after_install() { log_call config_after_install; }
     _install_xui_service_unit() { log_call install-unit; }
     setup_fail2ban() { :; }
+    ip_ssl_refresh_runner() { log_call ip-ssl-refresh; }
     # The existing installation that must survive a refused install.
     echo "old panel" > "$xui_folder/x-ui"
     echo "old xray" > "$xui_folder/bin/xray-linux-amd64"

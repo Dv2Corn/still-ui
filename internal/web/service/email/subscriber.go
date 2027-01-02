@@ -89,7 +89,7 @@ func (s *Subscriber) formatMessage(e eventbus.Event) (subject, body string) {
 	// Values come from nodes, outbounds, xray and login forms, so they are escaped;
 	// statusLine is the one panel-authored markup.
 	kv := func(key, val string) string {
-		return fmt.Sprintf("<p><b>%s:</b> %s</p>", key, html.EscapeString(val))
+		return fmt.Sprintf("<p><b>%s:</b> %s</p>", html.EscapeString(key), html.EscapeString(val))
 	}
 	statusLine := func(color, status string) string {
 		return fmt.Sprintf(`<p><b>%s:</b> <span style="color:%s">%s</span></p>`, i18n("email.labelStatus"), color, status)
@@ -178,7 +178,7 @@ func (s *Subscriber) formatMessage(e eventbus.Event) (subject, body string) {
 			subject = host + " " + title
 			content := statusLine("orange", i18n("email.statusHigh"))
 			for _, client := range data.Clients {
-				content += kv(html.EscapeString(client.Email), common.FormatTraffic(client.Bytes))
+				content += kv(client.Email, common.FormatTraffic(client.Bytes))
 			}
 			if data.More > 0 {
 				content += "<p>" + i18n("tgbot.messages.clientTrafficMore", "Count=="+strconv.Itoa(data.More)) + "</p>"
@@ -208,6 +208,7 @@ func (s *Subscriber) formatMessage(e eventbus.Event) (subject, body string) {
 		}
 
 	case eventbus.EventLoginAttempt:
+		// The login handler has escaped the username already.
 		if data, ok := e.Data.(*eventbus.LoginEventData); ok {
 			if data.Status == "success" {
 				subject = host + " " + i18n("tgbot.messages.loginSuccess")

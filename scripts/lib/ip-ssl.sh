@@ -225,6 +225,13 @@ ip_ssl_shell_quote() {
 
 ip_ssl_enable_openrc_cron() {
     [[ "$1" == alpine ]] || return 0
+    # The Docker image is Alpine without OpenRC, where crond has no service to enable. A crond
+    # that died there stays listed as a zombie: the panel is PID 1 and does not reap it.
+    if ! command -v rc-service >/dev/null; then
+        if ps -e -o stat,comm | awk '$1 !~ /^Z/ && $2 == "crond" {found = 1} END {exit !found}' || crond; then return 0; fi
+        printf 'Could not start crond for IP certificate renewal.\n' >&2
+        return 1
+    fi
     if rc-service crond status >/dev/null 2>&1; then return 0; fi
     if ! rc-update add dcron default || ! rc-service dcron start; then
         printf 'Could not enable the OpenRC cron service for IP certificate renewal.\n' >&2
@@ -234,10 +241,12 @@ ip_ssl_enable_openrc_cron() {
 
 # The public paths always resolve through one generation pointer after migration.
 ip_ssl_link() {
-    local state="$1" target="$2" link="$3"
-    rm -f -- "$state/pending/link" &&
-        ln -s -- "$target" "$state/pending/link" &&
-        mv -Tf -- "$state/pending/link" "$link"
+    # Stage beside current so uutils mv sees both relative links as directories.
+    local staged="$1/pending-link" target="$2" link="$3"
+    [[ ! -d "$link" || -L "$link" ]] || return 1
+    rm -f -- "$staged" &&
+        ln -s -- "$target" "$staged" &&
+        mv -Tf -- "$staged" "$link"
 }
 
 ip_ssl_lock() {
@@ -396,7 +405,7 @@ ip_ssl_recover() {
         return 1
     fi
     # Remove the journal from the recovery path before deleting any of its files.
-    if ! rm -f -- "$state/staging/fullchain.pem" "$state/staging/privkey.pem" ||
+    if ! rm -f -- "$state/pending-link" "$state/staging/fullchain.pem" "$state/staging/privkey.pem" ||
         ! mv -T -- "$pending" "$state/pending-cleanup"; then
         printf 'Could not detach the IP certificate journal at %s\n' "$pending" >&2
         return 1
@@ -625,6 +634,12 @@ ip_ssl_write_runner() {
     fi
     rm -f -- "$temp" || printf 'Could not remove incomplete renewal helper %s\n' "$temp" >&2
     return 1
+}
+
+# The renewal job runs the helpers it was written with, so an update has to rewrite it.
+ip_ssl_refresh_runner() {
+    local state="$1/.xui-ip-ssl"
+    [[ ! -f "$state/renew-v1" ]] || ip_ssl_write_runner "$state"
 }
 
 ip_ssl_issue_and_install() (

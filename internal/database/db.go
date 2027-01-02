@@ -23,6 +23,7 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/config"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/crypto"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/maskcompat"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/outboundcompat"
@@ -108,6 +109,8 @@ func allModels() []any {
 		&model.NodeClientReplica{},
 		&model.NodePendingReplicaRetirement{},
 		&model.NodeRosterRemoval{},
+		&model.NodeInboundBase{},
+		&model.NodeClientSwitch{},
 		&model.NodePendingInboundDelete{},
 		&model.NodeInboundLink{},
 		&model.NodePendingInboundReset{},
@@ -130,6 +133,7 @@ func allModels() []any {
 		&model.InboundMoveParticipantAction{},
 		&model.InboundMovePeer{},
 		&model.MasterRouting{},
+		&model.RevokedSession{},
 	}
 }
 
@@ -190,7 +194,8 @@ func migrateNodeCounterColumns(tx *gorm.DB) error {
 		fields []string
 	}{
 		{&model.NodeClientTraffic{}, []string{"ResetCount", "CounterEpoch"}},
-		{&model.NodePendingReset{}, []string{"AfterRenewal", "OnSchedule", "NodeSeen", "NodeUp", "NodeDown", "NodeResetCount", "NodeCounterEpoch"}},
+		{&model.NodePendingReset{}, []string{"AfterRenewal", "OnSchedule", "Missed", "NodeSeen", "NodeUp", "NodeDown", "NodeResetCount", "NodeCounterEpoch"}},
+		{&model.NodePendingInboundReset{}, []string{"Missed"}},
 		{&xray.ClientTraffic{}, []string{"CounterEpoch"}},
 		{&model.Inbound{}, []string{"CounterEpoch", "NodeCounterUp", "NodeCounterDown", "NodeCounterEpoch"}},
 	} {
@@ -216,6 +221,22 @@ func migrateNodeCounterColumns(tx *gorm.DB) error {
 		}
 	}
 	return nil
+}
+
+// restartNodeCountersAfterAnOlderBuild has the usage of a node counted as after a first upgrade once a build
+// that keeps no counter epochs has counted it: from the epochs left here, what it added would be added again.
+func restartNodeCountersAfterAnOlderBuild(db *gorm.DB) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		older := "last_heartbeat > last_probe_at"
+		polled := func() *gorm.DB { return tx.Model(&model.Node{}).Select("id").Where(older) }
+		if err := tx.Model(&model.NodeClientTraffic{}).Where("node_id IN (?)", polled()).UpdateColumn("counter_epoch", 0).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&model.Inbound{}).Where("node_id IN (?)", polled()).UpdateColumn("node_counter_epoch", 0).Error; err != nil {
+			return err
+		}
+		return tx.Model(&model.Node{}).Where(older).UpdateColumn("last_probe_at", gorm.Expr("last_heartbeat")).Error
+	})
 }
 
 // Deletions queued before the column carry only the record identity.
@@ -332,6 +353,9 @@ func initModels() error {
 	if err := pruneOrphanedHosts(); err != nil {
 		return err
 	}
+	if err := pruneOrphanedFallbacks(); err != nil {
+		return err
+	}
 	if err := normalizeInboundSubSortIndex(); err != nil {
 		return err
 	}
@@ -395,6 +419,9 @@ func initModels() error {
 	if err := migrateClientEmailLowerIndex(); err != nil {
 		return err
 	}
+	if err := restartNodeCountersAfterAnOlderBuild(db); err != nil {
+		return err
+	}
 	if err := migrateClientInboundIncarnationColumn(); err != nil {
 		return err
 	}
@@ -402,6 +429,9 @@ func initModels() error {
 		return err
 	}
 	if err := ensureClientInboundOwnerGuard(); err != nil {
+		return err
+	}
+	if err := fillInboundClientPasswords(db); err != nil {
 		return err
 	}
 	return migrateSnapshotRevisions(db)
@@ -818,7 +848,8 @@ func seedWireguardPeersToClients() error {
 	if err := db.Model(&model.HistoryOfSeeders{}).Pluck("seeder_name", &history).Error; err != nil {
 		return err
 	}
-	if slices.Contains(history, "WireguardPeersToClients") {
+	// The 2 runs it once more, for inbounds added before AddInbound converted peers itself.
+	if slices.Contains(history, "WireguardPeersToClients2") {
 		return nil
 	}
 
@@ -834,7 +865,7 @@ func seedWireguardPeersToClients() error {
 			return err
 		}
 		for _, e := range existingEmails {
-			usedEmails[e] = struct{}{}
+			usedEmails[strings.ToLower(e)] = struct{}{}
 		}
 
 		for _, inbound := range inbounds {
@@ -859,38 +890,34 @@ func seedWireguardPeersToClients() error {
 				continue
 			}
 
-			clientObjs := make([]any, 0, len(peers))
-			for i, raw := range peers {
-				obj, ok := raw.(map[string]any)
-				if !ok {
-					continue
-				}
-				email := wireguardPeerEmail(inbound.Remark, obj, i, usedEmails)
-				usedEmails[email] = struct{}{}
-				obj["email"] = email
-				if sub, _ := obj["subId"].(string); strings.TrimSpace(sub) == "" {
-					obj["subId"] = random.NumLower(16)
-				}
-				if _, ok := obj["enable"]; !ok {
-					obj["enable"] = true
+			clientObjs, clients := model.WireguardPeersToClients(inbound.Remark, peers, usedEmails)
+			if skipped := len(peers) - len(clientObjs); skipped > 0 {
+				log.Printf("WireguardPeersToClients: skip %d unreadable peer(s) in inbound %d", skipped, inbound.Id)
+			}
+			for i := range clients {
+				email := clients[i].Email
+				incoming := clients[i].ToRecord()
+				var row model.ClientRecord
+				err := tx.Where("email = ?", email).First(&row).Error
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					if err := tx.Create(incoming).Error; err != nil {
+						return err
+					}
+					row = *incoming
+				} else if err != nil {
+					return err
+				} else {
+					model.MergeClientRecord(&row, incoming)
+					if err := tx.Save(&row).Error; err != nil {
+						return err
+					}
 				}
 
-				blob, err := json.Marshal(obj)
-				if err != nil {
-					continue
-				}
-				var c model.Client
-				if err := json.Unmarshal(blob, &c); err != nil {
-					log.Printf("WireguardPeersToClients: skip peer in inbound %d: %v", inbound.Id, err)
-					continue
-				}
-				c.Email = email
-
-				if err := createLinkedClientRecord(tx, c.ToRecord(), inbound.Id); err != nil {
+				link := model.ClientInbound{ClientId: row.Id, InboundId: inbound.Id}
+				if err := tx.Where("client_id = ? AND inbound_id = ?", row.Id, inbound.Id).
+					FirstOrCreate(&link).Error; err != nil {
 					return err
 				}
-
-				clientObjs = append(clientObjs, obj)
 			}
 
 			delete(settings, "peers")
@@ -904,27 +931,16 @@ func seedWireguardPeersToClients() error {
 				return err
 			}
 		}
-		return tx.Create(&model.HistoryOfSeeders{SeederName: "WireguardPeersToClients"}).Error
-	})
-}
-
-func wireguardPeerEmail(remark string, peer map[string]any, index int, used map[string]struct{}) string {
-	base := strings.TrimSpace(remark)
-	if base == "" {
-		base = "wg"
-	}
-	suffix := strconv.Itoa(index + 1)
-	if c, ok := peer["comment"].(string); ok && strings.TrimSpace(c) != "" {
-		suffix = strings.TrimSpace(c)
-	}
-	email := strings.ReplaceAll(base+"-"+suffix, " ", "-")
-	candidate := email
-	for n := 2; ; n++ {
-		if _, taken := used[candidate]; !taken {
-			return candidate
+		for _, name := range []string{"WireguardPeersToClients", "WireguardPeersToClients2"} {
+			if slices.Contains(history, name) {
+				continue
+			}
+			if err := tx.Create(&model.HistoryOfSeeders{SeederName: name}).Error; err != nil {
+				return err
+			}
 		}
-		candidate = email + "-" + strconv.Itoa(n)
-	}
+		return nil
+	})
 }
 
 // seedMtprotoSecretsToClients converts each legacy single-secret mtproto inbound
@@ -1206,15 +1222,18 @@ func externalProxyHosts(inboundId int, streamSettings string) ([]*model.Host, bo
 	return hosts, listed
 }
 
-// sameImportedHost compares every field but row identity and placement, so a host the
-// admin changed in any way no longer counts as the import; empty lists match nil.
+// sameImportedHost compares every field but row identity and placement, so a host the admin changed no
+// longer counts as the import. Empty lists match nil, and a host older than the SNI pool holds only Sni.
 func sameImportedHost(a, b *model.Host) bool {
 	return reflect.DeepEqual(importedHostFields(*a), importedHostFields(*b))
 }
 
 func importedHostFields(h model.Host) model.Host {
 	h.Id, h.GroupId, h.SortOrder, h.CreatedAt, h.UpdatedAt = 0, "", 0, 0, 0
-	for _, list := range []*[]string{&h.Tags, &h.Alpn, &h.PinnedPeerCertSha256, &h.ExcludeFromSubTypes, &h.NodeGuids} {
+	if len(h.Snis) == 0 && h.Sni != "" {
+		h.Snis = []string{h.Sni}
+	}
+	for _, list := range []*[]string{&h.Tags, &h.Snis, &h.Alpn, &h.PinnedPeerCertSha256, &h.ExcludeFromSubTypes, &h.NodeGuids} {
 		if len(*list) == 0 {
 			*list = nil
 		}
@@ -1238,7 +1257,7 @@ func externalProxyEntryToHost(inboundId, index int, ep map[string]any) *model.Ho
 	if strings.TrimSpace(remark) == "" {
 		remark = "imported " + strconv.Itoa(index+1)
 	}
-	remark = remark[:min(len(remark), 256)]
+	remark = common.CutText(remark, 256)
 	sni, _ := ep["sni"].(string)
 	fingerprint, _ := ep["fingerprint"].(string)
 	ech, _ := ep["echConfigList"].(string)
@@ -1319,6 +1338,23 @@ func DeleteHosts(tx *gorm.DB, query any, args ...any) (int64, error) {
 	}
 	res := tx.Where(query, args...).Delete(&model.Host{})
 	return res.RowsAffected, res.Error
+}
+
+func pruneOrphanedFallbacks() error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		return ForgetFallbacksTx(tx, "NOT IN (SELECT id FROM inbounds)")
+	})
+}
+
+// ForgetFallbacksTx drops the rules that deleted inbounds host or that lead to them; gone completes a condition
+// on their id. A rule with a destination of its own only loses the link.
+func ForgetFallbacksTx(tx *gorm.DB, gone string, args ...any) error {
+	both := append(slices.Clone(args), args...)
+	if err := tx.Where("master_id "+gone+" OR child_id > 0 AND TRIM(dest) = '' AND child_id "+gone, both...).
+		Delete(&model.InboundFallback{}).Error; err != nil {
+		return err
+	}
+	return tx.Model(&model.InboundFallback{}).Where("child_id > 0 AND child_id "+gone, args...).Update("child_id", 0).Error
 }
 
 func pruneOrphanedClientInbounds() error {
@@ -1617,6 +1653,7 @@ func repairOverflowedTrafficCounters() error {
 		{"inbounds", []string{"up", "down"}},
 		{"outbound_traffics", []string{"up", "down", "total"}},
 		{"node_client_traffics", []string{"up", "down"}},
+		{"client_global_traffics", []string{"up", "down"}},
 	}
 	for _, target := range targets {
 		for _, col := range target.columns {
@@ -1791,7 +1828,7 @@ func runSeeders(isUsersEmpty bool) error {
 	}
 
 	if empty && isUsersEmpty {
-		seeders := []string{"UserPasswordHash", "ClientsTable", "InboundClientsArrayFix", "InboundClientTgIdFix2", "InboundClientSubIdFix", "FreedomFinalRulesReverseFix", "FreedomFinalRulesPrivateEgressBlock", "UppercaseFreedomFinalRulesFix", "InboundRealityFinalmaskTcpStrip", "ApiTokensHash", "LegacyProxySettingsCleanup", "SessionSecretRotation", "OutboundRemovedKeysFix", "FreedomDomainStrategyFix", "DNSOutboundLegacyKeysFix", "DNSOutboundQTypeZeroFix", "WireguardDomainStrategyFix", "XdnsFinalmaskNamesAddrsFix", "UDPHopClientMaskFix", "HostVerifyPeerCertByNameBoolFix", "HostMihomoX25519Reset", "WireguardPeersToClients", "MtprotoSecretsToClients", "NodeInboundsAdopted", "NodeDownNotified", "ResetIpLimitNoFail2ban", "ClientGroupNameTrim", "OwnerlessClientHwidPurge", "ClientForwardedPortsBackfill", "HwidUpgradeKeep", "OutboundFlatServerFix", "OutboundMultiplexFix", "RefusedStreamValuesFix", "OutboundProtocolAliasFix", "DnsAllowRuleTagFix", "TunnelRenamedKeysFix", "RoutingScriptRemoved", "NodeSelectionOwnTags"}
+		seeders := []string{"UserPasswordHash", "ClientsTable", "InboundClientsArrayFix", "InboundClientTgIdFix2", "InboundClientSubIdFix", "FreedomFinalRulesReverseFix", "FreedomFinalRulesPrivateEgressBlock", "UppercaseFreedomFinalRulesFix", "FreedomFinalRuleDelayFix", "InboundRealityFinalmaskTcpStrip", "ApiTokensHash", "LegacyProxySettingsCleanup", "SessionSecretRotation", "OutboundRemovedKeysFix", "FreedomDomainStrategyFix", "DNSOutboundLegacyKeysFix", "DNSOutboundQTypeZeroFix", "WireguardDomainStrategyFix", "XdnsFinalmaskNamesAddrsFix", "UDPHopClientMaskFix", "HostVerifyPeerCertByNameBoolFix", "HostMihomoX25519Reset", "WireguardPeersToClients", "WireguardPeersToClients2", "MtprotoSecretsToClients", "NodeInboundsAdopted", "NodeDownNotified", "ResetIpLimitNoFail2ban", "ClientGroupNameTrim", "OwnerlessClientHwidPurge", "ClientForwardedPortsBackfill", "HwidUpgradeKeep", "OutboundFlatServerFix", "OutboundMultiplexFix", "RefusedStreamValuesFix", "OutboundProtocolAliasFix", "DnsAllowRuleTagFix", "TunnelRenamedKeysFix", "RoutingScriptRemoved", "NodeSelectionOwnTags", "NodeFallbacksOutOfSettings"}
 		for _, name := range seeders {
 			if err := db.Create(&model.HistoryOfSeeders{SeederName: name}).Error; err != nil {
 				return err
@@ -1902,6 +1939,12 @@ func runSeeders(isUsersEmpty bool) error {
 
 	if !slices.Contains(seedersHistory, "InboundRealityFinalmaskTcpStrip") {
 		if err := stripRealityFinalmaskTcp(); err != nil {
+			return err
+		}
+	}
+
+	if !slices.Contains(seedersHistory, "FreedomFinalRuleDelayFix") {
+		if err := fixFreedomFinalRuleDelay(); err != nil {
 			return err
 		}
 	}
@@ -2022,6 +2065,12 @@ func runSeeders(isUsersEmpty bool) error {
 
 	if !slices.Contains(seedersHistory, "NodeSelectionOwnTags") {
 		if err := selectNodeInboundsByOwnTag(); err != nil {
+			return err
+		}
+	}
+
+	if !slices.Contains(seedersHistory, "NodeFallbacksOutOfSettings") {
+		if err := takeManagedFallbacksOutOfNodeSettings(); err != nil {
 			return err
 		}
 	}
@@ -2153,6 +2202,29 @@ func selectNodeInboundsByOwnTag() error {
 			}
 		}
 		return tx.Create(&model.HistoryOfSeeders{SeederName: "NodeSelectionOwnTags"}).Error
+	})
+}
+
+// takeManagedFallbacksOutOfNodeSettings drops the pushed list an older build adopted back from the node: the
+// rows are what the panel edits, and a copy in the settings outlives them.
+func takeManagedFallbacksOutOfNodeSettings() error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		var hosts []model.Inbound
+		if err := tx.Select("id", "settings").
+			Where("node_id IS NOT NULL AND id IN (?)", tx.Model(&model.InboundFallback{}).Select("master_id")).
+			Find(&hosts).Error; err != nil {
+			return err
+		}
+		for _, host := range hosts {
+			settings := model.SettingsWithoutFallbacks(host.Settings)
+			if settings == host.Settings {
+				continue
+			}
+			if err := tx.Model(&model.Inbound{}).Where("id = ?", host.Id).UpdateColumn("settings", settings).Error; err != nil {
+				return err
+			}
+		}
+		return tx.Create(&model.HistoryOfSeeders{SeederName: "NodeFallbacksOutOfSettings"}).Error
 	})
 }
 
@@ -2752,7 +2824,10 @@ func migrateTunnelRenamedKeys() error {
 			return err
 		}
 		for _, inbound := range inbounds {
-			if updated, changed := upgradeJSONParts(inbound.Settings, wholeDocument, false, renameTunnelKeys); changed {
+			if updated, changed := upgradeJSONParts(inbound.Settings, wholeDocument, false, func(doc any) bool {
+				settings, _ := doc.(map[string]any)
+				return model.RenameTunnelKeys(settings)
+			}); changed {
 				if err := tx.Model(&model.Inbound{}).Where("id = ?", inbound.Id).
 					Update("settings", updated).Error; err != nil {
 					return err
@@ -2761,24 +2836,6 @@ func migrateTunnelRenamedKeys() error {
 		}
 		return tx.Create(&model.HistoryOfSeeders{SeederName: "TunnelRenamedKeysFix"}).Error
 	})
-}
-
-// renameTunnelKeys keeps the core's precedence: an old name that is set beats the new one.
-func renameTunnelKeys(doc any) bool {
-	settings, _ := doc.(map[string]any)
-	changed := false
-	for old, renamed := range map[string]string{"address": "rewriteAddress", "port": "rewritePort", "network": "allowedNetwork"} {
-		value, ok := settings[old]
-		if !ok {
-			continue
-		}
-		if value != nil && value != float64(0) {
-			settings[renamed] = value
-		}
-		delete(settings, old)
-		changed = true
-	}
-	return changed
 }
 
 // migrateUDPHopClientMasks moves the quicParams.udpHop xray-core 26.9.9 ignores into a
@@ -3642,6 +3699,9 @@ func seedClientsFromInboundJSON() error {
 					InboundId:    inbound.Id,
 					FlowOverride: c.Flow,
 				}
+				if inbound.Protocol.HasClientPassword() {
+					link.Password = c.Password
+				}
 				if err := tx.Where("client_id = ? AND inbound_id = ?", row.Id, inbound.Id).
 					FirstOrCreate(&link).Error; err != nil {
 					return err
@@ -3651,6 +3711,87 @@ func seedClientsFromInboundJSON() error {
 
 		return tx.Create(&model.HistoryOfSeeders{SeederName: "ClientsTable"}).Error
 	})
+}
+
+func fixFreedomFinalRuleDelay() error {
+	var setting model.Setting
+	err := db.Model(model.Setting{}).Where("key = ?", "xrayTemplateConfig").First(&setting).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return db.Create(&model.HistoryOfSeeders{SeederName: "FreedomFinalRuleDelayFix"}).Error
+	}
+	if err != nil {
+		return err
+	}
+
+	updated, changed, rErr := rewriteFreedomFinalRuleDelay(setting.Value)
+	if rErr != nil {
+		log.Printf("FreedomFinalRuleDelayFix: skip (invalid xrayTemplateConfig json): %v", rErr)
+		return db.Create(&model.HistoryOfSeeders{SeederName: "FreedomFinalRuleDelayFix"}).Error
+	}
+
+	return db.Transaction(func(tx *gorm.DB) error {
+		if changed {
+			if err := tx.Model(&model.Setting{}).Where("key = ?", "xrayTemplateConfig").
+				Update("value", updated).Error; err != nil {
+				return err
+			}
+		}
+		return tx.Create(&model.HistoryOfSeeders{SeederName: "FreedomFinalRuleDelayFix"}).Error
+	})
+}
+
+// xray-core 26.11.9 (#7329) renamed finalRules blockDelay to delay and refuses
+// delay or logLevel on a rule that is not a block, which stops the core.
+func rewriteFreedomFinalRuleDelay(raw string) (string, bool, error) {
+	if strings.TrimSpace(raw) == "" {
+		return raw, false, nil
+	}
+	var cfg map[string]any
+	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+		return raw, false, err
+	}
+	outbounds, _ := cfg["outbounds"].([]any)
+	changed := false
+	for _, ob := range outbounds {
+		obj, ok := ob.(map[string]any)
+		if !ok {
+			continue
+		}
+		if proto, _ := obj["protocol"].(string); !strings.EqualFold(proto, "freedom") {
+			continue
+		}
+		settings, _ := obj["settings"].(map[string]any)
+		rules, _ := settings["finalRules"].([]any)
+		for _, r := range rules {
+			rule, ok := r.(map[string]any)
+			if !ok {
+				continue
+			}
+			legacyDelay, hasLegacyDelay := rule["blockDelay"]
+			if action, _ := rule["action"].(string); !strings.EqualFold(action, "block") {
+				for _, key := range []string{"blockDelay", "delay", "logLevel"} {
+					if _, present := rule[key]; present {
+						delete(rule, key)
+						changed = true
+					}
+				}
+				continue
+			}
+			if hasLegacyDelay {
+				delete(rule, "blockDelay")
+				rule["delay"] = legacyDelay
+				changed = true
+			}
+		}
+	}
+	if !changed {
+		return raw, false, nil
+	}
+	out, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return raw, false, err
+	}
+	return string(out), true, nil
 }
 
 func seedApiTokens() error {
@@ -3815,6 +3956,7 @@ func openDB(dbPath string, initialize bool, lease *MaintenanceLease, finish func
 	if err := runInitHooks(db); err != nil {
 		return err
 	}
+	beginConfigRun(db)
 	if !initialize {
 		publishedDB.Store(db)
 		connectionGeneration.Add(1)
@@ -3844,6 +3986,9 @@ func openDB(dbPath string, initialize bool, lease *MaintenanceLease, finish func
 			}
 		}
 		if err := runSeeders(isUsersEmpty); err != nil {
+			return err
+		}
+		if err := nameConfigData(conn); err != nil {
 			return err
 		}
 		if finish != nil {

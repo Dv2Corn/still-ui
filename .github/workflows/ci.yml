@@ -149,12 +149,12 @@ jobs:
       - name: PostgreSQL durable-first tests
         run: |
           set -o pipefail
-          go test ./internal/web/service -run 'PostgresCommitFailure|^TestSyncInboundClientsOnPostgres$|^TestSetClientLimitHwidIsSerializedWithSyncInbound$|^TestVlessManagedFallbackConflictPostgres$' -count=1 -v | tee /tmp/postgres-durable-first.log
+          go test ./internal/web/service -run 'PostgresCommitFailure|^TestSyncInboundClientsOnPostgres$|^TestSetClientLimitHwidIsSerializedWithSyncInbound$|^TestUnlimitedHwidTrackingCannotLandBehindNewLimit$|^TestClientHwidWritersTakeTurnsPostgres$|^TestClientHwidLocksOfOneWriteAreBoundedPostgres$|^TestVlessManagedFallbackConflictPostgres$' -count=1 -v | tee /tmp/postgres-durable-first.log
           # Count passes rather than assert no SKIP: a renamed or deleted test
           # prints "no tests to run" and exits 0, leaving the step green for nothing.
           passed=$(grep -c -- '^--- PASS' /tmp/postgres-durable-first.log || true)
-          if [ "$passed" -lt 5 ]; then
-            echo "expected at least 5 passing durable-first tests, got $passed" >&2
+          if [ "$passed" -lt 10 ]; then
+            echo "expected at least 10 passing durable-first tests, got $passed" >&2
             exit 1
           fi
 
@@ -207,6 +207,16 @@ jobs:
             exit 1
           fi
 
+      - name: PostgreSQL traffic counters at their cap
+        run: |
+          set -o pipefail
+          go test ./internal/web/service -run '^Test(CountersAtTheCapKeepTheClientsReadable|NodeCountersPastTheCapStillCutTheClientOff)$' -count=1 -v | tee /tmp/postgres-traffic-cap.log
+          passed=$(grep -c -- '^--- PASS' /tmp/postgres-traffic-cap.log || true)
+          if [ "$passed" -ne 2 ]; then
+            echo "expected 2 passing PostgreSQL traffic cap tests, got $passed" >&2
+            exit 1
+          fi
+
       - name: PostgreSQL bulk delete accounting
         run: |
           set -o pipefail
@@ -255,10 +265,10 @@ jobs:
       - name: PostgreSQL Xray traffic retry and recovery
         run: |
           set -o pipefail
-          go test -p=1 ./internal/web/job ./internal/web/service -run '^TestXray(Traffic(PollRetriesRolledBackSample|BatchSurvivesFullQueueAndWriterRestart|BatchRetriesDeferredCommitFailure)|RecoveryWaitsFor(Traffic|MasterRouting)Commit)Postgres$|^TestXrayRecovery(WithSingleDBConnection|RetriesAfterTrafficLockTimeout|RequiresCompleteSharedClientTraffic)$' -count=1 -v | tee /tmp/postgres-xray-traffic-retry.log
+          go test -p=1 ./internal/web/job ./internal/web/service -run '^TestXray(Traffic(PollRetriesRolledBackSample|BatchSurvivesFullQueueAndWriterRestart|BatchRetriesDeferredCommitFailure|BatchKeepsAConcurrentOutboundReset)|RecoveryWaitsFor(Traffic|MasterRouting)Commit)Postgres$|^TestXrayRecovery(WithSingleDBConnection|RetriesAfterTrafficLockTimeout|RequiresCompleteSharedClientTraffic)$' -count=1 -v | tee /tmp/postgres-xray-traffic-retry.log
           passed=$(grep -c -- '^--- PASS: TestXray' /tmp/postgres-xray-traffic-retry.log || true)
-          if [ "$passed" -ne 8 ]; then
-            echo "expected 8 passing PostgreSQL Xray traffic retry and recovery tests, got $passed" >&2
+          if [ "$passed" -ne 9 ]; then
+            echo "expected 9 passing PostgreSQL Xray traffic retry and recovery tests, got $passed" >&2
             exit 1
           fi
 
@@ -418,10 +428,10 @@ jobs:
       - name: PostgreSQL attach candidate selection
         run: |
           set -o pipefail
-          go test ./internal/web/service -run '^Test(AttachCandidatesSelection|FrozenAttachSelectionFollowsFilter)Postgres$' -count=1 -v | tee /tmp/postgres-attach-selection.log
+          go test ./internal/web/service -run '^Test(AttachCandidatesSelection|FrozenAttachSelectionFollowsFilter|AttachExistingSearchMatchesComment)Postgres$' -count=1 -v | tee /tmp/postgres-attach-selection.log
           passed=$(grep -c -- '^--- PASS' /tmp/postgres-attach-selection.log || true)
-          if [ "$passed" -ne 2 ]; then
-            echo "expected 2 passing PostgreSQL attach selection tests, got $passed" >&2
+          if [ "$passed" -ne 3 ]; then
+            echo "expected 3 passing PostgreSQL attach selection tests, got $passed" >&2
             exit 1
           fi
 
@@ -1201,16 +1211,15 @@ jobs:
           from collections import Counter
 
           sqlite = {
-              "traffic": ["TestNodeGlobalTrafficHeartbeatChain", "TestNodeBillingMultiplierReachesNode"],
-              "sync": ["TestNodeSync", "TestAliasedInboundKeepsMasterEditsAcrossRestart", "TestScopedDetachReconcilesOfflineNode", "TestSharedInboundKeepsClientsOfBothMasters", "TestSharedTunnelInboundGivesEveryClientItsOwnAddress", "TestSharedRoutingReachesANodeThatWasDownAndLeavesOnDeselect", "TestSharedRoutingIsRefusedByANodeSyncToken"],
-              "compatibility": ["TestNodeSnapshotVersionCompatibility", "TestNodeProtobufWireNegotiationAndRestartE2E", "TestNodeProtobufMixedVersionBinariesE2E", "TestPersistedMasterDeleteQueueAcrossUpgrade", "TestNodeUpgradeBackfillsMembershipIncarnations", "TestNodeReplicaLifecycleRetiresDetachedManagedClients"],
-              "crud-recovery": ["TestNodeMixedCreateConverges", "TestNodeMixedOrphanCleanupPreservesDeferredAttach", "TestNodeMixedBulkDeleteRecreationAccounting", "TestEnabledAliasDeleteRemovesLiveVLESSUser", "TestNodeMixedCRUDAndAccountingAfterRestart", "TestNodePermittedReaddIdentityConvergesAndDeletes"],
+              "traffic": ["TestNodeGlobalTrafficHeartbeatChain", "TestNodeBillingMultiplierReachesNode", "TestClientMadeAnewWhileApartStaysOnItsNode", "TestPanelsThatDisagreeOnAClientDoNotTakeTurns", "TestSharedClientHasOneVersionOnAllItsServers", "TestMasterFollowsWhatTheNodesAdminDoes", "TestClientOnInboundsWithDifferentKeysRunsOnItsNode"],
+              "sync": ["TestNodeSync", "TestAliasedInboundKeepsMasterEditsAcrossRestart", "TestScopedDetachReconcilesOfflineNode", "TestSharedInboundKeepsClientsOfBothMasters", "TestReturningMasterKeepsNewerChangesOfTheOther", "TestSharedTunnelInboundGivesEveryClientItsOwnAddress", "TestSharedRoutingReachesANodeThatWasDownAndLeavesOnDeselect", "TestSharedRoutingIsRefusedByANodeSyncToken", "TestClientJoinsAnInboundWithItsNewestLimits", "TestNodeFallsBackToTheInboundsItServes"],
+              "compatibility": ["TestOlderNodeServesTheKeyItsMasterShows", "TestNodeSnapshotVersionCompatibility", "TestNodeProtobufWireNegotiationAndRestartE2E", "TestNodeProtobufMixedVersionBinariesE2E", "TestPersistedMasterDeleteQueueAcrossUpgrade", "TestNodeUpgradeBackfillsMembershipIncarnations", "TestNodeReplicaLifecycleRetiresDetachedManagedClients"],
+              "crud-recovery": ["TestRestoredNodeGetsTheMastersConfigBack", "TestNodeMixedCreateConverges", "TestNodeMixedOrphanCleanupPreservesDeferredAttach", "TestNodeMixedBulkDeleteRecreationAccounting", "TestEnabledAliasDeleteRemovesLiveVLESSUser", "TestNodeMixedCRUDAndAccountingAfterRestart", "TestNodePermittedReaddIdentityConvergesAndDeletes"],
               "move-lifecycle": [
                   "TestMoveInboundThroughAllHostsWithoutRestartingXray",
                   "TestNodePanelRestartPreservesNodeAndMaster",
                   "TestDepletionCutoffAcrossTwoNodes",
                   "TestNodeBoundDeleteRecoversLiveRemnantAcrossUpgrade",
-                  "TestRestoredNodeGetsTheMastersConfigBack",
               ],
           }
           postgres = {

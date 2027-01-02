@@ -356,7 +356,13 @@
         "nodeOutdated": "Một nút tham gia quá cũ nên không chuyển được inbound. Hãy cập nhật bảng điều khiển của nút đó trước.",
         "invalid": "Yêu cầu không hợp lệ hoặc inbound không được hỗ trợ.",
         "conflict": "Inbound hoặc cấu hình phụ thuộc xung đột ở đích.",
-        "changed": "Inbound đã thay đổi hoặc đang được chuyển."
+        "changed": "Inbound đã thay đổi hoặc đang được chuyển.",
+        "abandon": "Bỏ lần chuyển này",
+        "abandonConfirm": "Inbound vẫn ở {name}, và vẫn tắt nếu lần chuyển đã dừng nó. Chỉ làm vậy khi máy chủ kia đã mất hoặc không thể kết nối. Nếu nó quay lại, nó sẽ được yêu cầu xóa bản sao không nên có.",
+        "held": "Một bảng điều khiển khác đang chuyển {name} từ {time}, nên không thể thay đổi ở đây.",
+        "release": "Giải phóng",
+        "releaseConfirm": "Chỉ giải phóng khi bảng điều khiển kia đã mất hoặc đã bỏ lần chuyển. Inbound vẫn ở đây như hiện tại.",
+        "hostBound": "Inbound này dùng tài nguyên riêng của máy chủ đang chạy nó, như tệp, socket hoặc địa chỉ cục bộ, hay biến môi trường. Hãy bỏ thiết lập đó, chuyển inbound, rồi thiết lập lại tại đích."
       },
       "totalDownUp": "Tổng tải lên/tải xuống",
       "totalUsage": "Tổng sử dụng",
@@ -725,8 +731,8 @@
         "realClientIpPresetOff": "Tắt / trực tiếp",
         "realClientIpPresetCloudflare": "Cloudflare CDN",
         "realClientIpPresetProxyProtocol": "Relay L4 / Spectrum (PROXY)",
-        "realClientIpTrustedHeaderTransportWarn": "Trusted X-Forwarded-For chỉ có hiệu lực trên WebSocket, HTTPUpgrade và XHTTP. Trên transport hiện tại header này bị bỏ qua.",
-        "realClientIpProxyProtocolTransportWarn": "PROXY protocol không được hỗ trợ trên transport này (mKCP). Hãy dùng TCP/RAW, WebSocket, HTTPUpgrade, gRPC hoặc XHTTP.",
+        "realClientIpTrustedHeaderTransportWarn": "Trusted X-Forwarded-For chỉ có hiệu lực trên WebSocket, HTTPUpgrade, gRPC và XHTTP. Trên transport hiện tại header này bị bỏ qua.",
+        "realClientIpProxyProtocolTransportWarn": "PROXY protocol không được hỗ trợ trên transport này (UDP). Hãy dùng TCP/RAW, WebSocket, HTTPUpgrade, gRPC hoặc XHTTP.",
         "addressPortStrategy": "Chiến lược địa chỉ+cổng",
         "tryDelayMs": "Độ trễ thử (ms)",
         "prioritizeIPv6": "Ưu tiên IPv6",
@@ -851,7 +857,7 @@
         },
         "masque": {
           "addressPool": "Dải địa chỉ",
-          "addressPoolDesc": "Địa chỉ đường hầm được cấp từ các tiền tố này — tối đa một IPv4 và một IPv6."
+          "addressPoolDesc": "Địa chỉ đường hầm được cấp từ các tiền tố này — tối đa một IPv4 và một IPv6. Nhập địa chỉ của chính máy chủ kèm độ dài tiền tố, ví dụ 10.14.0.1/24."
         },
         "tunDesc": "Loại adapter",
         "tunDescTooltip": "Chỉ Windows: loại tunnel dùng khi tạo adapter Wintun mới. Để trống nghĩa là Wintun.",
@@ -887,7 +893,17 @@
           "ruMobileReality": "Chọn đích bên dưới: Tìm mục tiêu kiểm tra các trang ứng viên từ máy chủ này. Nên chọn trang phổ biến và không bị chặn ở quốc gia của người dùng thay vì một trang nước ngoài nổi tiếng. Đặt flow xtls-rprx-vision cho người dùng.",
           "ruMobileXhttp": "Chọn đích bên dưới: Tìm mục tiêu kiểm tra các trang ứng viên từ máy chủ này. Để trống flow của người dùng: XTLS Vision không hoạt động trên XHTTP. Ứng dụng cần hỗ trợ XHTTP: ứng dụng dựa trên Xray-core hoặc mihomo 1.19.22 trở lên. Một lượt tải vẫn là một phản hồi HTTP trên một kết nối TCP, nên riêng XHTTP không vượt qua việc bị cắt sau 12–16 KB đầu tiên.",
           "ruMobileHysteria": "Đặt chứng chỉ bên dưới. UDP 443 thường vẫn hoạt động ở chế độ danh sách trắng, khi TCP bị cắt sau 12–16 KB đầu tiên. Làm rối bị tắt để hỗ trợ nhiều ứng dụng nhất."
-        }
+        },
+        "visionTestseedHint": "Chỉ áp dụng cho client dùng flow xtls-rprx-vision; các trường hợp khác sẽ bị bỏ qua.",
+        "xhttpDownloadStreamOne": "Kênh tải xuống riêng không tương thích với stream-one.",
+        "xhttpDownloadNetwork": "Hãy chọn XHTTP làm transport tải xuống.",
+        "xhttpDownloadAddress": "Nhập địa chỉ tải xuống.",
+        "xhttpDownloadPort": "Nhập cổng từ 1 đến 65535.",
+        "xhttpDownloadSecurity": "Chọn none, TLS hoặc REALITY.",
+        "realityPublicKeyInvalid": "Nhập khóa công khai REALITY 32 byte ở dạng base64url không có phần đệm.",
+        "realityShortIdInvalid": "Nhập tối đa 8 byte thập lục phân.",
+        "mldsa65VerifyInvalid": "Nhập khóa ML-DSA-65 1952 byte ở dạng base64url không có phần đệm.",
+        "shadowsocksUdpPortTaken": "mKCP và XHTTP qua HTTP/3 đã dùng cổng này cho UDP, nên Shadowsocks không thể phục vụ thêm UDP trên đó. Hãy đặt mạng Shadowsocks thành TCP."
       },
       "info": {
         "mode": "Chế độ",
@@ -911,7 +927,8 @@
         "showCredentials": "Hiện thông tin đăng nhập",
         "hideCredentials": "Ẩn thông tin đăng nhập",
         "remoteDnsHint": "Trên ứng dụng tương thích, hãy dùng socks5h:// để proxy phân giải tên miền và áp dụng quy tắc định tuyến theo tên miền.",
-        "peerNumberConfig": "Cấu hình Peer {n}"
+        "peerNumberConfig": "Cấu hình Peer {n}",
+        "peerNumberLink": "Liên kết Peer {n}"
       },
       "sniffingDestOverride": "Ghi đè đích",
       "changeIdLabel": "ID Inbound (tag)",
@@ -960,7 +977,11 @@
       "firstRun": {
         "title": "Bắt đầu với một inbound có sẵn",
         "manual": "Thiết lập thủ công"
-      }
+      },
+      "vlessRttLabel": "Chế độ RTT phía client",
+      "vlessRtt0": "0-RTT (tái sử dụng ticket)",
+      "vlessRtt1": "1-RTT (handshake đầy đủ)",
+      "trafficResetZoneHint": "Chạy theo múi giờ {zone} của bảng điều khiển đang quản lý inbound này. Nếu bạn đổi lịch tại đây, lịch sẽ chạy theo múi giờ của bảng điều khiển này, trừ khi bảng điều khiển kia vẫn quản lý inbound."
     },
     "clients": {
       "tabBasics": "Cơ bản",
@@ -1313,7 +1334,6 @@
       "resetConfirmTitle": "Đặt lại lưu lượng nhóm {name}?",
       "resetConfirmContent": "Việc này chỉ đặt lại bộ đếm lưu lượng của nhóm. Bộ đếm của từng client không bị ảnh hưởng.",
       "resetSuccess": "Đã đặt lại lưu lượng nhóm {name}.",
-      "adjustSuccess": "Đã điều chỉnh {count} client trong {name}.",
       "emptyForAction": "Nhóm này chưa có client.",
       "deleteGroupOnly": "Xóa nhóm (giữ client)",
       "deleteClients": "Xóa client trong nhóm",
@@ -1356,7 +1376,7 @@
       "restartPanel": "Khởi động lại bảng điều khiển",
       "restartConfirmTitle": "Khởi động lại {name}?",
       "restartXrayContent": "Các kết nối Xray đang hoạt động trên nút này sẽ bị ngắt.",
-      "restartPanelContent": "Bảng điều khiển và dịch vụ đăng ký của nút sẽ khởi động lại và có thể tạm thời không khả dụng. Yêu cầu mã API node-admin hoặc admin trên nút.",
+      "restartPanelContent": "Bảng điều khiển và dịch vụ đăng ký của nút sẽ khởi động lại và có thể tạm thời không khả dụng. Yêu cầu mã API node-admin hoặc admin trên nút. Với mTLS, chỉ token node-admin dùng được.",
       "addNode": "Thêm nút",
       "editNode": "Sửa node",
       "onlineOnNode": "{synced} trực tuyến trên các inbound đã nhập vào bảng điều khiển này, tổng cộng {total} trực tuyến trên nút",
@@ -1376,7 +1396,7 @@
       "allowPrivateAddress": "Cho phép địa chỉ riêng",
       "allowPrivateAddressHint": "Chỉ bật cho các nút trên mạng riêng hoặc VPN.",
       "outboundTag": "Outbound kết nối",
-      "outboundTagHint": "Định tuyến lưu lượng API panel của node này qua outbound Xray đã chọn. Một inbound cầu nối loopback được tự động thêm vào cấu hình đang chạy và áp dụng trực tiếp. Để trống để kết nối trực tiếp.",
+      "outboundTagHint": "Định tuyến lưu lượng API panel của node này qua outbound Xray đã chọn. Một inbound cầu nối loopback được tự động thêm vào cấu hình đang chạy và áp dụng trực tiếp. Để trống để kết nối trực tiếp. Khi đã chọn outbound, node không bao giờ được kết nối trực tiếp, nên không thể truy cập node khi Xray trên panel này đang dừng.",
       "outboundTagPlaceholder": "Kết nối trực tiếp",
       "inboundSyncMode": "Nhập inbound",
       "inboundSyncModeHint": "Chọn các inbound được nhập từ nút này. Các nút hiện có mặc định nhập tất cả.",
@@ -1418,7 +1438,7 @@
       "subNode": "Nút con",
       "subNodeTip": "Chỉ đọc: một nút phía dưới được kết nối qua {parent}. Quản lý nó từ bảng điều khiển của chính {parent}.",
       "deleteConfirmTitle": "Xóa nút \"{name}\"?",
-      "deleteConfirmContent": "Việc này dừng giám sát nút. Panel từ xa không bị ảnh hưởng.",
+      "deleteConfirmContent": "Panel này ngừng quản lý và giám sát nút. Trước tiên hãy xóa hoặc chuyển các inbound trên nút. Máy chủ vẫn tiếp tục chạy, nhưng không còn các quy tắc định tuyến dùng chung.",
       "onlineStale": "Số trực tuyến ghi nhận lần cuối",
       "onlineUnavailable": "Không có số lượng trực tuyến",
       "onlineIncomplete": "Số trực tuyến của cả cụm chưa đầy đủ",
@@ -1489,7 +1509,7 @@
         "tooMany": "Tối đa 200 quy tắc.",
         "saved": "Đã lưu định tuyến dùng chung",
         "unsupported": "Panel của nút này quá cũ. Hãy cập nhật.",
-        "forbidden": "Token API của nút không được quản lý định tuyến. Hãy dùng token Quản trị viên hoặc Quản trị node.",
+        "forbidden": "Token API của nút không được quản lý định tuyến. Hãy dùng token Quản trị viên hoặc Quản trị node. Với mTLS, chỉ token Quản trị node dùng được.",
         "refused": "Định tuyến bị từ chối",
         "state": {
           "synced": "Đã đồng bộ",
@@ -1600,7 +1620,8 @@
           "expired": "Hết hạn",
           "revoked": "Đã thu hồi"
         }
-      }
+      },
+      "apiTokenOtherServer": "Token đã lưu thuộc về máy chủ mà nó được nhập cho. Hãy nhập token của máy chủ này hoặc tạo token mới tại đó."
     },
     "settings": {
       "defaultTag": "Mặc định",
@@ -1648,7 +1669,7 @@
       "pageSize": "Kích thước phân trang",
       "pageSizeDesc": "Xác định kích thước trang cho bảng gửi đến. Đặt 0 để tắt",
       "panelOutbound": "Outbound cho lưu lượng panel",
-      "panelOutboundDesc": "Định tuyến các yêu cầu của chính bảng điều khiển — kiểm tra phiên bản và tải xuống panel/Xray, Telegram, và cập nhật tệp geo thông thường — qua outbound Xray này để vượt qua lọc GitHub/Telegram phía máy chủ. Một inbound cầu nối cục bộ được tự động thêm vào cấu hình đang chạy và áp dụng trực tiếp. Tính năng Tự động cập nhật Geodata gốc của Xray không bị ảnh hưởng; nó có outbound tải xuống riêng. Để trống để kết nối trực tiếp.",
+      "panelOutboundDesc": "Định tuyến các yêu cầu của chính bảng điều khiển — kiểm tra phiên bản và tải xuống panel/Xray, Telegram, các yêu cầu tài khoản WARP/NordVPN/PIA, và cập nhật tệp geo thông thường — qua outbound Xray này để vượt qua lọc GitHub/Telegram phía máy chủ. Một inbound cầu nối cục bộ được tự động thêm vào cấu hình đang chạy và áp dụng trực tiếp. Tính năng Tự động cập nhật Geodata gốc của Xray không bị ảnh hưởng; nó có outbound tải xuống riêng. Để trống để kết nối trực tiếp.",
       "panelOutboundPh": "Kết nối trực tiếp",
       "datepicker": "Kiểu lịch",
       "datepickerPlaceholder": "Chọn ngày",
@@ -2484,7 +2505,11 @@
       "connLogSourceMasked": "Chỉ mạng (/24 với IPv4, /48 với IPv6)",
       "connLogPrivacyHint": "Nhật ký này chứa dữ liệu cá nhân: chỉ lưu những gì cần. Nó nằm cạnh cơ sở dữ liệu của bảng điều khiển, không nằm trong đó và không nằm trong bản sao lưu. Thay đổi áp dụng cho kết nối mới; dữ liệu đã lưu giữ nguyên cho đến khi hết hạn.",
       "auditLogRetention": "Giữ mục kiểm toán (ngày)",
-      "auditLogRetentionDesc": "Các mục cũ hơn bị xóa mỗi giờ; chuỗi vẫn xác minh được."
+      "auditLogRetentionDesc": "Các mục cũ hơn bị xóa mỗi giờ; chuỗi vẫn xác minh được.",
+      "subHappProxyPingMode": "Chế độ ping qua proxy",
+      "subHappProxyPingModeDesc": "Cách Happ ping qua proxy (GET hoặc HEAD). Hai yêu cầu có thể dùng kết nối riêng hoặc dùng chung một kết nối (Keep-Alive). Happ yêu cầu Provider ID cho tính năng này.",
+      "subHappProxyPingDouble": "Hai yêu cầu (không Keep-Alive)",
+      "subHappProxyPingKeepalive": "Hai yêu cầu (Keep-Alive)"
     },
     "xray": {
       "openvpnImport": {
@@ -2763,7 +2788,8 @@
         "tcpKeepAliveIdleS": "Thời gian nhàn rỗi TCP keep-alive (giây)",
         "masqueWarpDesc": "Kết nối Cloudflare WARP qua MASQUE bằng khóa ECDSA P-256 đã đăng ký; host và path mặc định là endpoint của Cloudflare.",
         "masqueWarpPublicKey": "Khóa công khai endpoint",
-        "masqueWarpAddress": "Địa chỉ đường hầm"
+        "masqueWarpAddress": "Địa chỉ đường hầm",
+        "fragmentPacketsInvalid": "Dùng \"tlshello\" hoặc một dải gói tin như 1-3"
       },
       "outbound": {
         "tag": "Tag",
@@ -2798,7 +2824,10 @@
         "disableFallThrough": "Lưu lượng của quy tắc bị bỏ qua sẽ chuyển sang quy tắc khớp tiếp theo hoặc outbound mặc định.",
         "lastEnabled": "Phải có ít nhất một outbound được bật.",
         "unavailable": "Không khả dụng",
-        "unavailableVia": "Kết nối qua {tag}, hiện đang tắt hoặc không khả dụng."
+        "unavailableVia": "Kết nối qua {tag}, hiện đang tắt hoặc không khả dụng.",
+        "testAllSkipped": "Không kiểm tra vì có thể làm gián đoạn đường hầm WireGuard đang dùng. Hãy kiểm tra từng cái một:",
+        "testWireguardTitle": "Kiểm tra {tag}?",
+        "testWireguardContent": "Bài kiểm tra mở đường hầm WireGuard thứ hai với cùng khóa. Lưu lượng của đường hầm đang dùng có thể dừng khoảng 15 giây."
       },
       "outboundSub": {
         "manage": "Đăng ký",
@@ -2816,7 +2845,7 @@
         "intervalHint": "Mặc định 10 phút. Tác vụ nền kiểm tra thường xuyên; mỗi đăng ký chỉ tải lại khi khoảng thời gian riêng của nó đã trôi qua.",
         "enabled": "Đã kích hoạt",
         "allowPrivate": "Cho phép địa chỉ riêng tư",
-        "allowPrivateHint": "Cho phép localhost / mạng LAN / IP riêng tư đối với URL của đăng ký này. Mặc định tắt vì lý do bảo mật — chỉ bật khi nguồn cục bộ đáng tin cậy.",
+        "allowPrivateHint": "Cho phép localhost / mạng LAN / IP riêng tư đối với URL của đăng ký này và các máy chủ trong đó. Mặc định tắt vì lý do bảo mật — chỉ bật khi nguồn cục bộ đáng tin cậy.",
         "prepend": "Trước các outbound thủ công",
         "prependHint": "Đặt các outbound của đăng ký này trước các outbound bạn cấu hình thủ công, để một trong số đó có thể trở thành mặc định.",
         "preview": "Xem trước",
@@ -2840,11 +2869,9 @@
         "toastLoadFailed": "Không thể tải danh sách đăng ký",
         "toastUrlRequired": "URL đăng ký là bắt buộc",
         "toastAdded": "Đã thêm đăng ký",
-        "toastAddFailed": "Không thể thêm đăng ký",
         "toastRefreshed": "Đã cập nhật",
         "toastRefreshFailed": "Cập nhật thất bại",
-        "toastDeleted": "Đã xóa",
-        "toastDeleteFailed": "Xóa thất bại"
+        "toastDeleted": "Đã xóa"
       },
       "pia": {
         "menu": "PIA",
@@ -2902,9 +2929,8 @@
         "ruleRemoved": "Quy tắc {label} — đã xóa (không còn đích đến)",
         "ruleModified": "Quy tắc {label} — giữ lại (giờ dùng {keeps})",
         "balancerRemoved": "Balancer {tag} — đã xóa (không còn mục tiêu)",
-        "targetRemoved": "Bộ cân bằng tải {owner} sẽ mất đích {tag}",
-        "fallbackRemoved": "Bộ cân bằng tải {owner} sẽ mất đường dự phòng {tag}",
-        "dialerRemoved": "Kết nối đi {owner} sẽ không còn đi qua {tag}"
+        "fallbackCleared": "Balancer {tag} — giữ lại (không còn dự phòng)",
+        "chainUnlinked": "Outbound {tag} — giữ lại (giờ kết nối trực tiếp)"
       },
       "balancer": {
         "balancerStrategy": "Chiến lược",
@@ -3240,7 +3266,6 @@
         "vlessRoute": "Đường VLESS",
         "mihomoIpVersion": "Phiên bản IP",
         "mihomoX25519": "Mihomo X25519",
-        "shuffleHost": "Xáo trộn host",
         "randomCount": "Số lượng IP ngẫu nhiên",
         "tags": "Tag",
         "nodeGuids": "Nút",
@@ -3250,7 +3275,7 @@
       "hints": {
         "address": "Để trống để kế thừa địa chỉ của chính inbound.",
         "port": "0 sẽ kế thừa cổng của inbound.",
-        "tags": "Không hiển thị cho người dùng cuối; chỉ gửi kèm đăng ký RAW. Chỉ chữ in hoa, chữ số, _ và :.",
+        "tags": "Dành cho bạn tự quản lý: tag không có trong bất kỳ đăng ký nào. Chỉ chữ in hoa, chữ số, _ và :.",
         "nodeGuids": "Chọn các nút được phân giải từ host này. Chỉ là gán trực quan.",
         "serverDescription": "Ghi chú tùy chọn hiển thị bên dưới ghi chú.",
         "allowInsecure": "Bỏ qua xác minh chứng chỉ TLS (allowInsecure / skip-cert-verify).",
