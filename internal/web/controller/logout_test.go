@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/gin-contrib/sessions"
-	"github.com/gin-contrib/sessions/cookie"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
@@ -28,7 +27,9 @@ func newLogoutTestEngine(t *testing.T) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	dbtest.InitDB(t, filepath.Join(t.TempDir(), "x-ui.db"))
 	engine := gin.New()
-	engine.Use(sessions.Sessions("3x-ui", cookie.NewStore([]byte("logout-test-secret"))))
+	// The panel store records the lifetime a logout keeps the revoked session for.
+	// A plain cookie store leaves the lifetime of an earlier test in place.
+	engine.Use(sessions.Sessions("3x-ui", session.NewStore([]byte("logout-test-secret"), sessions.Options{})))
 	engine.Use(func(c *gin.Context) {
 		c.Set("I18n", func(_ locale.I18nType, key string, _ ...string) string { return key })
 	})
