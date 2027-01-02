@@ -853,8 +853,9 @@ func reportedOrigins(inbounds []*model.Inbound) map[string]string {
 
 // manages reports that the panel's inbound tag, on the server origin, is one it syncs. A deselected one is
 // still served by the node but not reported here, so its absence must never be read as "the node deleted it".
+// The selection stores the node's tag. The panel tag names the same inbound, including the n<id>- form.
 func (s nodeSelection) manages(n *model.Node, tag, origin string) bool {
-	return s.has(n.TagThere(tag)) || s.has(tag) && n.ServerBelow(origin) != ""
+	return s.has(n.TagThere(tag)) || s.has(tag)
 }
 
 // ErrAmbiguousNodeRename stops a poll that cannot tell which of several inbounds was renamed:

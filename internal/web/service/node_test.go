@@ -248,6 +248,26 @@ func TestFilterNodeSnapshotMatchesPrefixedSelectedTag(t *testing.T) {
 	}
 }
 
+func TestSelectedPanelTagStillManagesTheNodeInbound(t *testing.T) {
+	node := &model.Node{Id: 1, Guid: "node-guid", InboundSyncMode: "selected", InboundTags: []string{"in-20006-tcp", "n1-in-20007-tcp"}}
+	selection := nodeSelectionOf(node)
+	if !selection.manages(node, "n1-in-20007-tcp", node.Guid) {
+		t.Fatal("a selection saved as the panel tag stopped managing the node's own inbound")
+	}
+	if !selection.manages(node, "in-20006-tcp", node.Guid) {
+		t.Fatal("a selection saved as the node tag stopped managing the adopted inbound")
+	}
+	if selection.manages(node, "in-20009-tcp", node.Guid) {
+		t.Fatal("an unselected node inbound was treated as managed")
+	}
+
+	node.InboundTags = []string{"in-20007-tcp"}
+	selection = nodeSelectionOf(node)
+	if !selection.manages(node, "n1-in-20007-tcp", node.Guid) {
+		t.Fatal("the node tag no longer manages the panel's prefixed inbound")
+	}
+}
+
 func TestFilterNodeSnapshotKeepsAdoptedAlias(t *testing.T) {
 	snap := &runtime.TrafficSnapshot{
 		Inbounds:       []*model.Inbound{{Tag: "deployed-alias"}, {Tag: "unmanaged"}},
